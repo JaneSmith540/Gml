@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: GML 贡献指南
+    url: https://github.com/JaneSmith540/Gml/blob/main/CONTRIBUTING.md
+    about: 查看 Issue 和 PR 的填写要求、格式检查与自动关闭规则。

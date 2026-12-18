@@ -1,0 +1,18 @@
+name: 功能建议
+description: 说明你希望用 GML 完成什么任务。
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先搜索已有 Issue。在 `[Feature]` 后用一句话概括建议。
+        格式检查未通过时，机器人会留言说明原因并关闭 Issue。修改后可自行重新打开复查。
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景与问题
+      description: 你想完成什么任务？现在哪一步不方便？
+      placeholder: 我想在同一张图上比较三个模型每一折的得分，现在需要逐个导出结果再画图。
+    validations:
+      required: true

@@ -1,0 +1,41 @@
+name: 问题反馈
+description: 报告画布、拼图或运行结果中的问题。
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先搜索已有 Issue。在 `[Bug]` 后用一句话概括问题。
+        格式检查未通过时，机器人会留言说明原因并关闭 Issue。修改后可自行重新打开复查。
+
+  - type: input
+    id: version
+    attributes:
+      label: GML 版本或提交
+      description: 填写版本号。从源码运行时，可以在项目根目录执行 git rev-parse --short HEAD 获取提交编号。
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 填写操作系统、Python 版本和相关依赖版本。遇到画布问题时，请加上浏览器版本。
+      placeholder: Windows 11、Python 3.11、scikit-learn 1.8
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 问题描述
+      description: 你在哪一步遇到了问题？预期看到什么，实际发生了什么？
+      placeholder: 连接两张各有 150 行的预测表后，按位置合并，预览只显示 30 行。
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤与样本
+      description: 可以附上拼图连线、参数、最小工作流 JSON 或报错信息。请使用公开或脱敏的数据，并移除凭证和私人路径。
