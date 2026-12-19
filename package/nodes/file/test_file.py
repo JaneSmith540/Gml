@@ -1,0 +1,144 @@
+"""用临时文件验证本地表格拼图。"""
+
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import polars as pl
+from polars.testing import assert_frame_equal
+
+from .definition import SPEC, TYPE
+from .execute import read_table
+from .preview import preview, summary
+
+
+class FileTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def read(self, file, **options):
+        return read_table(directory=self.root, file=file, **options)
+
+    def test_definition_keeps_directory_out_of_workflow(self):
+        self.assertEqual(TYPE, "dataset.File@1")
+        self.assertEqual(json.loads(json.dumps(SPEC)), SPEC)
+        self.assertEqual(SPEC["inputs"], {})
+        self.assertEqual(SPEC["output"], "Frame")
+        self.assertEqual(set(SPEC["params"]), {"file", "text_columns"})
+        with self.assertRaisesRegex(ValueError, "选择本地数据文件"):
+            read_table(**{k: v["default"] for k, v in SPEC["params"].items()})
+        with self.assertRaisesRegex(ValueError, "指定数据目录"):
+            read_table(file="数据.csv")
+
+    def test_csv_and_tsv_preserve_selected_columns_only(self):
+        text = (
+            "编号,网点 代码,金额\n0007,008,8.25\nNA,null,NA\n"
+            'N/A,"NA",N/A\nnull,003,null\nNaN,002,NaN\n,,\n'
+        )
+        for name, separator in (("数据.csv", ","), ("数据.TSV", "\t")):
+            with self.subTest(name=name):
+                (self.root / name).write_text(
+                    text.replace(",", separator), encoding="utf-8"
+                )
+                auto = self.read(name)
+                self.assertEqual(auto.row(0), (7, 8, 8.25))
+                table = self.read(name, text_columns="网点 代码，编号, 编号")
+                self.assertEqual(table.columns, auto.columns)
+                self.assertEqual(
+                    table["编号"].to_list(), ["0007", "NA", "N/A", "null", "NaN", None]
+                )
+                self.assertEqual(
+                    table["网点 代码"].to_list(),
+                    ["008", "null", "NA", "003", "002", None],
+                )
+                self.assertEqual(
+                    table["金额"].to_list(), [8.25, None, None, None, None, None]
+                )
+
+    def test_long_ids_and_literal_brackets(self):
+        number = "000123456789012345678901234567890"
+        name = "来源[1].csv"
+        (self.root / name).write_text(f"编号\n{number}\n", encoding="utf-8")
+        (self.root / "来源1.csv").write_text("编号\n002\n", encoding="utf-8")
+        self.assertEqual(self.read(name, text_columns="编号").item(), number)
+
+    def test_parquet_and_jsonl_keep_schema_and_order(self):
+        frame = pl.DataFrame({"编号": ["0007", "NA"], "金额": [17, None]})
+        for name, write in (
+            ("样本.parquet", frame.write_parquet),
+            ("样本.jsonl", frame.write_ndjson),
+        ):
+            with self.subTest(name=name):
+                write(self.root / name)
+                assert_frame_equal(self.read(name), frame)
+                with self.assertRaisesRegex(ValueError, "CSV.*TSV"):
+                    self.read(name, text_columns="编号")
+
+    def test_invalid_text_columns(self):
+        (self.root / "数据.csv").write_text("编号,金额\n0007,8\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "未知列"):
+            self.read("数据.csv", text_columns="编号,未知列")
+        with self.assertRaisesRegex(ValueError, "逗号"):
+            self.read("数据.csv", text_columns=["编号"])
+
+    def test_only_a_single_file_in_the_data_directory_is_allowed(self):
+        for file in (
+            "../表.csv",
+            r"..\表.csv",
+            "/表.csv",
+            r"C:\表.csv",
+            "x.csv:表.csv",
+            ".表.csv",
+            "*.csv",
+            "表.pkl",
+            "表.csv\n",
+            " 表.csv",
+            "nul.csv",
+            True,
+        ):
+            with self.subTest(file=file), self.assertRaisesRegex(ValueError, "文件名"):
+                self.read(file)
+        with self.assertRaisesRegex(ValueError, "重新选择"):
+            self.read("缺失.csv")
+
+    def test_links_cannot_redirect_a_read(self):
+        target = self.root / "原表.csv"
+        target.write_text("x\n1\n", encoding="utf-8")
+        try:
+            (self.root / "链接.csv").symlink_to(target)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) != 1314:
+                raise
+            # Windows 未授予创建链接的权限时，模拟文件带有链接标记。
+            with patch.object(Path, "is_symlink", return_value=True):
+                with self.assertRaisesRegex(ValueError, "重新选择"):
+                    self.read("原表.csv")
+            return
+        with self.assertRaisesRegex(ValueError, "重新选择"):
+            self.read("链接.csv")
+
+    def test_empty_or_malformed_data(self):
+        for name, raw in (
+            ("空.csv", b""),
+            ("表头.csv", b"x,y\n"),
+            ("空对象.jsonl", b"{}"),
+            ("损坏.parquet", b"invalid"),
+            ("无效.jsonl", b'{"x":1}\ninvalid'),
+            ("编码.csv", b"x\n\xff\n"),
+        ):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "表格"):
+                (self.root / name).write_bytes(raw)
+                self.read(name)
+
+    def test_preview_is_paginated(self):
+        (self.root / "数据.csv").write_text("x\n1\n2\n3\n", encoding="utf-8")
+        table = self.read("数据.csv")
+        page = preview(table, offset=1, limit=1)
+        self.assertEqual(page["summary"], summary(table))
+        self.assertEqual(page["columns"], ["x"])
+        self.assertEqual(page["rows"], [[2]])
+        self.assertEqual(page["total"], 3)
