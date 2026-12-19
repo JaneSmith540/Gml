@@ -77,10 +77,23 @@ class PredictionFlowTests(unittest.TestCase):
             self.assertAlmostEqual(table["预测值"][0], 30)
             self.assertAlmostEqual(table["预测值"][1], 20)
 
-    def test_missing_validation_table_points_at_the_output_owner(self):
+    def test_single_input_only_predicts_rows_in_that_input(self):
         del self.nodes["prep"]["inputs"]["other"]
+        model = run(self.graph, target="fit")
+        rows = model.predictions
+        self.assertEqual(rows.height, 120)
+        self.assertEqual(rows["折号"].n_unique(), 5)
+        self.assertEqual(rows["原行号"].to_list(), sorted(model.prepared.data.row_ids))
+        self.assertTrue(
+            set(rows["原行号"]).isdisjoint(run(self.graph, target="cut.second").row_ids)
+        )
+
+    def test_invalid_oof_count_does_not_block_inference(self):
+        del self.nodes["prep"]["inputs"]["other"]
+        self.nodes["fit"]["params"]["oof_folds"] = 41
         with self.assertRaises(NodeError) as caught:
             run(self.graph, target="fit.predictions")
         self.assertEqual(caught.exception.node_id, "fit")
-        self.assertEqual(caught.exception.code, "MISSING_VALIDATION")
+        self.assertEqual(caught.exception.field, "oof_folds")
+        self.assertEqual(caught.exception.code, "TOO_FEW_ROWS_PER_CLASS")
         self.assertEqual(run(self.graph, target="infer").height, 30)

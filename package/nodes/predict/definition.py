@@ -3,7 +3,7 @@
 TYPE = "table.Predict@1"
 SPEC = {
     "label": "预测验证集",
-    "description": "对「处理特征」接入的第二张表逐行预测，保留原行号、实际值和预测值。",
+    "description": "按已有划分生成验证预测。没有验证表时，对当前训练表生成折外预测。",
     "category": "训练与预测",
     "inputs": {"data": "Fitted"},
     "inputLabel": "训练好的模型",
