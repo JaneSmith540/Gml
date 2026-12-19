@@ -6,7 +6,7 @@
 
 GML 用拼图表示读取数据、处理特征、训练和预测等步骤。连线表示数据从哪块拼图流到哪块拼图。工作流保存为 JSON，方便查看和修改。
 
-当前可以在 Python 中读取本地表格、预览数据和检查工作流。画布、内核和模型训练将在后续 PR 中逐步加入。
+当前可以在 Python 中读取本地表格和 sklearn 数据集、预览数据和检查工作流。画布、内核和模型训练将在后续 PR 中逐步加入。
 
 ## 读取本地表格
 
@@ -29,6 +29,26 @@ print(preview(table, limit=2)["rows"])
 结果是 `[['0007', 12], ['NA', 8]]`。读取自己的数据时，给 `directory` 传入数据目录，给 `file` 传入单个文件名。支持带表头的 UTF-8 CSV、TSV，以及 Parquet 和 JSONL。只有 CSV 和 TSV 支持用 `text_columns` 指定文本列，列名之间用逗号分隔。
 
 `preview` 默认返回前 25 行。用 `offset` 指定跳过的行数，`limit` 指定每页 1 到 100 行。统计值覆盖整张表，预览不会截断下游要用的原始数据。
+
+## 使用 sklearn 数据集
+
+在同一个虚拟环境运行 `python -m pip install -e ".[sklearn]"`。只读本地表格时可以跳过这一步。
+
+```python
+from package.nodes.sklearn.definition import FUNCTIONS
+from package.nodes.sklearn.execute import sklearn_dataset
+from package.nodes.sklearn.preview import preview
+
+print(FUNCTIONS["make_moons"]["signature"])
+flowers = sklearn_dataset(dataset="load_iris")
+print(preview(flowers, limit=1)["rows"])
+moons = sklearn_dataset(dataset="make_moons", kwargs={"n_samples": 40, "random_state": 7})
+print(moons.shape)
+```
+
+鸢尾花表有 150 行、5 列。最后一列 `target` 保留原始标签。第二次调用生成 40 行、3 列的表。
+
+用 `list(FUNCTIONS)` 查看当前环境能转成表格的函数。加载函数清单时不会下载数据。`load_*` 读取内置样本，`make_*` 按参数生成数据，`fetch_*` 在调用时可能联网。通用下载、任意路径读取、原始图像和超大稀疏矩阵入口暂不开放。
 
 ## 检查一条工作流
 
