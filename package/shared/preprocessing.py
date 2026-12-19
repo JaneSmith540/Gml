@@ -1,0 +1,180 @@
+"""在拟合表上学习各步规则，转换新表时只使用已学到的参数。"""
+
+from dataclasses import dataclass, field
+
+import polars as pl
+
+from ._error import prepare as checks
+from ._error.node import importing_sklearn
+
+
+def _fill_category(column, method):
+    observed = column.cast(pl.String).drop_nulls()
+    if method == "most_frequent" and len(observed):
+        return observed.mode().min()
+    marker = "（缺失）"
+    while marker in observed:
+        marker += "*"
+    return marker
+
+
+def _categories(frame, fill):
+    columns = [
+        frame[key].cast(pl.String).fill_null(value) for key, value in fill.items()
+    ]
+    return pl.DataFrame(columns).to_numpy()
+
+
+def _feature_names(numbers, categories, levels, target):
+    names = numbers.copy()
+    used = {target, *numbers}
+    for key, values in zip(categories, levels, strict=True):
+        for value in values:
+            base = name = f"{key}={value}"
+            suffix = 1
+            while name in used:
+                suffix += 1
+                name = f"{base} ({suffix})"
+            names.append(name)
+            used.add(name)
+    return names
+
+
+@dataclass
+class _Step:
+    settings: dict
+    numbers: list[str]
+    fill: dict
+    scaler: object
+    encoder: object
+    columns: list[str]
+
+    def transform(self, frame, port):
+        checks.check_frame(frame, [*self.numbers, *self.fill], port)
+        checks.check_size(len(self.columns), frame.height)
+        if not frame.height:
+            return pl.DataFrame(schema=dict.fromkeys(self.columns, pl.Float64))
+        with checks.transforming(port):
+            import numpy as np
+
+            blocks = []
+            if self.numbers:
+                values = frame[self.numbers].cast(pl.Float64).to_numpy()
+                blocks.append(self.scaler.transform(values))
+            if self.fill:
+                blocks.append(self.encoder.transform(_categories(frame, self.fill)))
+            return pl.DataFrame(
+                np.column_stack(blocks), schema=self.columns, orient="row"
+            )
+
+
+def _fit(frame, names, target, settings):
+    with importing_sklearn():
+        from sklearn.impute import SimpleImputer
+        from sklearn.pipeline import make_pipeline
+        from sklearn.preprocessing import MinMaxScaler, OneHotEncoder, StandardScaler
+
+    checks.check_frame(frame, names, "data")
+    checks.check_size(len(names), frame.height)
+    numbers, categories = [], []
+    for key in names:
+        group = numbers if frame[key].dtype.is_numeric() else categories
+        group.append(key)
+    scaler = encoder = None
+    with checks.transforming("data"):
+        if numbers:
+            method = settings["numeric"]
+            steps = [
+                SimpleImputer(
+                    strategy="constant" if method == "zero" else method,
+                    fill_value=0,
+                    keep_empty_features=True,
+                )
+            ]
+            if settings["minmax"]:
+                steps.append(MinMaxScaler())
+            elif settings["standardize"]:
+                steps.append(StandardScaler())
+            scaler = make_pipeline(*steps).fit(
+                frame[numbers].cast(pl.Float64).to_numpy()
+            )
+        fill = {
+            key: _fill_category(frame[key], settings["categorical"])
+            for key in categories
+        }
+        if fill:
+            encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False).fit(
+                _categories(frame, fill)
+            )
+        levels = encoder.categories_ if encoder else []
+        checks.check_size(len(numbers) + sum(map(len, levels)), frame.height)
+        columns = _feature_names(numbers, categories, levels, target)
+    return _Step(settings, numbers, fill, scaler, encoder, columns)
+
+
+@dataclass(eq=False)
+class Prepared:
+    data: pl.DataFrame
+    other: pl.DataFrame | None
+    train: pl.DataFrame
+    valid: pl.DataFrame | None
+    target: str
+    steps: tuple[_Step, ...] = field(repr=False)
+
+    def transform(self, frame: pl.DataFrame) -> pl.DataFrame:
+        """按训练时的列名和步骤转换一张新表，新表可以没有目标列。"""
+        for step in self.steps:
+            frame = step.transform(frame, "other")
+        return frame
+
+    def refit(self, data, other=None) -> "Prepared":
+        """在新一折的原始行上重新学习所有步骤。"""
+        current = data
+        for step in self.steps:
+            current = prepare(current, target=self.target, **step.settings)
+        current.other = other
+        if other is not None:
+            current.valid = current.transform(other)
+        return current
+
+
+def prepare(
+    data,
+    other=None,
+    *,
+    target="",
+    exclude="",
+    numeric="median",
+    categorical="most_frequent",
+    standardize=True,
+    minmax=False,
+) -> Prepared:
+    """只用第一张表拟合。再次接入处理后的特征时，在原有步骤后追加一步。"""
+    checks.check_options(numeric, categorical, standardize, minmax)
+    previous = data if isinstance(data, Prepared) else None
+    raw = previous.data if previous else data
+    target, names = checks.feature_names(raw, target, exclude, previous)
+    frame = previous.train if previous else raw
+    settings = dict(
+        exclude=exclude,
+        numeric=numeric,
+        categorical=categorical,
+        standardize=standardize,
+        minmax=minmax,
+    )
+    step = _fit(frame, names, target, settings)
+    steps = previous.steps + (step,) if previous else (step,)
+    valid = other
+    if previous:
+        if other is None:
+            other, valid = previous.other, previous.valid
+        else:
+            valid = previous.transform(other)
+    return Prepared(
+        raw,
+        other,
+        step.transform(frame, "data"),
+        step.transform(valid, "other") if valid is not None else None,
+        target,
+        steps,
+    )

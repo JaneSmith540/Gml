@@ -153,6 +153,23 @@ for number in range(1, result.folds + 1):
 
 两张切片的长度各自保持不变。最早的 5 行只用于历史窗口，不进入切片二。
 
+## 处理特征
+
+给「处理特征」接一张表，即可填补缺失值、编码类别并缩放数值。做验证时，把 `cut.first` 接到 `data`，`cut.second` 接到 `other`。填补值、类别列表和缩放范围都从第一张表学习。第二张表不参与拟合。
+
+```python
+import polars as pl
+from package.nodes.prepare.execute import prepare_table
+
+data = pl.DataFrame({"金额": [10, 20, 30], "城市": ["甲", "乙", "甲"], "销量": [2, 3, 5]})
+other = pl.DataFrame({"城市": ["丙"], "金额": [50]})
+features = prepare_table(data, other, target="销量", minmax=True)
+print(features.train.shape)
+print(features.valid["金额"].to_list())
+```
+
+训练表有 3 行、3 个特征。目标列「销量」保留在原表中。金额 50 超出了训练时的 10 到 30，按相同范围缩放后得到 `2.0`。新类别「丙」在已有城市特征上的值全为 0。把 `features` 再接入 `table.Prepare@1` 可继续处理。
+
 ## 检查一条工作流
 
 下面的示例用两个模型和一块「合并列」演示连线检查。这三块拼图暂时只能检查结构，尚未接入执行引擎。在项目根目录运行 `python`，将下面的代码粘贴到 Python 3.11 解释器。检查工作流只用到标准库。

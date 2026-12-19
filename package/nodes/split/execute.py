@@ -8,6 +8,7 @@ from package.shared._error import split as checks
 from package.shared._error.node import importing_sklearn
 from package.shared._error.parameters import check_integer
 from package.shared.rows import take_rows
+from package.shared.tasks import task_for
 
 from .folds import FoldPlan, make_folds
 
@@ -33,22 +34,11 @@ class Split:
             self._source,
             self.fold_plan.indices(fold),
             self.first.columns,
+            self.first.target,
+            self.first.task,
             fold,
             self.fold_plan,
         )
-
-
-def _task_for(y: pl.Series, task: str) -> str:
-    """自动判断时把非数值、取值较少的整数标签视为分类。"""
-    checks.check_target(y, task)
-    if task != "auto":
-        return task
-    if not y.dtype.is_numeric():
-        return "classification"
-    few = y.n_unique() <= max(2, min(20, int(len(y) ** 0.5)))
-    if few and (y.dtype.is_integer() or (y.cast(pl.Float64) % 1 == 0).all()):
-        return "classification"
-    return "regression"
 
 
 def _holdout_indices(data, labels, test_size, seed):
@@ -65,11 +55,14 @@ def _holdout_indices(data, labels, test_size, seed):
     )
 
 
-def _slices(data, indices, columns, fold=1, plan=None) -> Split:
-    first, second = indices
+def _slices(data, indices, columns, target, task, fold=1, plan=None) -> Split:
+    first, second = (take_rows(data, ids, columns=columns) for ids in indices)
+    for frame in (first, second):
+        frame.target = target
+        frame.task = task
     return Split(
-        take_rows(data, first, columns=columns),
-        take_rows(data, second, columns=columns),
+        first,
+        second,
         fold=fold,
         fold_plan=plan,
         _source=data if plan is not None else None,
@@ -95,11 +88,13 @@ def split_table(
     if (
         method != "time_rolling_window"
         and target
-        and _task_for(data[target], task) == "classification"
+        and task_for(data[target], task) == "classification"
     ):
         labels = data[target]
     if method == "holdout":
-        return _slices(data, _holdout_indices(data, labels, test_size, seed), columns)
+        return _slices(
+            data, _holdout_indices(data, labels, test_size, seed), columns, target, task
+        )
     plan = make_folds(
         data.height,
         method=method,
@@ -107,4 +102,4 @@ def split_table(
         seed=seed,
         stratify=labels.to_numpy() if labels is not None else None,
     )
-    return _slices(data.clone(), plan.indices(fold), columns, fold, plan)
+    return _slices(data.clone(), plan.indices(fold), columns, target, task, fold, plan)

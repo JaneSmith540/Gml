@@ -6,6 +6,7 @@ import polars as pl
 
 from .base import GmlError
 from .parameters import check_integer
+from .tasks import check_task
 
 
 def check_request(data, method, seed, task):
@@ -18,8 +19,7 @@ def check_request(data, method, seed, task):
             field="method",
         )
     check_integer("seed", seed, "随机种子", 0, 2**32 - 1)
-    if task not in ("auto", "classification", "regression"):
-        raise GmlError("INVALID_TASK", "请选择自动判断、分类或回归。", field="task")
+    check_task(task)
 
 
 def split_columns(data, target, exclude):
@@ -54,25 +54,6 @@ def split_columns(data, target, exclude):
             "NO_COLUMNS", "两张切片至少要保留一列。请减少移除的列。", field="exclude"
         )
     return columns
-
-
-def check_target(y: pl.Series, task: str):
-    if y.dtype.is_nested() or y.dtype in (pl.Object, pl.Binary):
-        raise GmlError(
-            "INVALID_TARGET_TYPE", "请选择数字、文本或类别作为目标列。", field="target"
-        )
-    if y.null_count() or (y.dtype.is_float() and not y.is_finite().all()):
-        raise GmlError(
-            "INVALID_TARGET_VALUES",
-            f"目标列「{y.name}」有缺失值或无穷值，请先清理或将目标列留空。",
-            field="target",
-        )
-    if task == "regression" and not y.dtype.is_numeric():
-        raise GmlError(
-            "NON_NUMERIC_TARGET",
-            "回归需要数值目标。请改选数值列或使用分类。",
-            field="task",
-        )
 
 
 def holdout_count(height, test_size, labels):
