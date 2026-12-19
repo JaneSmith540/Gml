@@ -10,8 +10,9 @@ SPEC = {
     "accepts": {"data": ["Frame", "Prepared"]},
     "output": "Fitted",
     "outputLabel": "训练好的模型",
-    "outputs": {"fitted": "Fitted"},
-    "outputLabels": {"fitted": "训练好的模型"},
+    "outputs": {"fitted": "Fitted", "predictions": "Frame"},
+    "defaultOutput": "fitted",
+    "outputLabels": {"fitted": "训练好的模型", "predictions": "预测表"},
     "params": {
         "target": {
             "kind": "column",

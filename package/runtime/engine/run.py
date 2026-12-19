@@ -22,6 +22,7 @@ class _Step:
     inputs: dict
     params: dict
     outputs: dict
+    default_output: str | None
 
 
 def _prepare(key, node, directory) -> _Step:
@@ -31,7 +32,9 @@ def _prepare(key, node, directory) -> _Step:
         params = node.get("params", {})
         check_inputs(inputs, spec["inputs"], spec.get("optionalInputs", ()))
         check_parameters(params, spec["params"])
-        return _Step(fn, inputs, params, spec.get("outputs", {}))
+        return _Step(
+            fn, inputs, params, spec.get("outputs", {}), spec.get("defaultOutput")
+        )
 
 
 def _execute(key, fn, inputs, params):
@@ -39,11 +42,21 @@ def _execute(key, fn, inputs, params):
         return fn(**inputs, **params)
 
 
+def _read_output(key, result, name):
+    # 按需生成的输出也可能报错，例如没有用于验证的表。
+    with at_node(key):
+        return getattr(result, name)
+
+
 def _output(ref, tasks, plan, port=None):
     parent, dot, name = ref.partition(".")
-    check_output(ref, plan[parent].outputs, port)
+    step = plan[parent]
+    if not dot and port is not None and step.default_output:
+        name = step.default_output
+        ref = f"{parent}.{name}"
+    check_output(ref, step.outputs, port)
     result = tasks[parent]
-    return delayed(getattr)(result, name) if dot else result
+    return delayed(_read_output)(parent, result, name) if name else result
 
 
 def run(graph: dict, *, target: str, directory=None):
