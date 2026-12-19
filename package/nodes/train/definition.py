@@ -1,0 +1,67 @@
+"""「训练模型」接收一张表或一份已处理的特征。"""
+
+TYPE = "table.Fit@1"
+SPEC = {
+    "label": "训练模型",
+    "description": "选择要预测的列，用一份表格或已处理的特征训练分类或回归模型。",
+    "category": "训练与预测",
+    "inputs": {"data": "Frame"},
+    "inputLabel": "训练数据",
+    "accepts": {"data": ["Frame", "Prepared"]},
+    "output": "Fitted",
+    "outputLabel": "训练好的模型",
+    "outputs": {"fitted": "Fitted"},
+    "outputLabels": {"fitted": "训练好的模型"},
+    "params": {
+        "target": {
+            "kind": "column",
+            "label": "目标列",
+            "default": "",
+            "help": "留空时沿用上游选择的目标列，或使用名为 target 的列。",
+        },
+        "exclude": {
+            "kind": "text",
+            "label": "忽略的列",
+            "default": "",
+            "help": "输入原表时填写。已接入处理后的特征时，在「处理特征」中选列。",
+        },
+        "task": {
+            "kind": "choice",
+            "label": "预测任务",
+            "default": "auto",
+            "options": ["auto", "classification", "regression"],
+            "optionLabels": {
+                "auto": "自动判断",
+                "classification": "分类",
+                "regression": "回归",
+            },
+        },
+        "algorithm": {
+            "kind": "choice",
+            "label": "算法",
+            "default": "linear",
+            "options": ["linear", "tree", "forest"],
+            "optionLabels": {
+                "linear": "线性模型",
+                "tree": "决策树",
+                "forest": "随机森林",
+            },
+            "help": "线性模型在分类任务中使用逻辑回归，在回归任务中使用线性回归。",
+        },
+        "max_depth": {"kind": "int", "label": "树的最大深度", "default": 6, "min": 1},
+        "seed": {
+            "kind": "int",
+            "label": "随机种子",
+            "default": 42,
+            "min": 0,
+            "max": 2**32 - 1,
+        },
+        "kwargs": {
+            "kind": "kwargs",
+            "label": "额外模型参数",
+            "default": None,
+            "help": "使用 sklearn 参数名。同名参数以此处的值为准。",
+        },
+    },
+    "cache": True,
+}

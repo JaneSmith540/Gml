@@ -14,6 +14,8 @@ from .split import definition as split
 from .split.execute import split_table
 from .stack import definition as stack
 from .stack.execute import stack_tables
+from .train import definition as train
+from .train.execute import fit_table
 
 
 def bind(kind: str, directory=None):
@@ -28,6 +30,8 @@ def bind(kind: str, directory=None):
         return split.SPEC, split_table
     if kind == stack.TYPE:
         return stack.SPEC, stack_tables
+    if kind == train.TYPE:
+        return train.SPEC, fit_table
     if kind == "dataset.Sklearn@1":
         with importing_sklearn():
             from .sklearn.definition import SPEC

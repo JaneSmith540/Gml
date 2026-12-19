@@ -1,0 +1,82 @@
+"""定位训练表、目标列和 sklearn 模型参数中的问题。"""
+
+from contextlib import contextmanager
+
+from .base import GmlError
+from .parameters import check_integer
+from .tasks import check_task
+
+
+def check_options(algorithm, seed, max_depth, task, target, kwargs):
+    if algorithm not in ("linear", "tree", "forest"):
+        raise GmlError(
+            "INVALID_ALGORITHM",
+            "算法请选择 linear、tree 或 forest。",
+            field="algorithm",
+        )
+    check_integer("seed", seed, "随机种子", 0, 2**32 - 1)
+    check_integer("max_depth", max_depth, "树的最大深度", 1)
+    check_task(task)
+    if not isinstance(target, str):
+        raise GmlError("INVALID_TARGET_COLUMN", "请填写要预测的列名。", field="target")
+    if not isinstance(kwargs, dict) or not all(
+        isinstance(name, str) for name in kwargs
+    ):
+        raise GmlError(
+            "INVALID_MODEL_OPTIONS", "请将模型参数写成 JSON 对象。", field="kwargs"
+        )
+
+
+def check_prepared(prepared, target, exclude):
+    if target and target != prepared.target:
+        raise GmlError(
+            "TARGET_CHANGED",
+            "请在「处理特征」中选择相同的目标列，避免把答案当作输入。",
+            field="target",
+        )
+    if exclude:
+        raise GmlError(
+            "PREPARED_EXCLUDE",
+            "请在「处理特征」中选择要忽略的原始列。",
+            field="exclude",
+        )
+
+
+def check_labels(prepared):
+    if not prepared.target:
+        raise GmlError(
+            "MISSING_TARGET", "请指定要预测的目标列，例如「销量」。", field="target"
+        )
+    return prepared.data[prepared.target]
+
+
+def check_classes(y, task):
+    if task == "classification" and y.n_unique() < 2:
+        raise GmlError(
+            "ONLY_ONE_CLASS",
+            "训练数据只有一个类别。请调整划分或补充其他类别的样本。",
+            port="data",
+        )
+
+
+def check_kwargs(model, kwargs):
+    supported = model.get_params(deep=False)
+    for key in kwargs:
+        if key not in supported:
+            raise GmlError(
+                "UNKNOWN_MODEL_ARGUMENT",
+                f"{type(model).__name__} 没有参数「{key}」。请核对参数名。",
+                field=f"kwargs.{key}",
+            )
+
+
+@contextmanager
+def fitting(algorithm):
+    try:
+        yield
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise GmlError(
+            "FIT_FAILED",
+            f"模型 {algorithm} 无法拟合。请检查模型参数、特征值和目标列。",
+            field="kwargs",
+        ) from exc
