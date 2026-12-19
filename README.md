@@ -59,6 +59,26 @@ print(select_columns(data, columns=columns).rows())
 
 结果为 `[(80, '007')]`，两列依次是 `score` 和「编号」。选列或改名会保留切片的原行号。要让每一折都使用相同的新列，请在「划分数据」之前选列。在切片上改列时，后续处理只使用当前切片。
 
+## 用表达式创建特征
+
+用「自定义特征」给表格加一列，或单独查看一个统计值。工作流类型为 `table.Expression@1`，`data` 接入的表在表达式里叫 `df`。
+
+```python
+import polars as pl
+from package.nodes.expression.execute import expression
+
+data = pl.DataFrame({"sepal width (cm)": [3.5, 3.0], "target": [0, 1]})
+extra = expression(data, expression='df["加五"] = df["sepal width (cm)"] + 5')
+print(extra["加五"].to_list())
+print(expression(extra, expression='df["target"].sum()').item())
+```
+
+新增列的值为 `[8.5, 8.0]`。第二次计算得到一张只有一行一列的表，值为 `1`。赋值保留原表的其他列，单独写 `df["加五"]` 只返回这一列。每块拼图处理一行表达式，多步操作可以串联。
+
+表达式支持取列、算术、比较、`fill_null()`、`sum()`、`mean()` 等列方法，按 Polars 的规则计算。这里只解释支持的 Python 写法，不能导入库或运行脚本。
+
+逐行计算的特征可以放在「划分数据」之前。使用均值等整列统计量时，注意避免验证行影响训练。需要逐折学习填充值时，请用「处理特征」。给另一张表预测前，也要为它计算相同的特征。
+
 ## 按行追加两张表
 
 假设两个月的记录分别保存在两张表里，列的顺序不同。用「按行追加」按列名对齐，第一张表的记录在前，第二张表的记录在后。
