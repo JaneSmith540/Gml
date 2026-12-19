@@ -12,6 +12,8 @@ from .first_rows import definition as sample
 from .first_rows.execute import first_rows
 from .infer import definition as infer
 from .infer.execute import infer_table
+from .merge import definition as merge
+from .merge.execute import merge_columns
 from .predict import definition as predict
 from .predict.execute import predict_table
 from .prepare import definition as prepare
@@ -44,6 +46,8 @@ def bind(kind: str, directory=None):
         return split.SPEC, split_table
     if kind == stack.TYPE:
         return stack.SPEC, stack_tables
+    if kind == merge.TYPE:
+        return merge.SPEC, merge_columns
     if kind == train.TYPE:
         return train.SPEC, fit_table
     if kind == infer.TYPE:
