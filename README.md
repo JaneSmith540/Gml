@@ -6,7 +6,29 @@
 
 GML 用拼图表示读取数据、处理特征、训练和预测等步骤。连线表示数据从哪块拼图流到哪块拼图。工作流保存为 JSON，方便查看和修改。
 
-当前仓库先提供工作流的读取、结构检查和依赖排序。画布、内核和模型训练将在后续 PR 中逐步加入。
+当前可以在 Python 中读取本地表格、预览数据和检查工作流。画布、内核和模型训练将在后续 PR 中逐步加入。
+
+## 读取本地表格
+
+在项目根目录的 Python 3.11 虚拟环境里运行 `python -m pip install -e .`。下面的示例在临时目录中写入一张两行的表。
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from package.nodes.file.execute import read_table
+from package.nodes.file.preview import preview
+
+with TemporaryDirectory() as folder:
+    path = Path(folder) / "样本.csv"
+    path.write_text("编号,分数\n0007,12\nNA,8\n", encoding="utf-8")
+    table = read_table(directory=folder, file=path.name, text_columns="编号")
+
+print(preview(table, limit=2)["rows"])
+```
+
+结果是 `[['0007', 12], ['NA', 8]]`。读取自己的数据时，给 `directory` 传入数据目录，给 `file` 传入单个文件名。支持带表头的 UTF-8 CSV、TSV，以及 Parquet 和 JSONL。只有 CSV 和 TSV 支持用 `text_columns` 指定文本列，列名之间用逗号分隔。
+
+`preview` 默认返回前 25 行。用 `offset` 指定跳过的行数，`limit` 指定每页 1 到 100 行。统计值覆盖整张表，预览不会截断下游要用的原始数据。
 
 ## 检查一条工作流
 
