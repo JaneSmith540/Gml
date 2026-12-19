@@ -6,7 +6,7 @@
 
 GML 用拼图表示读取数据、处理特征、训练和预测等步骤。连线表示数据从哪块拼图流到哪块拼图。工作流保存为 JSON，方便查看和修改。
 
-当前可以在 Python 中读取本地表格和 sklearn 数据集、预览数据和检查工作流。画布、内核和模型训练将在后续 PR 中逐步加入。
+当前可以在 Python 中运行一条简单的 JSON 工作流，读取本地表格或 sklearn 数据集，再取前几行查看结果。画布、内核和模型训练将在后续 PR 中逐步加入。
 
 ## 读取本地表格
 
@@ -50,9 +50,35 @@ print(moons.shape)
 
 用 `list(FUNCTIONS)` 查看当前环境能转成表格的函数。加载函数清单时不会下载数据。`load_*` 读取内置样本，`make_*` 按参数生成数据，`fetch_*` 在调用时可能联网。通用下载、任意路径读取、原始图像和超大稀疏矩阵入口暂不开放。
 
+## 运行到指定拼图
+
+装好 sklearn 可选依赖后，试着从 150 行鸢尾花数据中取出前 3 行。
+
+```python
+from package.nodes.first_rows.preview import preview
+from package.runtime.engine import run
+from package.shared.protocol.workflow import decode
+
+graph = decode("""
+{
+  "schemaVersion": 1,
+  "nodes": {
+    "flowers": {"type": "dataset.Sklearn@1", "params": {"dataset": "load_iris"}},
+    "sample": {"type": "table.FirstRows@1", "inputs": {"data": "flowers"}, "params": {"count": 3}}
+  }
+}
+""")
+rows = run(graph, target="sample")
+print(preview(rows)["rows"])
+```
+
+`target` 指定运行到哪块拼图。选 `sample` 时，Dask 会先读取鸢尾花表，再取前 3 行。把 `count` 改成 5，就会得到 5 行。选 `flowers` 时，只读取原表，返回全部 150 行。
+
+要换成自己的表，把 `flowers` 的定义改成 `{"type": "dataset.File@1", "params": {"file": "样本.csv"}}`，再调用 `run(graph, target="sample", directory="数据目录")`。目录由调用方指定，工作流只保存文件名。
+
 ## 检查一条工作流
 
-在项目根目录运行 `python`，将下面的代码粘贴到 Python 3.11 解释器。检查工作流只用到标准库。
+下面的示例用两个模型和一块「合并列」演示连线检查。这三块拼图暂时只能检查结构，尚未接入执行引擎。在项目根目录运行 `python`，将下面的代码粘贴到 Python 3.11 解释器。检查工作流只用到标准库。
 
 ```python
 from package.shared.protocol.workflow import check_graph_size, decode, validate_graph
@@ -81,7 +107,7 @@ print(validate_graph(graph))
 ## 运行测试
 
 ```sh
-python -B -m unittest discover -s package -t . -v
+python -B -m unittest discover -v
 ```
 
 检查逻辑见[工作流协议](package/shared/protocol/workflow.py)，输入和错误示例见[单元测试](package/shared/protocol/test_workflow.py)。
