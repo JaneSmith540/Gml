@@ -7,10 +7,9 @@ import polars as pl
 from package.shared._error import split as checks
 from package.shared._error.node import importing_sklearn
 from package.shared._error.parameters import check_integer
+from package.shared.folds import FoldPlan, FoldSource, make_folds
 from package.shared.rows import take_rows
 from package.shared.tasks import task_for
-
-from .folds import FoldPlan, make_folds
 
 
 @dataclass(eq=False)
@@ -60,6 +59,9 @@ def _slices(data, indices, columns, target, task, fold=1, plan=None) -> Split:
     for frame in (first, second):
         frame.target = target
         frame.task = task
+    if plan is not None:
+        first.fold_source = second.fold_source = FoldSource(data, plan, fold)
+        first.fold_side, second.fold_side = "first", "second"
     return Split(
         first,
         second,

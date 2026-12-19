@@ -7,12 +7,15 @@ class DataSlice(pl.DataFrame):
     row_ids: pl.Series
     target: str = ""
     task: str = "auto"
+    fold_source = None
+    fold_side = ""
 
     def clone(self):
         result = super().clone()
         if hasattr(self, "row_ids"):
             result.row_ids = self.row_ids.clone()
         result.target, result.task = self.target, self.task
+        result.fold_source, result.fold_side = self.fold_source, self.fold_side
         return result
 
 

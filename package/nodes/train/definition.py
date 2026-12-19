@@ -57,6 +57,14 @@ SPEC = {
             "min": 0,
             "max": 2**32 - 1,
         },
+        "oof_folds": {
+            "kind": "int",
+            "label": "单表预测折数",
+            "default": 5,
+            "min": 2,
+            "max": 1000,
+            "help": "没有单独的验证表时，读取预测表会在当前训练表内做折外预测。已有验证表时沿用原划分。",
+        },
         "kwargs": {
             "kind": "kwargs",
             "label": "额外模型参数",

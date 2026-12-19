@@ -141,7 +141,7 @@ for number in range(1, result.folds + 1):
     print(number, part.first.height, part.second.height)
 ```
 
-每折切片一有 120 行，切片二有 30 行。5 折结束后，每行恰好进入过一次切片二。工作流下游每次读取当前折。此处只划分数据，尚未进行逐折训练和评分。
+每折切片一有 120 行，切片二有 30 行。5 折结束后，每行恰好进入过一次切片二。查看切片时显示当前折。将这两个出口按顺序接入「处理特征」后，可以[逐折训练和评分](#逐折训练和评分)。
 
 时间序列使用 `method="time_rolling_window"`。请事先按时间从早到晚排列，拼图按输入行序移动窗口。假设有 11 行，分成 3 折。
 
@@ -197,7 +197,7 @@ print(type(model.model).__name__, model.prepared.train.shape)
 
 ## 预测验证集或另一张表
 
-训练模型有两个出口。沿用上面的图，`run(graph, target="fit.fitted")` 取训练好的模型，`run(graph, target="fit.predictions")` 取第二张切片的预测表。需要同时查看两者时，直接读取上例中 `model.predictions`，可以复用这次训练。
+训练模型有两个出口。沿用上面按比例划分的图，`run(graph, target="fit.fitted")` 取训练好的模型，`run(graph, target="fit.predictions")` 取第二张切片的预测表。需要同时查看两者时，直接读取上例中 `model.predictions`，可以复用这次训练。
 
 | 目的 | 拼图 | 接线 |
 |---|---|---|
@@ -236,6 +236,33 @@ print(report.folds["accuracy"].to_list())
 ```
 
 四行中有三行预测正确，整体准确率为 0.75。两折分别有 3 行和 1 行，各自准确率为 1 和 0。整体指标按所有行一起计算。分类还提供宏平均精确率、召回率和 F1。回归提供 MAE、RMSE 和 R²，实际值恒定时 R² 留空。
+
+## 逐折训练和评分
+
+用「划分数据」选择 K 折或时间滚动窗口。把同一次划分的 `first` 和 `second` 分别接到「处理特征」的 `data` 和 `other`。读取预测表时，GML 会复用当前折的模型，其他折分别重新拟合特征处理规则和模型。每行预测都来自没用这一行训练过的模型。
+
+```python
+from package.runtime.engine import run
+
+graph = {
+    "schemaVersion": 1,
+    "nodes": {
+        "source": {"type": "dataset.Sklearn@1", "params": {"dataset": "load_iris"}},
+        "cut": {"type": "table.Split@1", "inputs": {"data": "source"},
+                "params": {"target": "target", "method": "kfold", "folds": 5}},
+        "prep": {"type": "table.Prepare@1", "inputs": {"data": "cut.first", "other": "cut.second"}},
+        "fit": {"type": "table.Fit@1", "inputs": {"data": "prep"}},
+        "report": {"type": "table.Evaluate@1", "inputs": {"data": "fit.predictions"}},
+    },
+}
+result = run(graph, target="report")
+print(result.metrics)
+print(result.folds["行数"].to_list())
+```
+
+示例得到 5 折，每折 30 行，整体指标覆盖 150 行。时间滚动窗口只汇总实际参与验证的行。预测表按原行号排序，附有折号。只取 `fit.fitted` 时返回当前折训练的模型，预测新数据时也使用这个模型。
+
+只接一张训练表且没有单独的验证表时，读取 `fit.predictions` 会在这张表内部做折外预测，默认分 5 折。可在「训练模型」中设置 `oof_folds`。若要让最终模型用到全部样本，请把完整训练表接到「训练模型」或「处理特征」，再取 `fit.fitted`。
 
 ## 检查一条工作流
 

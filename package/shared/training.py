@@ -5,7 +5,7 @@ from functools import cached_property
 
 from ._error import train as checks
 from ._error.node import importing_sklearn
-from .prediction import validation_rows
+from .validation import predictions
 from .preprocessing import Prepared, prepare
 from .tasks import task_for
 
@@ -15,6 +15,8 @@ class Fitted:
     prepared: Prepared
     model: object
     task: str
+    seed: int = 42
+    oof_folds: int = 5
 
     @property
     def fitted(self):
@@ -23,7 +25,20 @@ class Fitted:
     @cached_property
     def predictions(self):
         """只取模型或预测新数据时，无需生成验证表。"""
-        return validation_rows(self)
+        return predictions(self)
+
+    def refit(self, data, other):
+        """重新拟合每个处理步骤和模型，保留参数，丢弃已学到的状态。"""
+        with importing_sklearn():
+            from sklearn.base import clone
+
+        prepared = self.prepared.refit(data, other)
+        y = checks.check_labels(prepared)
+        checks.check_classes(y, self.task)
+        with checks.fitting(type(self.model).__name__):
+            model = clone(self.model)
+            model.fit(prepared.train.to_numpy(), y.to_numpy())
+        return Fitted(prepared, model, self.task, self.seed, self.oof_folds)
 
 
 def _estimator(algorithm, task, max_depth, seed):
@@ -55,6 +70,7 @@ def train(
     max_depth=6,
     seed=42,
     exclude="",
+    oof_folds=5,
     kwargs=None,
 ) -> Fitted:
     """训练只接收一份输入。未处理的表使用默认的填补、编码和缩放规则。"""
@@ -75,4 +91,4 @@ def train(
     with checks.fitting(algorithm):
         model.set_params(**kwargs)
         model.fit(prepared.train.to_numpy(), y.to_numpy())
-    return Fitted(prepared, model, task)
+    return Fitted(prepared, model, task, seed, oof_folds)
