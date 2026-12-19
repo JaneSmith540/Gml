@@ -8,6 +8,8 @@ import polars as pl
 from scipy.sparse import issparse
 from sklearn.preprocessing import MultiLabelBinarizer
 
+from package.shared._error import sklearn_table as check
+
 
 def _matrix_only(x, second, third):
     """识别行列掩码或稀疏编码字典。它们不代表逐行的预测目标。"""
@@ -32,8 +34,7 @@ def _matrix_only(x, second, third):
 def _parts(value):
     if isinstance(value, Mapping):
         x = value.get("data", value.get("X"))
-        if x is None:
-            raise ValueError("数据包没有 data 或 X 表格，请选择返回逐行样本的函数。")
+        check.features(x)
         return (
             x,
             value.get("target", value.get("y")),
@@ -43,8 +44,7 @@ def _parts(value):
     if isinstance(value, map):
         # sklearn 1.8 的 make_sparse_coded_signal 返回 map(np.squeeze, ...)。
         parts = list(islice(value, 4))
-        if len(parts) != 3 or not all(isinstance(v, np.ndarray) for v in parts):
-            raise ValueError("无法识别这组返回值，请提供一张表或 (X, y)。")
+        check.signal(parts)
         x, dictionary, code = parts
         if x.ndim == 0 or (x.ndim == 1 and dictionary.ndim > code.ndim):
             x = x.reshape(1, -1)
@@ -52,25 +52,12 @@ def _parts(value):
     if isinstance(value, tuple):
         if value and all(np.isscalar(item) for item in value):
             return value, None, None, None
-        if len(value) < 2:
-            raise ValueError("数据元组缺少输入或目标，请提供 (X, y)。")
+        check.pair(value)
         x, y = value[:2]
         if len(value) == 3 and _matrix_only(x, y, value[2]):
             y = None
         return x, y, None, None
     return value, None, None, None
-
-
-def _guard_sparse(shape, itemsize):
-    if len(shape) != 2:
-        raise ValueError("稀疏输入应为二维矩阵。")
-    rows, columns = map(int, shape)
-    cells = rows * columns
-    if columns > 2048 or cells > 20_000_000 or cells * itemsize > 128 * 1024**2:
-        raise ValueError(
-            f"稀疏矩阵有 {rows:,} 行、{columns:,} 列，展开后过大。"
-            "请先减少样本或特征，或在 Python 中直接使用稀疏矩阵。"
-        )
 
 
 def _columns(value):
@@ -80,7 +67,7 @@ def _columns(value):
     if isinstance(value, pl.DataFrame):
         return *value.shape, value.columns, value.iter_columns()
     if issparse(value):
-        _guard_sparse(value.shape, value.dtype.itemsize)
+        check.sparse(value.shape, value.dtype.itemsize)
         value = value.toarray()
     if type(value).__module__.startswith("pandas."):
         import pandas as pd
@@ -91,10 +78,9 @@ def _columns(value):
                 if value.name is not None
                 else value.to_frame("feature_0")
             )
-        if not isinstance(value, pd.DataFrame):
-            raise ValueError("请提供 pandas 的 DataFrame 或 Series。")
+        check.pandas_frame(value)
         if any(isinstance(t, pd.SparseDtype) for t in value.dtypes):
-            _guard_sparse(value.shape, 8)
+            check.sparse(value.shape, 8)
 
         def columns():
             # 按位置读取，保留重名列。扩展类型的 pd.NA 转成空值，无需安装 PyArrow。
@@ -108,12 +94,7 @@ def _columns(value):
         return *value.shape, list(value.columns), columns()
     if isinstance(value, (list, tuple)):
         value = np.asarray(value, dtype=object)
-    if not isinstance(value, np.ndarray) or value.ndim not in (1, 2):
-        raise ValueError(
-            "只支持一维样本或二维表格。图像、张量等数据请先按样本提取特征。"
-        )
-    if value.dtype.kind in "cV":
-        raise ValueError("请先把复数或结构化字段拆成普通数值列。")
+    check.array(value)
     if value.ndim == 1:
         value = value.reshape(-1, 1)
     return *value.shape, None, (value[:, i] for i in range(value.shape[1]))
@@ -130,19 +111,13 @@ def _series(values):
                 for v in values.tolist()
             ]
         column = pl.Series(values, strict=False, nan_to_null=True)
-    if column.dtype.is_nested() or column.dtype == pl.Object:
-        raise ValueError("表格中含有嵌套数据，请先把每个字段整理成一个数值或一段文本。")
+    check.column(column.dtype)
     return column
 
 
 def _named(value, names, used, *, target=False, height=None):
     rows, width, original, columns = _columns(value)
-    if not rows or not width:
-        raise ValueError("数据为空，请增加样本或特征。")
-    if height is not None and rows != height:
-        raise ValueError(
-            f"输入有 {height} 行，目标有 {rows} 行。请提供每行对应一个样本的目标。"
-        )
+    check.shape(rows, width, height)
     if names is None or isinstance(names, str) or len(names) != width:
         names = original
     result = []
@@ -167,7 +142,7 @@ def _named(value, names, used, *, target=False, height=None):
 
 def as_table(value) -> pl.DataFrame:
     """保留样本顺序和所有目标列。首个目标命名为 target，纯输入保留原有列。"""
-    try:
+    with check.conversion():
         x, y, features, targets = _parts(value)
         used = {"target"} if y is not None else set()
         columns = _named(x, features, used)
@@ -190,9 +165,3 @@ def as_table(value) -> pl.DataFrame:
                 _named(y, targets, used, target=True, height=len(columns[0]))
             )
         return pl.DataFrame(columns)
-    except UnicodeError as exc:
-        raise ValueError("字节列无法按 UTF-8 解码，请先把文本转换为 UTF-8。") from exc
-    except (TypeError, OverflowError, pl.exceptions.PolarsError) as exc:
-        raise ValueError(
-            "无法转换为表格。请检查每行的列数和每列的数据类型是否一致。"
-        ) from exc
