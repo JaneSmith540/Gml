@@ -6,7 +6,7 @@
 
 GML 用拼图表示读取数据、处理特征、训练和预测等步骤。连线表示数据从哪块拼图流到哪块拼图。工作流保存为 JSON，方便查看和修改。
 
-当前可以在 Python 中运行 JSON 工作流，读取本地表格或 sklearn 数据集，划分数据、按行追加或取前几行查看结果。画布、内核和模型训练将在后续 PR 中逐步加入。
+当前可以在 Python 中运行 JSON 工作流，从本地表格或 sklearn 数据集开始，划分数据、处理特征并训练分类或回归模型。画布和常驻内核将在后续 PR 中逐步加入。
 
 ## 读取本地表格
 
@@ -170,9 +170,34 @@ print(features.valid["金额"].to_list())
 
 训练表有 3 行、3 个特征。目标列「销量」保留在原表中。金额 50 超出了训练时的 10 到 30，按相同范围缩放后得到 `2.0`。新类别「丙」在已有城市特征上的值全为 0。把 `features` 再接入 `table.Prepare@1` 可继续处理。
 
+## 训练模型
+
+「训练模型」只接收一张表或一份处理后的特征。下面的工作流用第一张切片训练决策树，第二张切片只按训练时学到的规则处理。
+
+```python
+from package.runtime.engine import run
+
+graph = {
+    "schemaVersion": 1,
+    "nodes": {
+        "raw": {"type": "dataset.Sklearn@1", "params": {"dataset": "load_iris"}},
+        "cut": {"type": "table.Split@1", "inputs": {"data": "raw"}, "params": {"target": "target"}},
+        "features": {"type": "table.Prepare@1", "inputs": {"data": "cut.first", "other": "cut.second"}},
+        "fit": {"type": "table.Fit@1", "inputs": {"data": "features"},
+                "params": {"algorithm": "tree", "max_depth": 3, "kwargs": {"min_samples_leaf": 2}}},
+    },
+}
+model = run(graph, target="fit.fitted")
+print(type(model.model).__name__, model.prepared.train.shape)
+```
+
+输出为 `DecisionTreeClassifier (120, 4)`。`algorithm` 可选 `tree`（决策树）、`forest`（随机森林）或 `linear`（分类用逻辑回归，回归用线性回归）。在 `kwargs` 中可以填写对应 sklearn 模型的参数，例如随机森林的 `n_estimators`。同名设置以 `kwargs` 为准。
+
+直接接入原表时，在训练拼图指定 `target`，通过 `exclude` 忽略编号等列。接入「处理特征」时，在处理特征之前选好目标和要忽略的列。
+
 ## 检查一条工作流
 
-下面的示例用两个模型和一块「合并列」演示连线检查。这三块拼图暂时只能检查结构，尚未接入执行引擎。在项目根目录运行 `python`，将下面的代码粘贴到 Python 3.11 解释器。检查工作流只用到标准库。
+下面的示例用两个模型和一块「合并列」演示连线检查。「合并列」暂未接入执行引擎。在项目根目录运行 `python`，将下面的代码粘贴到 Python 3.11 解释器。检查工作流只用到标准库。
 
 ```python
 from package.shared.protocol.workflow import check_graph_size, decode, validate_graph
