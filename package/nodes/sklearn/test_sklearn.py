@@ -14,6 +14,8 @@ from polars.testing import assert_frame_equal
 from scipy.sparse import csr_matrix
 from sklearn import datasets
 
+from package.shared._error import GmlError
+
 from .definition import DATASETS, SPEC, TYPE, discover
 from .execute import sklearn_dataset
 from .preview import preview
@@ -102,10 +104,40 @@ class DatasetTests(unittest.TestCase):
         fake.assert_called_once_with(data_id=4)
         self.assertEqual(frame.shape, (150, 5))
 
+    def test_argument_errors_point_to_the_field(self):
+        with self.assertRaisesRegex(GmlError, "n_class") as typo:
+            sklearn_dataset(dataset="load_digits", kwargs={"n_clas": 3})
+        self.assertEqual(typo.exception.field, "kwargs.n_clas")
+        with self.assertRaisesRegex(GmlError, "至少 4") as count:
+            sklearn_dataset(
+                dataset="make_sparse_uncorrelated", kwargs={"n_features": 3}
+            )
+        self.assertEqual(count.exception.field, "kwargs.n_features")
+        self.assertEqual(count.exception.details["minimum"], 4)
+        table = sklearn_dataset(
+            dataset="make_sparse_uncorrelated", kwargs={"n_features": 4}
+        )
+        self.assertEqual(table.width, 5)
+
+    def test_download_error_keeps_the_cause_out_of_the_message(self):
+        cause = OSError("cache error /private/location")
+        with patch.dict(DATASETS, fetch_openml=Mock(side_effect=cause)):
+            with self.assertRaisesRegex(GmlError, "网络") as failure:
+                sklearn_dataset(dataset="fetch_openml", kwargs={"data_id": 4})
+        self.assertIs(failure.exception.__cause__, cause)
+        self.assertNotIn("private", json.dumps(failure.exception.to_dict()))
+
+    def test_invalid_text_has_an_encoding_hint(self):
+        with self.assertRaisesRegex(GmlError, "UTF-8") as failure:
+            as_table(np.array([b"\xff"]))
+        self.assertIsInstance(failure.exception.__cause__, UnicodeDecodeError)
+
     def test_sparse_limit_before_allocation_and_row_mismatch(self):
         matrix = csr_matrix((30_000, 1000))
         with patch.object(matrix, "toarray", side_effect=AssertionError):
             with self.assertRaisesRegex(ValueError, "稀疏矩阵"):
                 as_table(matrix)
-        with self.assertRaisesRegex(ValueError, "目标有 3 行"):
+        with self.assertRaisesRegex(ValueError, "目标有 3 行") as failure:
             as_table((np.zeros((2, 2)), np.zeros(3)))
+        self.assertEqual(failure.exception.code, "ROW_COUNT_MISMATCH")
+        self.assertEqual(failure.exception.details, {"inputRows": 2, "targetRows": 3})

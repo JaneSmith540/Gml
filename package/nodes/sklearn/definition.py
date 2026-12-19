@@ -1,9 +1,10 @@
 """用当前环境的 sklearn.datasets 公开签名生成拼图，不调用数据源。"""
 
-import json
 from inspect import Parameter, signature
 
 from sklearn import datasets
+
+from package.shared._error.sklearn import json_default
 
 TYPE = "dataset.Sklearn@1"
 
@@ -92,10 +93,7 @@ def _describe(name, function):
             "display": "必填" if required else repr(p.default),
         }
         if not required:
-            try:
-                field["default"] = json.loads(json.dumps(p.default, allow_nan=False))
-            except (TypeError, ValueError):
-                pass
+            field.update(json_default(p.default))
         fields.append(field)
     group = name.split("_")[0]
     return {

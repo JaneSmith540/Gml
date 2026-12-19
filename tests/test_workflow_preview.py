@@ -59,8 +59,10 @@ class PreviewFlowTests(unittest.TestCase):
                 "kwargs": {"n_features": 1},
             },
         }
-        with self.assertRaisesRegex(NodeError, "source.*(特征数|n_features)"):
+        with self.assertRaisesRegex(NodeError, "source.*n_features") as caught:
             run(self.graph, target="sample")
+        self.assertEqual(caught.exception.field, "kwargs.n_features")
+        self.assertEqual(caught.exception.details, {"minimum": 4})
 
     def test_validation_before_reading(self):
         for change in (
