@@ -19,6 +19,25 @@ class DataSlice(pl.DataFrame):
         return result
 
 
+def changed_columns(data: pl.DataFrame, columns, *, pairs=None) -> DataSlice:
+    """列变更保留当前行的编号与目标，不再重放变更前的分折数据。"""
+    result = DataSlice(columns)
+    prediction = "原行号" in data and "预测值" in data
+    if hasattr(data, "row_ids"):
+        result.row_ids = data.row_ids.clone()
+    elif prediction:
+        result.row_ids = data["原行号"].clone()
+
+    target = getattr(data, "target", "") or ("实际值" if prediction else "target")
+    if pairs is not None:
+        target = next((new for old, new in pairs if old == target), "")
+    if target in result.columns:
+        result.target = target
+    if result.target or prediction:
+        result.task = getattr(data, "task", "auto")
+    return result
+
+
 def take_rows(data: pl.DataFrame, indices, *, columns: list[str]) -> DataSlice:
     """按当前表的下标取行，原表的首行编号为 1。"""
     result = DataSlice(data[columns][indices])
