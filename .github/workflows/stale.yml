@@ -1,0 +1,41 @@
+name: 关闭长期没有更新的 Issue 和 PR
+
+on:
+  schedule:
+    - cron: '17 0 * * *' # 北京时间每天 08:17
+  workflow_dispatch: # 手动运行只预览
+
+permissions: {}
+
+jobs:
+  close-inactive:
+    if: github.repository == 'JaneSmith540/Gml'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # 保存扫描进度
+      issues: write
+      pull-requests: write
+    env:
+      ISSUE_DAYS: '90'
+      PR_DAYS: '30'
+    steps:
+      - uses: actions/stale@b5d41d4e1d5dceea10e7104786b73624c18a190f # v10.2.0
+        with:
+          debug-only: ${{ github.event_name == 'workflow_dispatch' }}
+          days-before-issue-stale: ${{ env.ISSUE_DAYS }}
+          days-before-pr-stale: ${{ env.PR_DAYS }}
+          days-before-close: 0
+          stale-issue-label: stale
+          stale-pr-label: stale
+          exempt-draft-pr: false
+          ignore-updates: false
+          remove-stale-when-updated: true
+          delete-branch: false
+          close-issue-reason: not_planned
+          close-issue-message: >-
+            这个 Issue 已有 ${{ env.ISSUE_DAYS }} 天没有更新，现已自动关闭。
+            如果问题仍然存在，请补充最新情况并重新打开。
+          close-pr-message: >-
+            这个 PR 已有 ${{ env.PR_DAYS }} 天没有更新，现已自动关闭，分支仍保留。
+            如果还要继续，请更新进展并重新打开。
