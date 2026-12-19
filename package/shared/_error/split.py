@@ -11,9 +11,11 @@ from .parameters import check_integer
 def check_request(data, method, seed, task):
     if not isinstance(data, pl.DataFrame) or data.height < 2:
         raise GmlError("INSUFFICIENT_ROWS", "请接入至少有两行数据的表格。", port="data")
-    if method != "holdout":
+    if method not in ("holdout", "kfold", "time_rolling_window"):
         raise GmlError(
-            "UNKNOWN_SPLIT_METHOD", "请选择按比例划分（holdout）。", field="method"
+            "UNKNOWN_SPLIT_METHOD",
+            "划分方式请选择 holdout、kfold 或 time_rolling_window。",
+            field="method",
         )
     check_integer("seed", seed, "随机种子", 0, 2**32 - 1)
     if task not in ("auto", "classification", "regression"):
