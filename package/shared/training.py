@@ -1,9 +1,11 @@
 """以相同的参数训练一份表格或已经处理的特征。"""
 
 from dataclasses import dataclass
+from functools import cached_property
 
 from ._error import train as checks
 from ._error.node import importing_sklearn
+from .prediction import validation_rows
 from .preprocessing import Prepared, prepare
 from .tasks import task_for
 
@@ -17,6 +19,11 @@ class Fitted:
     @property
     def fitted(self):
         return self
+
+    @cached_property
+    def predictions(self):
+        """只取模型或预测新数据时，无需生成验证表。"""
+        return validation_rows(self)
 
 
 def _estimator(algorithm, task, max_depth, seed):

@@ -195,6 +195,30 @@ print(type(model.model).__name__, model.prepared.train.shape)
 
 直接接入原表时，在训练拼图指定 `target`，通过 `exclude` 忽略编号等列。接入「处理特征」时，在处理特征之前选好目标和要忽略的列。
 
+## 预测验证集或另一张表
+
+训练模型有两个出口。沿用上面的图，`run(graph, target="fit.fitted")` 取训练好的模型，`run(graph, target="fit.predictions")` 取第二张切片的预测表。需要同时查看两者时，直接读取上例中 `model.predictions`，可以复用这次训练。
+
+| 目的 | 拼图 | 接线 |
+|---|---|---|
+| 核对留出的 30 行 | 预测验证集 `table.Predict@1` | `data` 接 `fit.fitted`，使用「处理特征」的第二张表 |
+| 预测另一份数据 | 预测新数据 `table.Infer@1` | `model` 接 `fit.fitted`，`data` 接任意已有表格或切片 |
+
+新表可以没有目标列，特征列按训练时的列名匹配。下面用原来的特征处理规则预测两个新样本。
+
+```python
+import polars as pl
+from package.nodes.train.execute import fit_table
+from package.nodes.infer.execute import infer_table
+
+history = pl.DataFrame({"数量": [1, 2, 3], "金额": [5, 10, 15]})
+model = fit_table(history, target="金额", task="regression")
+orders = pl.DataFrame({"编号": ["0003", "0001"], "数量": [6, 4]})
+print(infer_table(orders, model, id_column="编号").rows())
+```
+
+预测结果按原顺序保留编号，金额分别约为 30 和 20。未指定 `id_column` 时输出原行号。分类任务还会输出每个类别的概率。
+
 ## 检查一条工作流
 
 下面的示例用两个模型和一块「合并列」演示连线检查。「合并列」暂未接入执行引擎。在项目根目录运行 `python`，将下面的代码粘贴到 Python 3.11 解释器。检查工作流只用到标准库。
