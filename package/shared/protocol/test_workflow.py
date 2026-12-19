@@ -3,7 +3,9 @@
 import json
 import unittest
 from copy import deepcopy
+from graphlib import CycleError
 
+from package.shared._error import GmlError
 from package.shared.protocol.workflow import (
     MAX_GRAPH_BYTES,
     check_graph_size,
@@ -97,6 +99,23 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "嵌套层数过多"):
             check_graph_size(value)
 
+    def test_json_error_exposes_location_without_source_text(self):
+        raw = '{"私有内容": 123,\n"字段":}'
+        with self.assertRaises(GmlError) as caught:
+            decode(raw)
+        report = caught.exception.to_dict()
+        self.assertEqual(report["code"], "JSON_SYNTAX")
+        self.assertEqual(report["details"], {"line": 2, "column": 6})
+        self.assertNotIn("私有内容", json.dumps(report, ensure_ascii=False))
+        self.assertIsInstance(caught.exception.__cause__, json.JSONDecodeError)
+
+    def test_non_json_parameter_keeps_original_cause(self):
+        self.graph["nodes"]["source"]["params"]["bad"] = object()
+        with self.assertRaises(GmlError) as caught:
+            check_graph_size(self.graph)
+        self.assertEqual(caught.exception.code, "JSON_UNSUPPORTED_VALUE")
+        self.assertIsInstance(caught.exception.__cause__, TypeError)
+
     def test_size_limit_counts_compact_utf8_bytes(self):
         params = self.graph["nodes"]["source"]["params"]
         params["padding"] = ""
@@ -106,8 +125,11 @@ class WorkflowTests(unittest.TestCase):
         self.assertGreater(len(padded), MAX_GRAPH_BYTES)
         check_graph_size(decode(padded))
         params["padding"] += "列"
-        with self.assertRaisesRegex(ValueError, "256 KiB.*source"):
+        with self.assertRaisesRegex(ValueError, "256 KiB.*source") as caught:
             check_graph_size(self.graph)
+        report = caught.exception.to_dict()
+        self.assertEqual(report["nodeId"], "source")
+        self.assertEqual(report["details"]["sizeBytes"], MAX_GRAPH_BYTES + 3)
 
     def test_draft_version_target_and_node_count(self):
         empty = {"schemaVersion": 1, "nodes": {}}
@@ -122,6 +144,9 @@ class WorkflowTests(unittest.TestCase):
                 validate_graph({**self.graph, "schemaVersion": version})
         with self.assertRaisesRegex(ValueError, "target"):
             validate_graph(self.graph, target="不存在")
+        with self.assertRaises(GmlError) as caught:
+            validate_graph(self.graph, target=[])
+        self.assertEqual(caught.exception.code, "INVALID_TARGET")
         nodes = {f"n{i}": {"type": "dataset.File@1"} for i in range(256)}
         self.assertEqual(len(validate_graph({**empty, "nodes": nodes})), 256)
         nodes["extra"] = {"type": "dataset.File@1"}
@@ -168,7 +193,34 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "循环.*特征.*split"):
             validate_graph(self.graph, target="source")
 
+    def test_missing_reference_identifies_node_and_port_even_after_rename(self):
+        node = self.graph["nodes"]["特征"]
+        node["name"] = "我的特征"
+        node["inputs"] = {"tables": ["source", "missing.output"]}
+        with self.assertRaises(GmlError) as caught:
+            validate_graph(self.graph)
+        report = caught.exception.to_dict()
+        self.assertEqual(report["code"], "MISSING_UPSTREAM")
+        self.assertEqual(report["nodeId"], "特征")
+        self.assertEqual(report["port"], "tables")
+        self.assertEqual(report["field"], "nodes.特征.inputs.tables[1]")
+        self.assertIn("第 2 条连线", report["message"])
+        self.assertIn("missing", report["message"])
+        self.assertIn("重新连接", report["message"])
+
+    def test_reference_error_does_not_echo_a_file_path(self):
+        self.graph["nodes"]["特征"]["inputs"]["data"] = "D:/私有目录/数据.csv"
+        with self.assertRaises(GmlError) as caught:
+            validate_graph(self.graph)
+        report = caught.exception.to_dict()
+        self.assertEqual(report["field"], "nodes.特征.inputs.data")
+        self.assertNotIn("私有目录", json.dumps(report, ensure_ascii=False))
+
     def test_self_reference_is_a_cycle(self):
         self.graph["nodes"]["split"]["inputs"]["data"] = "split.second"
-        with self.assertRaisesRegex(ValueError, "循环.*split → split"):
+        with self.assertRaisesRegex(ValueError, "循环.*split → split") as caught:
             validate_graph(self.graph)
+        self.assertIsInstance(caught.exception.__cause__, CycleError)
+        self.assertEqual(
+            caught.exception.to_dict()["details"]["cycle"], ["split", "split"]
+        )
