@@ -1,21 +1,37 @@
 """从目标向上找依赖，再按拓扑顺序创建 Dask 任务。"""
 
+from collections.abc import Callable
+from dataclasses import dataclass
+
 from dask import delayed
 
 from package.nodes.catalog import bind
-from package.shared._error.node import at_node, check_inputs, require_target
+from package.shared._error.node import (
+    at_node,
+    check_inputs,
+    check_output,
+    require_target,
+)
 from package.shared._error.parameters import check_parameters
-from package.shared.protocol.workflow import check_graph_size, validate_graph
+from package.shared.protocol.workflow import check_graph_size, ref_id, validate_graph
 
 
-def _prepare(key, node, directory):
+@dataclass
+class _Step:
+    fn: Callable
+    inputs: dict
+    params: dict
+    outputs: dict
+
+
+def _prepare(key, node, directory) -> _Step:
     with at_node(key):
         spec, fn = bind(node["type"], directory)
         inputs = node.get("inputs", {})
         params = node.get("params", {})
         check_inputs(inputs, spec["inputs"])
         check_parameters(params, spec["params"])
-        return fn, inputs, params
+        return _Step(fn, inputs, params, spec.get("outputs", {}))
 
 
 def _execute(key, fn, inputs, params):
@@ -23,22 +39,39 @@ def _execute(key, fn, inputs, params):
         return fn(**inputs, **params)
 
 
+def _output(ref, tasks, plan, port=None):
+    parent, dot, name = ref.partition(".")
+    check_output(ref, plan[parent].outputs, port)
+    result = tasks[parent]
+    return delayed(getattr)(result, name) if dot else result
+
+
 def run(graph: dict, *, target: str, directory=None):
-    """返回目标拼图的表格。无关分支不加载数据，也无需安装它们的可选依赖。"""
+    """运行到指定拼图或出口。多个出口共用同一个上游任务。"""
     check_graph_size(graph)
     require_target(target)
-    order = validate_graph(graph, target=target)
-    needed = {target}
+    end = ref_id(target)
+    order = validate_graph(graph, target=end)
+    needed = {end}
     plan = {}
     for key in reversed(order):
         if key in needed:
-            plan[key] = _prepare(key, graph["nodes"][key], directory)
-            needed.update(plan[key][1].values())
+            step = _prepare(key, graph["nodes"][key], directory)
+            plan[key] = step
+            needed.update(ref_id(ref) for ref in step.inputs.values())
 
     tasks = {}
     for key in order:
         if key in plan:
-            fn, refs, params = plan[key]
-            inputs = {port: tasks[ref] for port, ref in refs.items()}
-            tasks[key] = delayed(_execute, pure=False)(key, fn, inputs, params)
-    return tasks[target].compute(scheduler="synchronous")
+            step = plan[key]
+            with at_node(key):
+                inputs = {
+                    port: _output(ref, tasks, plan, port)
+                    for port, ref in step.inputs.items()
+                }
+            tasks[key] = delayed(_execute, pure=False)(
+                key, step.fn, inputs, step.params
+            )
+    with at_node(end):
+        result = _output(target, tasks, plan)
+    return result.compute(scheduler="synchronous")

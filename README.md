@@ -6,7 +6,7 @@
 
 GML 用拼图表示读取数据、处理特征、训练和预测等步骤。连线表示数据从哪块拼图流到哪块拼图。工作流保存为 JSON，方便查看和修改。
 
-当前可以在 Python 中运行 JSON 工作流，读取本地表格或 sklearn 数据集，按行追加数据，再取前几行查看结果。画布、内核和模型训练将在后续 PR 中逐步加入。
+当前可以在 Python 中运行 JSON 工作流，读取本地表格或 sklearn 数据集，划分数据、按行追加或取前几行查看结果。画布、内核和模型训练将在后续 PR 中逐步加入。
 
 ## 读取本地表格
 
@@ -90,6 +90,39 @@ print(preview(rows)["rows"])
 `target` 指定运行到哪块拼图。选 `sample` 时，Dask 会先读取鸢尾花表，再取前 3 行。把 `count` 改成 5，就会得到 5 行。选 `flowers` 时，只读取原表，返回全部 150 行。
 
 要换成自己的表，把 `flowers` 的定义改成 `{"type": "dataset.File@1", "params": {"file": "样本.csv"}}`，再调用 `run(graph, target="sample", directory="数据目录")`。目录由调用方指定，工作流只保存文件名。
+
+## 划分数据并选择出口
+
+「划分数据」使用 sklearn。安装 `.[sklearn]` 后，运行以下示例。第一块拼图读取鸢尾花，第二块按类别分层划分。两张表分别从 `cut.first` 和 `cut.second` 传出。
+
+```python
+from package.runtime.engine import run
+from package.shared.protocol.workflow import decode
+
+graph = decode("""
+{
+  "schemaVersion": 1,
+  "nodes": {
+    "flowers": {"type": "dataset.Sklearn@1", "params": {"dataset": "load_iris"}},
+    "cut": {
+      "type": "table.Split@1",
+      "inputs": {"data": "flowers"},
+      "params": {"target": "target", "test_size": 0.2, "seed": 42}
+    },
+    "again": {"type": "table.Split@1", "inputs": {"data": "cut.second"}},
+    "both": {"type": "table.Stack@1", "inputs": {"left": "cut.first", "right": "cut.second"}}
+  }
+}
+""")
+parts = run(graph, target="cut")
+print(parts.first.height, parts.second.height)
+print(run(graph, target="again.second").height)
+print(run(graph, target="both").height)
+```
+
+第一次划分得到 120 行和 30 行。再划分第二张表，`again.second` 得到 6 行。运行到 `both` 时，同一次划分的两份结果按顺序追加，共 150 行，行序可能与原表不同。
+
+目标列默认留空，未标注的表也能直接划分。填写 `target` 后，`task` 可选 `auto`、`classification` 或 `regression`。分类时尽量保持各类别的比例。切片的 `row_ids` 从 1 开始，继续划分或取前几行仍对应原表的行号。按行追加会生成一张新表。
 
 ## 检查一条工作流
 

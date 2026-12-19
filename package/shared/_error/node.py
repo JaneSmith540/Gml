@@ -26,7 +26,7 @@ def importing_sklearn():
     except ModuleNotFoundError as exc:
         raise GmlError(
             "MISSING_SKLEARN",
-            '缺少 sklearn 数据集依赖。请运行 python -m pip install -e ".[sklearn]"',
+            '缺少 sklearn 依赖。请运行 python -m pip install -e ".[sklearn]"',
         ) from exc
 
 
@@ -44,18 +44,31 @@ def check_inputs(inputs, ports):
                 f"输入「{port}」只接收一张表。请填写单个上游拼图 ID。",
                 port=port,
             )
-        if "." in ref:
-            parent = ref.partition(".")[0]
-            raise GmlError(
-                "UNKNOWN_OUTPUT",
-                f"输入「{port}」引用了「{ref}」。这块拼图只有默认输出，请改填「{parent}」。",
-                port=port,
-            )
     for port in ports:
         if port not in inputs:
             raise GmlError(
                 "MISSING_INPUT", f"缺少输入「{port}」。请连接上游拼图。", port=port
             )
+
+
+def check_output(ref, outputs, port):
+    """只允许读取拼图定义中声明的出口。运行终点可以选择整块拼图。"""
+    parent, dot, name = ref.partition(".")
+    if not dot and (port is None or not outputs):
+        return
+    if dot and name in outputs:
+        return
+    if outputs:
+        choices = "、".join(f"「{parent}.{key}」" for key in outputs)
+        hint = f"请选择一个出口，可选 {choices}。"
+    else:
+        hint = f"这块拼图只有默认输出，请改填「{parent}」。"
+    raise GmlError(
+        "UNKNOWN_OUTPUT" if dot else "OUTPUT_REQUIRED",
+        f"无法从「{ref}」确定要读取的数据。{hint}",
+        port=port,
+        field="target" if port is None else None,
+    )
 
 
 @contextmanager
