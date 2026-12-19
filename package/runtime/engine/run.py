@@ -29,7 +29,7 @@ def _prepare(key, node, directory) -> _Step:
         spec, fn = bind(node["type"], directory)
         inputs = node.get("inputs", {})
         params = node.get("params", {})
-        check_inputs(inputs, spec["inputs"])
+        check_inputs(inputs, spec["inputs"], spec.get("optionalInputs", ()))
         check_parameters(params, spec["params"])
         return _Step(fn, inputs, params, spec.get("outputs", {}))
 

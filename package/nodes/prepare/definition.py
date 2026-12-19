@@ -1,0 +1,53 @@
+"""声明两份输入分别如何使用。"""
+
+TYPE = "table.Prepare@1"
+SPEC = {
+    "label": "处理特征",
+    "description": "只用第一张表学习填补、独热编码和缩放规则。第二张表可留空。",
+    "category": "数据处理",
+    "inputs": {"data": "Frame", "other": "Frame"},
+    "inputLabels": {"data": "学习规则的数据", "other": "按相同规则处理的数据"},
+    "optionalInputs": ["other"],
+    "accepts": {"data": ["Frame", "Prepared"]},
+    "output": "Prepared",
+    "outputLabel": "处理后的特征",
+    "params": {
+        "target": {
+            "kind": "column",
+            "label": "目标列",
+            "default": "",
+            "help": "目标列不参与特征处理。留空时沿用切片的目标列，或使用名为 target 的列。",
+        },
+        "exclude": {
+            "kind": "text",
+            "label": "忽略的列",
+            "default": "",
+            "help": "填写不参与计算的列，例如编号。多个列名用逗号分隔。",
+        },
+        "numeric": {
+            "kind": "choice",
+            "label": "填补缺失的数字",
+            "default": "median",
+            "options": ["median", "mean", "zero"],
+            "optionLabels": {"median": "中位数", "mean": "平均数", "zero": "填 0"},
+        },
+        "categorical": {
+            "kind": "choice",
+            "label": "填补缺失的类别",
+            "default": "most_frequent",
+            "options": ["most_frequent", "constant"],
+            "optionLabels": {
+                "most_frequent": "最常见的类别",
+                "constant": "单独作为一类",
+            },
+        },
+        "standardize": {"kind": "bool", "label": "标准化数值", "default": True},
+        "minmax": {
+            "kind": "bool",
+            "label": "缩放数值到 0 至 1",
+            "default": False,
+            "help": "开启时替代标准化。第二张表的值可能超出此范围。",
+        },
+    },
+    "cache": True,
+}

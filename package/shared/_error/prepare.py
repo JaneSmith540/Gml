@@ -1,0 +1,114 @@
+"""检查特征设置，标出输入表、列名和无法执行的处理步骤。"""
+
+from contextlib import contextmanager
+
+import polars as pl
+
+from .base import GmlError
+
+
+def check_options(numeric, categorical, standardize, minmax):
+    if numeric not in ("median", "mean", "zero"):
+        raise GmlError(
+            "INVALID_NUMERIC_FILL", "数值请用中位数、平均数或 0 填补。", field="numeric"
+        )
+    if categorical not in ("most_frequent", "constant"):
+        raise GmlError(
+            "INVALID_CATEGORY_FILL",
+            "缺失类别请填入最常见类别，或单独作为一类。",
+            field="categorical",
+        )
+    for name, value, label in (
+        ("standardize", standardize, "标准化"),
+        ("minmax", minmax, "缩放"),
+    ):
+        if type(value) is not bool:
+            raise GmlError(
+                "INVALID_BOOLEAN", f"请将「{label}」设为开启或关闭。", field=name
+            )
+
+
+def feature_names(data, target, exclude, previous):
+    if not isinstance(data, pl.DataFrame) or not data.height:
+        raise GmlError(
+            "EXPECTED_TABLE", "请接入有数据行的表格或已处理的特征。", port="data"
+        )
+    if not isinstance(target, str) or (target and target not in data.columns):
+        raise GmlError(
+            "INVALID_TARGET_COLUMN", "请从第一张表中选择目标列。", field="target"
+        )
+    if previous and target and target != previous.target:
+        raise GmlError(
+            "TARGET_CHANGED",
+            "请在第一块「处理特征」中修改目标列，避免将答案当作特征。",
+            field="target",
+        )
+    if previous:
+        target = previous.target
+    elif not target:
+        target = getattr(data, "target", "") or ("target" if "target" in data else "")
+    if not isinstance(exclude, str):
+        raise GmlError("INVALID_EXCLUDE", "请用逗号分隔要忽略的列名。", field="exclude")
+    available = previous.train.columns if previous else data.columns
+    ignored = {
+        name.strip() for name in exclude.replace("，", ",").split(",") if name.strip()
+    }
+    missing = sorted(ignored.difference(available))
+    if missing:
+        raise GmlError(
+            "MISSING_COLUMNS",
+            f"请核对忽略的列，找不到「{'」、「'.join(missing)}」。",
+            field="exclude",
+            details={"missing": missing},
+        )
+    names = [name for name in available if name not in ignored and name != target]
+    if not names:
+        raise GmlError(
+            "NO_FEATURES", "除目标列和忽略的列外，请至少保留一列特征。", field="exclude"
+        )
+    return target, names
+
+
+def check_frame(frame, names, port):
+    if not isinstance(frame, pl.DataFrame):
+        raise GmlError("EXPECTED_TABLE", "请接入需要处理的数据表。", port=port)
+    missing = [name for name in names if name not in frame]
+    if missing:
+        raise GmlError(
+            "MISSING_COLUMNS",
+            f"表格缺少特征列「{'」、「'.join(missing)}」。请核对列名。",
+            port=port,
+            details={"missing": missing},
+        )
+    for name in names:
+        dtype = frame[name].dtype
+        if dtype.is_nested() or dtype in (pl.Object, pl.Binary):
+            raise GmlError(
+                "INVALID_FEATURE_TYPE",
+                f"请将「{name}」拆成数字或文本列，或将它加入忽略的列。",
+                port=port,
+            )
+
+
+def check_size(width, rows):
+    if width * rows > 20_000_000:
+        raise GmlError(
+            "FEATURE_TABLE_TOO_LARGE",
+            f"处理后有 {width} 列，展开为表格需要过多内存。请忽略编号或自由文本，或合并低频类别。",
+            field="exclude",
+            details={"columns": width, "rows": rows},
+        )
+
+
+@contextmanager
+def transforming(port):
+    try:
+        yield
+    except GmlError:
+        raise
+    except (TypeError, ValueError, OverflowError, pl.exceptions.PolarsError) as exc:
+        raise GmlError(
+            "INVALID_FEATURE_VALUES",
+            "请核对特征列的类型，数值列不能包含无法转换的文本或无穷值。",
+            port=port,
+        ) from exc

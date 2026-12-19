@@ -30,7 +30,7 @@ def importing_sklearn():
         ) from exc
 
 
-def check_inputs(inputs, ports):
+def check_inputs(inputs, ports, optional=()):
     for port, ref in inputs.items():
         if port not in ports:
             raise GmlError(
@@ -45,7 +45,7 @@ def check_inputs(inputs, ports):
                 port=port,
             )
     for port in ports:
-        if port not in inputs:
+        if port not in inputs and port not in optional:
             raise GmlError(
                 "MISSING_INPUT", f"缺少输入「{port}」。请连接上游拼图。", port=port
             )

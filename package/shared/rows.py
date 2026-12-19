@@ -5,11 +5,14 @@ import polars as pl
 
 class DataSlice(pl.DataFrame):
     row_ids: pl.Series
+    target: str = ""
+    task: str = "auto"
 
     def clone(self):
         result = super().clone()
         if hasattr(self, "row_ids"):
             result.row_ids = self.row_ids.clone()
+        result.target, result.task = self.target, self.task
         return result
 
 
@@ -28,4 +31,6 @@ def head(data: pl.DataFrame, count: int) -> pl.DataFrame:
     result = data.head(count)
     if hasattr(data, "row_ids"):
         result.row_ids = data.row_ids.head(count)
+    if isinstance(data, DataSlice):
+        result.target, result.task = data.target, data.task
     return result
