@@ -1,7 +1,5 @@
-"""把拼图的错误关联到工作流中可定位的实例。"""
+"""GML 友好报错。工作流协议只依赖标准库，按需导入各类检查。"""
 
+from .base import GmlError, NodeError
 
-class NodeError(ValueError):
-    def __init__(self, node_id: str, message: str):
-        self.node_id = node_id
-        super().__init__(f"拼图「{node_id}」{message}")
+__all__ = ["GmlError", "NodeError"]

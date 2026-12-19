@@ -83,6 +83,31 @@ class PreviewFlowTests(unittest.TestCase):
                 read.assert_not_called()
                 self.nodes["sample"] = before
 
+    def test_missing_columns_keep_source_and_parameter(self):
+        with TemporaryDirectory() as root:
+            (Path(root) / "表.csv").write_text("分数\n12\n", encoding="utf-8")
+            with self.assertRaises(NodeError) as caught:
+                run(self.graph, target="sample", directory=root)
+        error = caught.exception
+        payload = json.loads(json.dumps(error.to_dict(), allow_nan=False))
+        self.assertEqual(payload["code"], "MISSING_COLUMNS")
+        self.assertEqual(payload["severity"], "error")
+        self.assertEqual(payload["nodeId"], "source")
+        self.assertEqual(payload["field"], "text_columns")
+        self.assertEqual(payload["details"], {"missing": ["编号"]})
+        self.assertIn("编号", payload["message"])
+        self.assertNotIn("port", payload)
+        self.assertEqual(str(error).count("拼图「source」"), 1)
+
+    def test_wiring_errors_identify_the_port(self):
+        self.nodes["sample"]["inputs"] = {}
+        with self.assertRaises(NodeError) as caught:
+            run(self.graph, target="sample")
+        error = caught.exception
+        self.assertEqual(error.code, "MISSING_INPUT")
+        self.assertEqual((error.node_id, error.port), ("sample", "data"))
+        self.assertIn("连接上游拼图", str(error))
+
     def test_directory_is_controlled_by_the_caller(self):
         self.nodes["source"]["params"]["directory"] = "outside"
         with self.assertRaisesRegex(NodeError, "source.*directory"):
