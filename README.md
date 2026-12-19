@@ -100,7 +100,7 @@ print(validate_graph(graph))
 
 输出为 `['source', 'tree', 'forest', 'merge']`。即使把下游写在最前面，检查器也会先找到数据来源。两个模型共用一份输入，所以 `source` 只出现一次。
 
-把 `forest.predictions` 改成 `missing.predictions`，再运行一次。错误信息会指出 `merge.tables[1]` 引用了不存在的拼图。数组下标从 0 开始，这里指第二条连线。
+把 `forest.predictions` 改成 `missing.predictions`，再运行一次。提示会指出 `merge.tables[1]`（第 2 条连线）引用的拼图 `missing` 不存在。要在程序中定位出错的拼图和端口，见[友好报错](docs/errors.md)。
 
 工作流检查只读取结构和引用，不会加载数据或执行拼图。拼图能否处理这些输入，由后续的执行引擎判断。
 

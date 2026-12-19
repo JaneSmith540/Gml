@@ -1,0 +1,180 @@
+"""校验工作流字段和引用，保留拼图 ID、端口和 JSON 字段的位置。"""
+
+import re
+from contextlib import contextmanager
+from graphlib import CycleError
+
+from .base import GmlError
+from .node import require_target
+
+_NODE_ID = re.compile(r"[\w-]{1,64}")
+
+
+def check_fields(value, path, allowed, *, node_id=None):
+    extra = value.keys() - allowed
+    if extra:
+        names = sorted(extra)
+        raise GmlError(
+            "UNKNOWN_FIELDS",
+            f"{path} 有未知字段「{'、'.join(names)}」，请核对字段名。",
+            field=path,
+            node_id=node_id,
+            details={"fields": names},
+        )
+
+
+def as_object(value, path, allowed=None, *, node_id=None):
+    if not isinstance(value, dict) or not all(isinstance(k, str) for k in value):
+        raise GmlError(
+            "EXPECTED_OBJECT",
+            f"{path} 必须是对象，请用花括号包住各个字段。",
+            field=path,
+            node_id=node_id,
+        )
+    if allowed is not None:
+        check_fields(value, path, allowed, node_id=node_id)
+    return value
+
+
+def as_number(value, path, low, high, *, node_id=None):
+    if type(value) not in (int, float) or not low <= value <= high:
+        raise GmlError(
+            "NUMBER_OUT_OF_RANGE",
+            f"{path} 需要 {low} 到 {high} 之间的有限数字。",
+            field=path,
+            node_id=node_id,
+        )
+    return float(value)
+
+
+def check_version(version):
+    if type(version) is not int or version != 1:
+        raise GmlError(
+            "WORKFLOW_VERSION",
+            "工作流需要整数 schemaVersion=1，请检查文件版本。",
+            field="schemaVersion",
+        )
+
+
+def check_nodes(nodes, *, draft, target):
+    if len(nodes) > 256:
+        raise GmlError(
+            "TOO_MANY_NODES",
+            "nodes 最多包含 256 块拼图，请将工作流拆开运行。",
+            field="nodes",
+            details={"count": len(nodes), "limit": 256},
+        )
+    if not nodes and not draft:
+        raise GmlError(
+            "EMPTY_WORKFLOW", "工作流为空，请添加拼图后再运行。", field="nodes"
+        )
+    if target is None:
+        return
+    require_target(target)
+    if target not in nodes:
+        raise GmlError(
+            "UNKNOWN_TARGET",
+            "target 必须是已有拼图的 ID，请重新选择运行终点。",
+            field="target",
+        )
+
+
+def check_node_id(key):
+    if key in {"__proto__", "constructor", "prototype"}:
+        raise GmlError(
+            "RESERVED_NODE_ID",
+            f"拼图 ID {key!r} 是保留名称，请换一个 ID。",
+            field="nodes",
+        )
+    if not _NODE_ID.fullmatch(key):
+        raise GmlError(
+            "INVALID_NODE_ID",
+            "请将拼图 ID 改为 1 到 64 个字母、汉字、数字、下划线或短横线。",
+            field="nodes",
+        )
+
+
+def check_node_fields(key, node):
+    if "name" in node:
+        name = node["name"]
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or len(name) > 40
+            or not name.isprintable()
+        ):
+            raise GmlError(
+                "INVALID_NODE_NAME",
+                f"{key}.name 需要 1 到 40 个可显示字符，不能全是空格。",
+                field=f"nodes.{key}.name",
+                node_id=key,
+            )
+    if not isinstance(node.get("type"), str) or not node["type"].strip():
+        raise GmlError(
+            "MISSING_NODE_TYPE",
+            f"{key}.type 需要填写拼图类型。",
+            field=f"nodes.{key}.type",
+            node_id=key,
+        )
+    if "inputCount" in node:
+        count = node["inputCount"]
+        if type(count) is not int or count < 0:
+            raise GmlError(
+                "INVALID_INPUT_COUNT",
+                f"{key}.inputCount 需要非负整数。",
+                field=f"nodes.{key}.inputCount",
+                node_id=key,
+            )
+
+
+def upstream(ref, nodes, key, port, index=None):
+    """校验单条连线。多输入端口保留出错连线在数组中的下标。"""
+    suffix = f"[{index}]" if index is not None else ""
+    path = f"{key}.{port}{suffix}"
+    if index is not None:
+        path += f"（第 {index + 1} 条连线）"
+    location = {
+        "node_id": key,
+        "port": port,
+        "field": f"nodes.{key}.inputs.{port}{suffix}",
+    }
+    if not isinstance(ref, str):
+        raise GmlError(
+            "INVALID_INPUT_REFERENCE",
+            f"输入 {path} 需要连接到已有拼图，请填写拼图 ID。",
+            **location,
+        )
+    parent, dot, output = ref.partition(".")
+    if not _NODE_ID.fullmatch(parent):
+        raise GmlError(
+            "INVALID_INPUT_REFERENCE",
+            f"输入 {path} 的拼图 ID 无效，请重新连接上游拼图。",
+            **location,
+        )
+    if parent not in nodes:
+        raise GmlError(
+            "MISSING_UPSTREAM",
+            f"输入 {path} 引用的拼图「{parent}」不存在，请重新连接上游拼图。",
+            **location,
+        )
+    if dot and (not output.isidentifier() or output.startswith("_")):
+        raise GmlError(
+            "INVALID_OUTPUT_REFERENCE",
+            f"输入 {path} 需要拼图 ID 或 ID.输出名，请检查输出名。",
+            **location,
+        )
+    return parent
+
+
+@contextmanager
+def checking_cycles():
+    try:
+        yield
+    except CycleError as exc:
+        cycle = exc.args[1]
+        raise GmlError(
+            "WORKFLOW_CYCLE",
+            "拼图连线形成循环，请检查 " + " → ".join(cycle) + "，断开其中一条连线。",
+            node_id=cycle[0],
+            details={"cycle": cycle},
+        ) from exc
