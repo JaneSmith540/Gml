@@ -6,7 +6,7 @@
 
 GML 用拼图表示读取数据、处理特征、训练和预测等步骤。连线表示数据从哪块拼图流到哪块拼图。工作流保存为 JSON，方便查看和修改。
 
-当前可以在 Python 中运行 JSON 工作流，从本地表格或 sklearn 数据集开始，划分数据、处理特征并训练分类或回归模型。画布和常驻内核将在后续 PR 中逐步加入。
+当前可以在 Python 中运行 JSON 工作流，从本地表格或 sklearn 数据集开始，划分数据、处理特征、训练模型、预测并评估结果。画布和常驻内核将在后续 PR 中逐步加入。
 
 ## 读取本地表格
 
@@ -218,6 +218,24 @@ print(infer_table(orders, model, id_column="编号").rows())
 ```
 
 预测结果按原顺序保留编号，金额分别约为 30 和 20。未指定 `id_column` 时输出原行号。分类任务还会输出每个类别的概率。
+
+## 评估模型
+
+在「训练模型」的示例图中增加一块 `{"type": "table.Evaluate@1", "inputs": {"data": "fit.predictions"}}`，命名为 `report`。运行 `run(graph, target="report").metrics` 即可查看整体指标。
+
+也可以直接评估自己已有的表格，指定哪一列是实际值、哪一列是预测值。
+
+```python
+import polars as pl
+from package.nodes.evaluate.execute import evaluate_table
+
+scores = pl.DataFrame({"真实": [0, 0, 1, 1], "预测": [0, 0, 1, 0], "折号": [1, 1, 1, 2]})
+report = evaluate_table(scores, actual="真实", predicted="预测", task="classification")
+print(report.metrics["accuracy"])
+print(report.folds["accuracy"].to_list())
+```
+
+四行中有三行预测正确，整体准确率为 0.75。两折分别有 3 行和 1 行，各自准确率为 1 和 0。整体指标按所有行一起计算。分类还提供宏平均精确率、召回率和 F1。回归提供 MAE、RMSE 和 R²，实际值恒定时 R² 留空。
 
 ## 检查一条工作流
 

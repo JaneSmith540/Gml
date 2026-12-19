@@ -4,6 +4,8 @@ from functools import partial
 
 from package.shared._error.node import importing_sklearn, unknown_type
 
+from .evaluate import definition as evaluate
+from .evaluate.execute import evaluate_table
 from .file import definition as local
 from .file.execute import read_table
 from .first_rows import definition as sample
@@ -40,6 +42,8 @@ def bind(kind: str, directory=None):
         return infer.SPEC, infer_table
     if kind == predict.TYPE:
         return predict.SPEC, predict_table
+    if kind == evaluate.TYPE:
+        return evaluate.SPEC, evaluate_table
     if kind == "dataset.Sklearn@1":
         with importing_sklearn():
             from .sklearn.definition import SPEC
