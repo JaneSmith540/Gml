@@ -124,6 +124,35 @@ print(run(graph, target="both").height)
 
 目标列默认留空，未标注的表也能直接划分。填写 `target` 后，`task` 可选 `auto`、`classification` 或 `regression`。分类时尽量保持各类别的比例。切片的 `row_ids` 从 1 开始，继续划分或取前几行仍对应原表的行号。按行追加会生成一张新表。
 
+## K 折和时间滚动窗口
+
+仍然使用「划分数据」。把上例中 `cut` 的参数换成 `{"method": "kfold", "folds": 5, "fold": 2, "target": "target"}`，两个出口都会给出第 2 折的数据。`folds` 是总折数，`fold` 是当前折号，默认从第 1 折开始。
+
+要逐折查看数据，可以在 Python 中复用同一份分折结果。
+
+```python
+from package.nodes.sklearn.execute import sklearn_dataset
+from package.nodes.split.execute import split_table
+
+data = sklearn_dataset(dataset="load_iris")
+result = split_table(data, method="kfold", folds=5, target="target")
+for number in range(1, result.folds + 1):
+    part = result.for_fold(number)
+    print(number, part.first.height, part.second.height)
+```
+
+每折切片一有 120 行，切片二有 30 行。5 折结束后，每行恰好进入过一次切片二。工作流下游每次读取当前折。此处只划分数据，尚未进行逐折训练和评分。
+
+时间序列使用 `method="time_rolling_window"`。请事先按时间从早到晚排列，拼图按输入行序移动窗口。假设有 11 行，分成 3 折。
+
+| 折号 | 切片一（历史行） | 切片二（后续行） |
+|---|---|---|
+| 1 | 1–5 | 6–7 |
+| 2 | 3–7 | 8–9 |
+| 3 | 5–9 | 10–11 |
+
+两张切片的长度各自保持不变。最早的 5 行只用于历史窗口，不进入切片二。
+
 ## 检查一条工作流
 
 下面的示例用两个模型和一块「合并列」演示连线检查。这三块拼图暂时只能检查结构，尚未接入执行引擎。在项目根目录运行 `python`，将下面的代码粘贴到 Python 3.11 解释器。检查工作流只用到标准库。
