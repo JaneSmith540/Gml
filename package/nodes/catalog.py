@@ -2,6 +2,8 @@
 
 from functools import partial
 
+from package.shared._error.node import importing_sklearn, unknown_type
+
 from .file import definition as local
 from .file.execute import read_table
 from .first_rows import definition as sample
@@ -15,12 +17,8 @@ def bind(kind: str, directory=None):
     if kind == sample.TYPE:
         return sample.SPEC, first_rows
     if kind == "dataset.Sklearn@1":
-        try:
+        with importing_sklearn():
             from .sklearn.definition import SPEC
             from .sklearn.execute import sklearn_dataset
-        except ModuleNotFoundError as exc:
-            raise ValueError(
-                '需要安装 sklearn 数据集依赖，请运行 python -m pip install -e ".[sklearn]"'
-            ) from exc
         return SPEC, sklearn_dataset
-    raise ValueError(f"尚未注册类型 {kind}，请检查拼图类型和版本")
+    unknown_type(kind)

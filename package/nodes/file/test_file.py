@@ -9,6 +9,8 @@ from unittest.mock import patch
 import polars as pl
 from polars.testing import assert_frame_equal
 
+from package.shared._error import GmlError
+
 from .definition import SPEC, TYPE
 from .execute import read_table
 from .preview import preview, summary
@@ -104,6 +106,40 @@ class FileTests(unittest.TestCase):
                 self.read(file)
         with self.assertRaisesRegex(ValueError, "重新选择"):
             self.read("缺失.csv")
+
+    def test_file_problems_explain_what_to_change(self):
+        for name, code, hint in (
+            ("", "FILE_REQUIRED", "选择本地数据文件"),
+            ("目录/表.csv", "FILE_PATH_IN_NAME", "单独指定数据目录"),
+            (" 表.csv", "INVALID_FILE_NAME", "空格"),
+            ("表.xlsx", "UNSUPPORTED_FILE_TYPE", "CSV"),
+            ("表.csv", "FILE_NOT_FOUND", "重新选择"),
+        ):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(GmlError, hint) as caught:
+                    self.read(name)
+                self.assertEqual(caught.exception.code, code)
+                self.assertEqual(caught.exception.field, "file")
+
+    def test_bad_directory_is_distinct_from_missing_file(self):
+        with self.assertRaises(GmlError) as caught:
+            read_table(directory=self.root / "不存在", file="数据.csv")
+        self.assertEqual(caught.exception.code, "INVALID_DIRECTORY")
+        self.assertEqual(caught.exception.field, "directory")
+        self.assertNotIn(str(self.root), str(caught.exception))
+
+    def test_permission_error_keeps_technical_context_private(self):
+        (self.root / "数据.csv").write_text("x\n1\n", encoding="utf-8")
+        cause = PermissionError("底层路径信息")
+        with (
+            patch.object(Path, "open", side_effect=cause),
+            self.assertRaises(GmlError) as caught,
+        ):
+            self.read("数据.csv")
+        error = caught.exception
+        self.assertEqual(error.code, "FILE_PERMISSION")
+        self.assertIs(error.__cause__, cause)
+        self.assertNotIn(str(cause), json.dumps(error.to_dict(), ensure_ascii=False))
 
     def test_links_cannot_redirect_a_read(self):
         target = self.root / "原表.csv"

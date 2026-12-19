@@ -4,6 +4,8 @@ from math import isfinite
 
 import polars as pl
 
+from ._error.parameters import check_integer
+
 
 def summary(frame: pl.DataFrame) -> str:
     return f"{frame.height:,} 行 × {frame.width} 列"
@@ -23,10 +25,8 @@ def _cell(value):
 
 def preview(frame: pl.DataFrame, offset: int = 0, limit: int = 25) -> dict:
     """offset 从 0 开始。统计值覆盖整表，预览只转换当前页的行。"""
-    if type(offset) is not int or not 0 <= offset <= 2**31 - 1:
-        raise ValueError("起始行需要 0 到 2147483647 之间的整数")
-    if type(limit) is not int or not 1 <= limit <= 100:
-        raise ValueError("每页需要 1 到 100 行")
+    check_integer("offset", offset, "起始行", 0, 2**31 - 1)
+    check_integer("limit", limit, "每页行数", 1, 100)
 
     nulls = frame.null_count().row(0) if frame.width else ()
     return {
