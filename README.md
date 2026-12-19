@@ -6,7 +6,7 @@
 
 GML 用拼图表示读取数据、处理特征、训练和预测等步骤。连线表示数据从哪块拼图流到哪块拼图。工作流保存为 JSON，方便查看和修改。
 
-当前可以在 Python 中运行一条简单的 JSON 工作流，读取本地表格或 sklearn 数据集，再取前几行查看结果。画布、内核和模型训练将在后续 PR 中逐步加入。
+当前可以在 Python 中运行 JSON 工作流，读取本地表格或 sklearn 数据集，按行追加数据，再取前几行查看结果。画布、内核和模型训练将在后续 PR 中逐步加入。
 
 ## 读取本地表格
 
@@ -29,6 +29,21 @@ print(preview(table, limit=2)["rows"])
 结果是 `[['0007', 12], ['NA', 8]]`。读取自己的数据时，给 `directory` 传入数据目录，给 `file` 传入单个文件名。支持带表头的 UTF-8 CSV、TSV，以及 Parquet 和 JSONL。只有 CSV 和 TSV 支持用 `text_columns` 指定文本列，列名之间用逗号分隔。
 
 `preview` 默认返回前 25 行。用 `offset` 指定跳过的行数，`limit` 指定每页 1 到 100 行。统计值覆盖整张表，预览不会截断下游要用的原始数据。
+
+## 按行追加两张表
+
+假设两个月的记录分别保存在两张表里，列的顺序不同。用「按行追加」按列名对齐，第一张表的记录在前，第二张表的记录在后。
+
+```python
+import polars as pl
+from package.nodes.stack.execute import stack_tables
+
+january = pl.DataFrame({"编号": ["007"], "金额": [12]})
+february = pl.DataFrame({"金额": [15], "编号": ["009"]})
+print(stack_tables(january, february).rows())
+```
+
+结果是 `[('007', 12), ('009', 15)]`。工作流中使用 `table.Stack@1`，把两张表接到 `left` 和 `right`。默认要求列名相同。需要保留两张表各自独有的列时，将 `allow_missing` 设为 `true`，缺少的值会留空。重复行会保留。
 
 ## 使用 sklearn 数据集
 

@@ -8,6 +8,8 @@ from .file import definition as local
 from .file.execute import read_table
 from .first_rows import definition as sample
 from .first_rows.execute import first_rows
+from .stack import definition as stack
+from .stack.execute import stack_tables
 
 
 def bind(kind: str, directory=None):
@@ -16,6 +18,8 @@ def bind(kind: str, directory=None):
         return local.SPEC, partial(read_table, directory=directory)
     if kind == sample.TYPE:
         return sample.SPEC, first_rows
+    if kind == stack.TYPE:
+        return stack.SPEC, stack_tables
     if kind == "dataset.Sklearn@1":
         with importing_sklearn():
             from .sklearn.definition import SPEC
