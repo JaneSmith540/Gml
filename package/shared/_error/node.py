@@ -30,7 +30,16 @@ def importing_sklearn():
         ) from exc
 
 
-def check_inputs(inputs, ports, optional=()):
+def require_multiple(port, refs, minimum):
+    if not isinstance(refs, list) or len(refs) < minimum:
+        raise GmlError(
+            "TOO_FEW_INPUTS",
+            f"请在「{port}」中用列表连接至少 {minimum} 张表。",
+            port=port,
+        )
+
+
+def check_inputs(inputs, ports, optional=(), multiple=None):
     for port, ref in inputs.items():
         if port not in ports:
             raise GmlError(
@@ -38,7 +47,9 @@ def check_inputs(inputs, ports, optional=()):
                 f"没有输入端口「{port}」。请核对输入端口名。",
                 port=port,
             )
-        if isinstance(ref, list):
+        if multiple and port in multiple:
+            require_multiple(port, ref, multiple[port])
+        elif isinstance(ref, list):
             raise GmlError(
                 "SINGLE_TABLE_REQUIRED",
                 f"输入「{port}」只接收一张表。请填写单个上游拼图 ID。",

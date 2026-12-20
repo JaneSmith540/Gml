@@ -293,9 +293,46 @@ print(result.folds["行数"].to_list())
 
 只接一张训练表且没有单独的验证表时，读取 `fit.predictions` 会在这张表内部做折外预测，默认分 5 折。可在「训练模型」中设置 `oof_folds`。若要让最终模型用到全部样本，请把完整训练表接到「训练模型」或「处理特征」，再取 `fit.fitted`。
 
+## 合并列
+
+「合并列」将两张或更多表横向拼接。把上游出口依次写进 `inputs.tables`。增加一个出口，就多合并一张表。各表可以有不同数量的列。
+
+下面用鸢尾花的三组折外预测训练第四个模型。需要先安装 `.[sklearn]`。
+
+```python
+from package.runtime.engine import run
+
+nodes = {"iris": {"type": "dataset.Sklearn@1", "params": {"dataset": "load_iris"}}}
+for name in ("linear", "tree", "forest"):
+    nodes[name] = {
+        "type": "table.Fit@1",
+        "inputs": {"data": "iris"},
+        "params": {"algorithm": name},
+    }
+nodes["merge"] = {
+    "type": "table.Merge@1",
+    "inputs": {"tables": ["linear.predictions", "tree.predictions", "forest.predictions"]},
+}
+nodes["fourth"] = {
+    "type": "table.Fit@1",
+    "inputs": {"data": "merge"},
+    "params": {"target": "实际值", "exclude": "原行号,折号"},
+}
+model = run({"schemaVersion": 1, "nodes": nodes}, target="fourth.fitted")
+print(model.prepared.train.shape)
+```
+
+第四个模型使用 150 行、12 列特征。每个模型贡献 1 列预测类别和 3 列概率。各表一致的原行号、实际值和折号只保留一份，同名预测列按输入顺序追加 ` (2)`、` (3)`。这里演示如何训练，评估整个组合时请另留一份所有模型都没有见过的数据。
+
+| `align` | 对齐方式 |
+|---|---|
+| `auto`（默认） | 行数相同，按第一张表的原行号匹配。没有原行号的表从 1 开始编号。 |
+| `inner` | 只保留各表共有的原行号，顺序与第一张表一致。 |
+| `position` | 行数相同，按当前位置拼接。原行号不一致时，预览会提示核对。 |
+
 ## 检查一条工作流
 
-下面的示例用两个模型和一块「合并列」演示连线检查。「合并列」暂未接入执行引擎。在项目根目录运行 `python`，将下面的代码粘贴到 Python 3.11 解释器。检查工作流只用到标准库。
+下面的示例用两个模型和一块「合并列」演示连线检查。在项目根目录运行 `python`，将下面的代码粘贴到 Python 3.11 解释器。检查工作流只用到标准库。
 
 ```python
 from package.shared.protocol.workflow import check_graph_size, decode, validate_graph

@@ -30,7 +30,12 @@ def _prepare(key, node, directory) -> _Step:
         spec, fn = bind(node["type"], directory)
         inputs = node.get("inputs", {})
         params = node.get("params", {})
-        check_inputs(inputs, spec["inputs"], spec.get("optionalInputs", ()))
+        check_inputs(
+            inputs,
+            spec["inputs"],
+            spec.get("optionalInputs", ()),
+            spec.get("multipleInputs"),
+        )
         check_parameters(params, spec["params"])
         return _Step(
             fn, inputs, params, spec.get("outputs", {}), spec.get("defaultOutput")
@@ -49,6 +54,8 @@ def _read_output(key, result, name):
 
 
 def _output(ref, tasks, plan, port=None):
+    if isinstance(ref, list):
+        return [_output(item, tasks, plan, port) for item in ref]
     parent, dot, name = ref.partition(".")
     step = plan[parent]
     if not dot and port is not None and step.default_output:
@@ -71,7 +78,9 @@ def run(graph: dict, *, target: str, directory=None):
         if key in needed:
             step = _prepare(key, graph["nodes"][key], directory)
             plan[key] = step
-            needed.update(ref_id(ref) for ref in step.inputs.values())
+            for value in step.inputs.values():
+                refs = value if isinstance(value, list) else [value]
+                needed.update(ref_id(ref) for ref in refs)
 
     tasks = {}
     for key in order:
