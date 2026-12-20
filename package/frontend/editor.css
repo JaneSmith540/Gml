@@ -1,4 +1,4 @@
-.gml-json {
+.gml-editor {
   position: absolute;
   inset: 0;
   z-index: 20;
@@ -9,7 +9,7 @@
   font-size: 13px;
 }
 
-.gml-json-actions, .gml-json-status {
+.gml-editor-actions, .gml-editor-status {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -18,10 +18,10 @@
   background: #1c1f22;
 }
 
-.gml-json-actions { border-bottom: 1px solid #35383d; }
-.gml-json-actions strong { margin-right: auto; font: 600 13px monospace; }
+.gml-editor-actions { border-bottom: 1px solid #35383d; }
+.gml-editor-actions strong { margin-right: auto; font: 600 13px monospace; }
 
-.gml-json-actions button {
+.gml-editor-actions button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -34,12 +34,12 @@
   cursor: pointer;
 }
 
-.gml-json-actions svg { width: 16px; height: 16px; }
-.gml-json-actions button:disabled { opacity: .45; cursor: default; }
-.gml-json-actions button:enabled:hover { border-color: #727a82; }
-.gml-json-actions .gml-json-apply { background: #8ed6b4; color: #11241c; font-weight: 600; }
+.gml-editor-actions svg { width: 16px; height: 16px; }
+.gml-editor-actions button:disabled { opacity: .45; cursor: default; }
+.gml-editor-actions button:enabled:hover { border-color: #727a82; }
+.gml-editor-actions .gml-editor-apply { background: #8ed6b4; color: #11241c; font-weight: 600; }
 
-.gml-json-code {
+.gml-editor-code {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: 100%;
@@ -47,7 +47,7 @@
   font: 14px/22px Consolas, 'SFMono-Regular', monospace;
 }
 
-.gml-json-code pre, .gml-json-code textarea {
+.gml-editor-code pre, .gml-editor-code textarea {
   margin: 0;
   padding: 16px;
   font: inherit;
@@ -55,13 +55,13 @@
   background: transparent;
 }
 
-.gml-json-code pre {
+.gml-editor-code pre {
   color: #858d96;
   text-align: right;
   user-select: none;
 }
 
-.gml-json-code textarea {
+.gml-editor-code textarea {
   resize: none;
   color: inherit;
   min-height: 0;
@@ -70,6 +70,6 @@
   caret-color: #8ed6b4;
 }
 
-.gml-json-code textarea:focus { border-color: #8ed6b4; }
-.gml-json-status { justify-content: space-between; color: #9da4af; border-top: 1px solid #35383d; }
-.gml-json-status [role="alert"] { color: #ffb59d; overflow-wrap: anywhere; }
+.gml-editor-code textarea:focus { border-color: #8ed6b4; }
+.gml-editor-status { justify-content: space-between; color: #9da4af; border-top: 1px solid #35383d; }
+.gml-editor-status [role="alert"] { color: #ffb59d; overflow-wrap: anywhere; }
