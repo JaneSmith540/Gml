@@ -6,6 +6,8 @@ from package.shared._error.node import importing_sklearn, unknown_type
 
 from .evaluate import definition as evaluate
 from .evaluate.execute import evaluate_table
+from .export import definition as export
+from .export.execute import export_table
 from .expression import definition as formula
 from .expression.execute import expression
 from .file import definition as local
@@ -32,10 +34,12 @@ from .train import definition as train
 from .train.execute import fit_table
 
 
-def bind(kind: str, directory=None):
+def bind(kind: str, directory=None, *, output_directory=None):
     """按需加载可选依赖。文件目录由运行方绑定，不属于拼图参数。"""
     if kind == local.TYPE:
         return local.SPEC, partial(read_table, directory=directory)
+    if kind == export.TYPE:
+        return export.SPEC, partial(export_table, output_directory=output_directory)
     if kind == sample.TYPE:
         return sample.SPEC, first_rows
     if kind == profile.TYPE:
