@@ -26,6 +26,7 @@ class _Step:
     outputs: dict
     default_output: str | None
     ports: Ports
+    cacheable: bool
 
 
 def _prepare(key, nodes, directory, output_directory) -> _Step:
@@ -48,6 +49,7 @@ def _prepare(key, nodes, directory, output_directory) -> _Step:
             spec.get("outputs", {}),
             spec.get("defaultOutput"),
             Ports.from_spec(spec),
+            spec.get("cache", not spec["inputs"]),
         )
 
 
@@ -79,6 +81,11 @@ def _output(ref, tasks, plan, port=None, receiver=None):
 
 def run(graph: dict, *, target: str, directory=None, output_directory=None):
     """按需执行到指定出口。由调用方分别提供读取和导出目录。"""
+    result, _ = _run(graph, target, directory, output_directory)
+    return result
+
+
+def _run(graph, target, directory, output_directory, wrap=None):
     check_graph_size(graph)
     require_target(target)
     end = ref_id(target)
@@ -102,9 +109,8 @@ def run(graph: dict, *, target: str, directory=None, output_directory=None):
                     port: _output(ref, tasks, plan, port, step.ports)
                     for port, ref in step.inputs.items()
                 }
-            tasks[key] = delayed(_execute, pure=False)(
-                key, step.fn, inputs, step.params
-            )
+            fn = step.fn if wrap is None else wrap(key, step.fn, step.cacheable)
+            tasks[key] = delayed(_execute, pure=False)(key, fn, inputs, step.params)
     with at_node(end):
         result = _output(target, tasks, plan)
-    return result.compute(scheduler="synchronous")
+    return result.compute(scheduler="synchronous"), order
