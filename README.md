@@ -396,57 +396,48 @@ with TemporaryDirectory() as folder:
 - 自检会检查空值、空白、NaN 和无穷大。指定 `id_column` 后核对编号唯一性，有模板时还会按编号对齐。留空时保留原行序，请自行确认每行对应的样本。
 - 只有 `probability_columns` 指定的列才检查 0 到 1 的范围。可用逗号分隔列名，或在 JSON 中填写列名数组。自检失败时不会生成文件。数据行号从 1 开始，不含表头。
 
-## 保存模型和预处理器
+## 分别保存数据、模型和评估结果
 
-将「训练模型」的 `fitted` 输出交给 `save_artifacts`。每次保存都会在指定目录下新建一个文件夹，返回这个文件夹的路径。保存的是当前模型。用某一折训练时，保存的就是这一折的模型。需要全量模型时，先用完整训练表拟合。
+一次训练可以产生多份结果。只想把模型用到新数据时，保存 `result.fitted` 即可。保存模型不会计算预测，也不会写出数据表。需要检查每一行预测时，单独保存 `result.predictions`。
+
+| 要保留的内容 | 保存函数 | 读取函数 | 目录里的文件 |
+|---|---|---|---|
+| 原表、切片或预测表 | `save_data` | `load_data` | `data.parquet` |
+| 训练好的模型 | `save_model` | `load_model` | `model.joblib` 和 `preprocessor.joblib` |
+| 单独的预处理器 | `save_model` | `load_preprocessor` | `preprocessor.joblib` |
+| 评估结果 | `save_report` | `load_report` | `metrics.json`，有分折结果时另存 `fold_scores.parquet` |
+
+每次保存都会在指定目录下新建一个文件夹，附上 `metadata.json`，并返回文件夹路径。下例用全部 150 行训练模型，再用 5 折的折外预测评估。示例目录会自动清理。要长期保留结果，请把 `directory` 设为已有的输出目录。
 
 ```python
-import joblib
 from tempfile import TemporaryDirectory
+
+from package.nodes.evaluate.execute import evaluate_table
+from package.nodes.infer.execute import infer_table
 from package.nodes.sklearn.execute import sklearn_dataset
 from package.nodes.train.execute import fit_table
-from package.nodes.infer.execute import infer_table
-from package.runtime.artifacts import save_artifacts
+from package.runtime.artifacts import (
+    load_data, load_model, load_report, save_data, save_model, save_report,
+)
 
 iris = sklearn_dataset(dataset="load_iris")
-model = fit_table(iris).fitted
+result = fit_table(iris)
 with TemporaryDirectory() as root:
-    folder = save_artifacts(model, directory=root)
-    restored = joblib.load(folder / "model.joblib")
-    print(infer_table(iris.drop("target").head(3), restored).height)
+    model_dir = save_model(result.fitted, directory=root)
+    rows = result.predictions
+    data_dir = save_data(rows, directory=root)
+    report_dir = save_report(evaluate_table(rows), directory=root)
+
+    new = iris.drop("target").head(3)
+    print(infer_table(new, load_model(model_dir)).height)
+    print(load_data(data_dir).height, load_report(report_dir).folds.height)
 ```
 
-- `model.joblib` 包含模型和预测需要的特征处理规则，可以直接传给 `infer_table`。
-- `preprocessor.joblib` 可单独加载，调用 `.transform(data)` 处理新表。只需要预处理器时，可以直接保存「处理特征」的输出。
-- `metadata.json` 记录文件清单、特征、目标、训练行数和依赖版本。
+第一行输出 `3`，第二行输出 `150 5`。只用某一折训练时，保存的是当前折的模型。需要全量模型时，先用完整训练表拟合。单独保存预处理器时，传入 `result.fitted.preprocessor` 或「处理特征」的 `rules` 出口。读取后调用 `.transform(data)` 即可处理新表。
 
-模型文件不附带原始表、验证表或缓存预测，加载后用于预测新数据。请使用相同版本的 GML 和相关依赖。加载 joblib 文件可能执行代码，请只加载可信来源的文件。
-
-## 保存预测表和评估指标
-
-默认保存模型时不会计算预测。只有传入完整训练结果时，才可以同时保存预测和评分。此时使用 `include_predictions=True`。下面的例子中，模型由全部 150 行训练得到，评估用的是 5 折的折外预测。
-
-```python
-import json
-from tempfile import TemporaryDirectory
-from package.nodes.sklearn.execute import sklearn_dataset
-from package.nodes.train.execute import fit_table
-from package.runtime.artifacts import save_artifacts
-
-model = fit_table(sklearn_dataset(dataset="load_iris"))
-with TemporaryDirectory() as root:
-    folder = save_artifacts(model, directory=root, include_predictions=True)
-    info = json.loads((folder / "metadata.json").read_text("utf-8"))
-    print(info["prediction_rows"], info["folds"])
-```
-
-| 文件 | 保存内容 |
-|---|---|
-| `predictions.csv` | 逐行预测。分类任务还包含各类别的概率。 |
-| `metrics.json` | 有实际值时，保存这张预测表的整体指标。 |
-| `fold_scores.csv` | 有折号和实际值时，保存每折行数和指标。 |
-
-已有预测表或评估结果时，直接传给 `save_artifacts(value, directory=folder)` 即可。传表只保存表，传评估结果只保存指标。每次另附一份 `metadata.json`。预测表可能含有真实标签和样本编号，请按需保存。
+- 数据表保留列名、类型和行序。切片保留目标列和当前行的原始编号，编号单独写入 `row_ids.parquet`。保存切片不会带入其余样本和分折方案。需要提交 CSV 时，请用「导出文件」。
+- 加载 joblib 文件可能执行代码。只加载来自可信来源的本地模型和预处理器，并使用相同的依赖版本。模型清单记录了训练行数、特征、目标和依赖版本。
+- 旧代码中的 `save_artifacts` 和 `include_predictions` 已移除。需要哪份结果，就按上表分别保存。旧目录里的 `predictions.csv` 仍可读取。旧文件没有列类型记录，读取时会自动推断，文本编号可能丢失前导零。
 
 ## 拼图可以连接哪些输入
 

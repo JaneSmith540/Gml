@@ -5,14 +5,27 @@ from platform import python_version
 
 import polars as pl
 
+from package.shared._error.artifacts import require_type
 from package.shared._error.node import importing_sklearn
-from package.shared.preprocessing import Prepared, Preprocessor
-from package.shared.training import Fitted, TrainingResult
+from package.shared.preprocessing import Preprocessor
+from package.shared.training import Fitted
+
+from ..storage import store
 
 
-def write_model(
-    folder: Path, value: Fitted | TrainingResult | Prepared | Preprocessor
-) -> dict:
+def save_model(value: Fitted | Preprocessor, *, directory) -> Path:
+    """只保存独立模型或预处理器，不接收训练过程中的数据和预测表。"""
+    require_type(
+        value,
+        (Fitted, Preprocessor),
+        "训练好的模型（fit.fitted）或预处理器（prep.rules）",
+    )
+    return store(
+        directory, type(value).__name__, lambda folder: write_model(folder, value)
+    )
+
+
+def write_model(folder: Path, value: Fitted | Preprocessor) -> dict:
     """按当前训练状态写入工件，不重新拟合或触发折外预测。"""
     with importing_sklearn():
         import joblib
@@ -20,10 +33,6 @@ def write_model(
         import scipy
         import sklearn
 
-    if isinstance(value, TrainingResult):
-        value = value.fitted
-    if isinstance(value, Prepared):
-        value = value.rules
     fitted = isinstance(value, Fitted)
     rules = value.preprocessor if fitted else value
     joblib.dump(rules, folder / "preprocessor.joblib", compress=3)

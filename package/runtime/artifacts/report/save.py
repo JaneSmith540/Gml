@@ -1,0 +1,21 @@
+"""保存已经算好的指标，不读取预测表。"""
+
+from pathlib import Path
+
+from package.nodes.evaluate.execute import Report
+from package.shared._error.artifacts import require_type
+
+from ..storage import store, write_json
+
+
+def save_report(report: Report, *, directory) -> Path:
+    """保存整体指标。有分折结果时另存每折的指标。"""
+    require_type(report, Report, "评估结果")
+
+    def write(folder):
+        write_json(folder / "metrics.json", report.metrics)
+        if report.folds.height:
+            report.folds.write_parquet(folder / "fold_scores.parquet")
+        return {"task": report.task, "folds": report.folds.height}
+
+    return store(directory, "Report", write)
