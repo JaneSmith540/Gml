@@ -11,6 +11,28 @@
 
 画布不会上传文件或执行图中的 Python 计算。工作流包含文件名和参数，请勿在参数中填写密钥。
 
+## 在画布和 JSON 之间切换
+
+点击「JSON」，编辑器会显示画布已经应用的工作流。「导入 JSON」先把文件读到草稿区。按 Ctrl+Enter 或点击「应用到画布」，编辑器会检查草稿的结构和连线。出错时可以继续修改，画布保持不变。「恢复画布内容」会放弃草稿中的编辑。
+
+「导出 JSON」保存编辑器里的内容。导出不会自动应用草稿。草稿允许有未连接的入口。实际运行时，目标拼图所依赖的入口和参数需要填写完整。
+
+## 用 Python 运行导出的文件
+
+将导出的 `workflow.gml.json` 放在项目根目录。只运行你信任的工作流，先检查数据源和参数。某些 sklearn 数据集函数需要联网。
+
+使用「sklearn 内置数据集」起点时，在根目录打开 Python，运行以下代码查看评估指标。
+
+```pycon
+>>> from pathlib import Path
+>>> from package.runtime.engine import run
+>>> from package.shared.protocol.workflow import decode
+>>> graph = decode(Path("workflow.gml.json").read_bytes())
+>>> print(run(graph, target="report").metrics)
+```
+
+使用「本地表格」起点时，在画布填写数据文件名，例如 `样本.csv`。将表格放进项目根目录下的 `data` 文件夹。导出并读入这份工作流后，调用 `run(graph, target="profile", directory="data")` 查看列概览。自定义工作流可以把 `target` 换成详情面板「输出」下列出的引用。
+
 ## 本地验证
 
 在仓库根目录执行以下命令。浏览器测试需要安装 sklearn 和 Playwright。测试使用临时浏览器读取本机构建产物，不需要启动开发服务。

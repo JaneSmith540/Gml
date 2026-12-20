@@ -108,7 +108,7 @@ aside { background: var(--panel); overflow-y: auto; overscroll-behavior: contain
   .header { padding: 0 10px; gap: 5px }
   .header > svg, .saved { display: none }
   .brand { padding-right: 9px; font-size: 18px; margin: 0 }
-  .header select { font-size: 13px; max-width: 48vw }
+  .header select { font-size: 13px; max-width: 48vw; margin-right: auto }
   main { flex-direction: column }
   .inspector { width: 100%; height: 40%; border-top: 1px solid var(--line) }
   .toolbar { top: 10px; left: 10px }

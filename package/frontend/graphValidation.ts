@@ -48,6 +48,21 @@ function validateLayout(layout: unknown, nodes: object) {
   }
 }
 
+// 在语法检查后扫描字符串和对象边界，防止 JSON.parse 静默覆盖重复字段。
+function checkUniqueKeys(text: string) {
+  const scopes: Set<string>[] = []
+  for (const [token] of text.matchAll(/"(?:\\.|[^"\\])*"\s*:?|[{}]/g)) {
+    if (token === '{') scopes.push(new Set())
+    else if (token === '}') scopes.pop()
+    else if (token.endsWith(':')) {
+      const name = JSON.parse(token.slice(0, -1))
+      const fields = scopes[scopes.length - 1]
+      if (fields.has(name)) throw Error('同一对象内重复填写了字段「' + name + '」。')
+      fields.add(name)
+    }
+  }
+}
+
 /** 与 Python 协议保持相同的草稿结构。拼图参数的业务条件由执行器检查。 */
 export function readDraft(text: string, catalog: Catalog): Workflow {
   let graph: unknown
@@ -59,6 +74,7 @@ export function readDraft(text: string, catalog: Catalog): Workflow {
   } catch {
     throw Error('无法读取工作流 JSON，请检查括号、引号、逗号和数字。')
   }
+  checkUniqueKeys(text)
   record(graph, '工作流', ['schemaVersion', 'nodes', 'layout'])
   if (graph.schemaVersion !== 1) throw Error('工作流需要 schemaVersion 为 1。')
   validateNodes(graph.nodes, catalog)

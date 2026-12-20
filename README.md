@@ -22,7 +22,7 @@ npm --prefix package/frontend run dev
 
 点击拼图查看端口和参数。可以拖动端口接线，也可以在右侧选择输入拼图。按住 Ctrl 或 Command 点击多块拼图，按 Delete 删除，按 Ctrl+Z 或 Command+Z 撤销。选择一条连线后可以单独断开它。
 
-画布只编辑配置。本地表格填写文件名，运行时再向 Python 指定数据目录。详见[画布开发与验证](docs/canvas.md)。
+点击右上角「JSON」可以编辑工作流或导入文件。选择「应用到画布」同步拼图和连线。选择「导出 JSON」下载当前编辑器里的草稿，文件名为 `workflow.gml.json`。画布只编辑配置。本地表格填写文件名，运行时再向 Python 指定数据目录。详见[画布开发与验证](docs/canvas.md)。
 
 ## 读取本地表格
 

@@ -88,6 +88,13 @@ test('拒绝自身循环、间接循环和模型接入表格入口', () => {
   assert.equal(graph.nodes.a.inputs, undefined)
 })
 
+test('重复字段报错，字符串内的花括号和引号不影响字段判断', () => {
+  const text = '{"schemaVersion":1,"nodes":{"a":{"type":"dataset.File@1","\\u0074ype":"dataset.File@1"}}}'
+  assert.throws(() => parseWorkflow(text, catalog), /重复.*type/)
+  const graph = draft({ a: { ...file, name: '{"type":"样本"}' }, b: file })
+  assert.deepEqual(parse(graph), graph)
+})
+
 test('导入时定位无效字段、损坏的引用、错误的端口和环', () => {
   const from = data => draft({ raw: file, head: { ...first, inputs: { data } } })
   assert.throws(() => parseWorkflow('{', catalog), /JSON/)

@@ -1,0 +1,75 @@
+.gml-json {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: #151719;
+  color: #e4e7eb;
+  font-size: 13px;
+}
+
+.gml-json-actions, .gml-json-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #1c1f22;
+}
+
+.gml-json-actions { border-bottom: 1px solid #35383d; }
+.gml-json-actions strong { margin-right: auto; font: 600 13px monospace; }
+
+.gml-json-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  color: inherit;
+  padding: 7px 9px;
+  font: inherit;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.gml-json-actions svg { width: 16px; height: 16px; }
+.gml-json-actions button:disabled { opacity: .45; cursor: default; }
+.gml-json-actions button:enabled:hover { border-color: #727a82; }
+.gml-json-actions .gml-json-apply { background: #8ed6b4; color: #11241c; font-weight: 600; }
+
+.gml-json-code {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 100%;
+  overflow: hidden;
+  font: 14px/22px Consolas, 'SFMono-Regular', monospace;
+}
+
+.gml-json-code pre, .gml-json-code textarea {
+  margin: 0;
+  padding: 16px;
+  font: inherit;
+  border: none;
+  background: transparent;
+}
+
+.gml-json-code pre {
+  color: #858d96;
+  text-align: right;
+  user-select: none;
+}
+
+.gml-json-code textarea {
+  resize: none;
+  color: inherit;
+  min-height: 0;
+  border-left: 1px solid #35383d;
+  outline: none;
+  caret-color: #8ed6b4;
+}
+
+.gml-json-code textarea:focus { border-color: #8ed6b4; }
+.gml-json-status { justify-content: space-between; color: #9da4af; border-top: 1px solid #35383d; }
+.gml-json-status [role="alert"] { color: #ffb59d; overflow-wrap: anywhere; }
