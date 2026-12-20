@@ -1,8 +1,65 @@
 """将工作流与 Python 互转时的问题定位到参数或拼图端口。"""
 
+import ast
+from contextlib import contextmanager
 import math
+from typing import NoReturn
 
 from .base import GmlError
+
+
+def invalid(message, *, line=None) -> NoReturn:
+    if line:
+        message = f"第 {line} 行，{message}"
+    raise GmlError(
+        "PYTHON_DRAFT",
+        message,
+        field="source",
+        details={"line": line} if line else None,
+    )
+
+
+def statements(source):
+    if not isinstance(source, str):
+        invalid("请传入 Python 草稿文本。")
+    try:
+        if len(source.encode("utf-8")) > 512 * 1024:
+            invalid("Python 草稿超过 512 KiB，请拆分工作流。")
+        module = ast.parse(source.removeprefix("\ufeff"))
+    except GmlError:
+        raise
+    except SyntaxError as exc:
+        invalid("Python 语法有误，请检查缩进、引号和括号。", line=exc.lineno or 1)
+    except (ValueError, RecursionError, OverflowError):
+        invalid("无法读取 Python 草稿，请检查编码并简化嵌套。")
+    if len(module.body) > 257:
+        invalid("工作流最多包含 256 块拼图。", line=module.body[257].lineno)
+    return module.body
+
+
+def decode_id(encoded):
+    try:
+        return bytes.fromhex(encoded).decode("utf-8")
+    except ValueError:
+        invalid("无法还原拼图 ID，请检查 gml_id_ 后的编码。")
+
+
+@contextmanager
+def at_line(location):
+    try:
+        yield
+    except GmlError as exc:
+        line = location.get(exc.node_id) if isinstance(location, dict) else location
+        if not line:
+            raise
+        raise GmlError(
+            exc.code,
+            f"第 {line} 行，{exc.message}",
+            node_id=exc.node_id,
+            field=exc.field,
+            port=exc.port,
+            details={**(exc.details or {}), "line": line},
+        ) from exc
 
 
 def check_literal(value, depth=0):
