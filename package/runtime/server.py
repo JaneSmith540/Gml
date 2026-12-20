@@ -1,0 +1,140 @@
+"""用同一个本机地址提供画布和工作流请求。"""
+
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import secrets
+from tempfile import TemporaryDirectory
+from urllib.parse import unquote
+from uuid import uuid4
+
+from package.shared._error import http as checks
+from package.shared._error.files import check_table_name
+from package.shared.protocol.workflow import decode
+
+from .kernel import LocalKernel
+
+
+def _assets(root, token, upload):
+    # 只从构建目录预载页面和前端资源，请求路径不参与文件系统寻址。
+    index = root / "index.html"
+    checks.check_static(index)
+    meta = f'<meta name="gml-token" content="{token}">'
+    if upload:
+        meta += '<meta name="gml-upload" content="enabled">'
+    html = index.read_text(encoding="utf-8").replace("<head>", "<head>" + meta, 1)
+    files = {"/": ("text/html; charset=utf-8", html.encode())}
+    types = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
+    for path in [root / "mark.svg", *(root / "assets").glob("*")]:
+        if path.suffix in types and path.is_file() and not path.is_symlink():
+            files["/" + path.relative_to(root).as_posix()] = (
+                types[path.suffix],
+                path.read_bytes(),
+            )
+    return files
+
+
+class _Server(ThreadingHTTPServer):
+    kernel = None
+    uploads = None
+
+    def server_close(self):
+        super().server_close()
+        if self.kernel is not None:
+            self.kernel.close()
+        if self.uploads is not None:
+            self.uploads.cleanup()
+
+
+class _Handler(BaseHTTPRequestHandler):
+    timeout = 30
+
+    def _send(self, status, content_type, data):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
+        )
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _json(self, status, value):
+        self._send(
+            status, "application/json", json.dumps(value, allow_nan=False).encode()
+        )
+
+    def do_GET(self):
+        with checks.responding(self._json):
+            checks.check_access(self.headers, self.server.address)
+            asset = self.server.assets.get(self.path.partition("?")[0])
+            if asset is None:
+                self.send_error(404)
+                return
+            self._send(200, *asset)
+
+    def do_POST(self):
+        with checks.responding(self._json):
+            checks.check_access(self.headers, self.server.address, self.server.token)
+            if self.path == "/api/file":
+                self._upload()
+                return
+            if self.path not in ("/api/run", "/api/page", "/api/reset"):
+                self.send_error(404)
+                return
+            length = checks.body_length(self.headers, "application/json", 1024**2)
+            payload = decode(self.rfile.read(length))
+            self._json(200, self.server.kernel.request(self.path[5:], payload))
+
+    def _upload(self):
+        length = checks.body_length(
+            self.headers, "application/octet-stream", 128 * 1024**2
+        )
+        checks.check_upload(self.server.uploads is not None, length)
+        name = unquote(self.headers.get("X-GML-File", ""))
+        check_table_name(name)
+        root = Path(self.server.uploads.name)
+        # 为每次选择生成独立文件名，防止同名表格改变其他拼图读取的内容。
+        stored = f"{uuid4().hex[:12]}-{name}"
+        with TemporaryDirectory(dir=root) as staging:
+            path = Path(staging) / "upload"
+            with path.open("wb") as stream:
+                while length:
+                    chunk = self.rfile.read(min(length, 1024**2))
+                    checks.check_chunk(chunk)
+                    stream.write(chunk)
+                    length -= len(chunk)
+            path.rename(root / stored)
+        self._json(200, {"file": stored})
+
+
+def create_server(
+    *, port=0, directory=None, output_directory=None, static=None, timeout=300
+):
+    """一个服务对应一个项目。文件目录只能由启动服务的调用方指定。"""
+    root = (
+        Path(static)
+        if static
+        else Path(__file__).resolve().parents[1] / "frontend" / "dist"
+    )
+    directory = checks.directory(directory, "数据目录")
+    output = checks.directory(output_directory, "导出目录")
+    token = secrets.token_urlsafe(32)
+    assets = _assets(root, token, directory is None)
+    server = _Server(("127.0.0.1", port), _Handler)
+    server.token = token
+    server.assets = assets
+    server.uploads = (
+        TemporaryDirectory(prefix="gml-data-") if directory is None else None
+    )
+    server.kernel = LocalKernel(
+        directory=directory or server.uploads.name,
+        output_directory=output,
+        timeout=timeout,
+    )
+    server.address = f"127.0.0.1:{server.server_port}"
+    return server

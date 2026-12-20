@@ -57,3 +57,21 @@ print(page["tables"][0]["rows"])
 三个起点 `sklearn`、`local`、`empty` 各有独立会话。同一起点完成下一次运行后，上一次的运行编号失效。翻页不会重复执行工作流。
 
 内核一次处理一个请求。默认计算时限为 300 秒，可在创建内核时设置 `timeout`。超时会停止进程并释放所有会话。通过 Python 直接创建内核时，请在脚本的 `if __name__ == "__main__"` 中使用 `with LocalKernel() as kernel`，离开代码块时自动关闭进程。
+
+## 启动本机服务
+
+按 [安装说明](../README.md) 配置 Python 环境。在仓库根目录构建画布，然后启动服务。
+
+```sh
+npm --prefix package/frontend ci
+npm --prefix package/frontend run build
+python -m package.runtime --port 8769
+```
+
+打开终端打印的本机地址。用 Ctrl+C 停止服务。端口占用时可以用 `--port 0` 自动选择端口。浏览器按地址保存工作流草稿，想继续编辑时请使用相同的端口。
+
+- 默认情况下，选中的 CSV、TSV、Parquet 和 JSONL 文件会复制到本机临时目录。每个文件最多 128 MB。同名文件独立存放。重启内核会保留文件，停止服务会删除临时副本。
+- 需要直接读取已有文件时，启动时加上 `--data-dir 数据目录`，在拼图中填写该目录下的文件名。此时不接受上传。
+- 要运行「导出文件」，启动时加上 `--output-dir 导出目录`。两个目录都需要提前创建。用 `--timeout 秒数` 调整计算时限。
+
+服务只监听 `127.0.0.1`。画布用 POST 请求访问 `/api/run`、`/api/page`、`/api/reset`，请求体为上表中的 JSON 对象，最大 1 MB。`/api/file` 接收二进制内容，文件名经 URL 编码后放入 `X-GML-File`，响应中的 `file` 用作读表参数。服务检查请求的来源地址和页面提供的 `X-GML-Token`。请只在本机使用，并只运行可信的工作流。
