@@ -19,3 +19,21 @@ report = ml.evaluate_table(fit.predictions)
 在脚本中调用 `ml.read_table(file="样本.csv")` 从当前工作目录读表。通过环境变量 `GML_DATA_DIR` 可以指定其他目录。名称只填文件名，例如 `样本.csv`。
 
 要执行 `ml.export_table(data=source, filename="结果.csv")`，先把环境变量 `GML_OUTPUT_DIR` 设为已有的导出目录。已有的同名文件会保留，导出时会提示更换文件名。
+
+## 从工作流生成脚本
+
+[generate_python](../package/runtime/python_view/generate.py) 按依赖顺序为每块拼图生成一条赋值语句。生成时不读数据，也不运行拼图。
+
+```python
+from package.runtime.python_view import generate_python
+
+graph = {"schemaVersion": 1, "nodes": {
+    "source": {"type": "dataset.File@1", "params": {"file": "样本.csv"}},
+    "head": {"type": "table.FirstRows@1", "inputs": {"data": "source"}, "params": {"count": 3}},
+}}
+print(generate_python(graph))
+```
+
+普通拼图 ID 直接用作变量名。遇到保留字、短横线、数字开头等情况，生成器会使用 `gml_id_` 加上 ID 的 UTF-8 十六进制表示。多表入口用有序列表，例如 `ml.merge_columns(tables=[a, b])`。
+
+脚本需要安装 GML 和工作流用到的可选依赖。脚本会从头到尾执行所有语句，包括数据下载和文件导出。运行前请检查所有分支，补全未连接的入口，并核对文件名和读写目录。
