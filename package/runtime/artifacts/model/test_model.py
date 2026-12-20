@@ -19,7 +19,7 @@ from package.nodes.prepare.execute import prepare_table
 from package.nodes.split.execute import split_table
 from package.nodes.train.execute import fit_table
 
-from .model import write_model
+from .save import write_model
 
 
 class ModelArtifactTests(unittest.TestCase):
@@ -48,14 +48,14 @@ class ModelArtifactTests(unittest.TestCase):
         initial = prepare_table(
             self.data, self.new, target="标签", exclude="备注", numeric="mean"
         )
-        rules = prepare_table(initial, minmax=True)
-        metadata = write_model(self.folder, rules)
+        prepared = prepare_table(initial, minmax=True)
+        metadata = write_model(self.folder, prepared.rules)
         saved = joblib.load(self.folder / "preprocessor.joblib")
         self.assertFalse((self.folder / "model.joblib").exists())
-        self.check_compact(saved, rules)
+        self.check_compact(saved, prepared)
         self.assertEqual(len(saved.steps), 2)
         self.assertEqual(metadata["features"], ["价格", "门店"])
-        self.assertEqual(metadata["feature_names"], rules.train.columns)
+        self.assertEqual(metadata["feature_names"], prepared.train.columns)
         self.assertEqual(metadata["steps"][0]["numeric"], "mean")
         self.assertIn("可信", metadata["warning"])
         self.assertIn("scikit-learn", metadata["versions"])
@@ -72,7 +72,7 @@ class ModelArtifactTests(unittest.TestCase):
         with patch.object(
             type(model.model), "fit", side_effect=AssertionError("多余的拟合")
         ):
-            metadata = write_model(self.folder, model)
+            metadata = write_model(self.folder, model.fitted)
         saved = joblib.load(self.folder / "model.joblib")
         self.assertEqual(metadata["model"], "DecisionTreeClassifier")
         self.assertEqual(metadata["task"], "classification")
@@ -89,7 +89,7 @@ class ModelArtifactTests(unittest.TestCase):
 
     def test_saving_does_not_request_predictions(self):
         model = fit_table(self.data, target="标签", exclude="备注", oof_folds=99)
-        write_model(self.folder, model)
+        write_model(self.folder, model.fitted)
         self.assertNotIn("predictions", vars(model))
         restored = joblib.load(self.folder / "model.joblib")
         assert_frame_equal(

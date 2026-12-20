@@ -43,7 +43,9 @@ print(Model("predict_proba").accepts(provided))
 | `fit.fitted` | 具备 `predict` 能力的模型 | 预测新数据 |
 | `fit.predictions` | 与原表同类型的表格 | 查看、评估、合并或再次训练 |
 
-在 Python 中运行到 `fit` 可以取得完整训练结果。它保留本次训练的数据，以便按需生成预测表。只想保留模型时，直接运行到 `fit.fitted`。旧版「预测验证集」连到 `fit` 或 `fit.fitted` 时，执行器会自动读取 `fit.predictions`，原 JSON 保持不变。
+在 Python 中运行到 `fit` 可以取得完整训练结果。它保留本次训练的数据，以便按需生成预测表。只想保留模型时，直接运行到 `fit.fitted`。
+
+当「预测验证集」的输入写成 `fit` 或 `fit.fitted` 时，执行器会读取 `fit.predictions`，并保留工作流 JSON 中的输入写法。
 
 ## Python 和 TypeScript 共用端口声明
 

@@ -7,7 +7,13 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from package.runtime.artifacts import save_artifacts
+from package.runtime.artifacts import (
+    load_model,
+    load_preprocessor,
+    save_data,
+    save_model,
+    save_report,
+)
 from package.runtime.engine import run
 from package.shared._error import GmlError
 
@@ -19,14 +25,15 @@ class SaveTests(unittest.TestCase):
         self.root = Path(root.name)
 
     def test_unknown_result_does_not_create_files(self):
-        with self.assertRaises(GmlError) as caught:
-            save_artifacts(123, directory=self.root)
-        self.assertEqual(caught.exception.code, "UNSUPPORTED_ARTIFACT")
+        for save in (save_data, save_model, save_report):
+            with self.subTest(function=save.__name__):
+                with self.assertRaises(GmlError) as caught:
+                    save(123, directory=self.root)
+                self.assertEqual(caught.exception.code, "UNSUPPORTED_ARTIFACT")
         self.assertFalse(list(self.root.iterdir()))
 
     @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
     def test_repeat_save_and_failed_write(self):
-        import joblib
         from package.nodes.infer.execute import infer_table
 
         nodes = {
@@ -36,8 +43,8 @@ class SaveTests(unittest.TestCase):
         graph = {"schemaVersion": 1, "nodes": nodes}
         model = run(graph, target="fit.fitted")
         new = run(graph, target="iris").head(3).drop("target")
-        first = save_artifacts(model, directory=self.root)
-        second = save_artifacts(model.preprocessor, directory=self.root)
+        first = save_model(model, directory=self.root)
+        second = save_model(model.preprocessor, directory=self.root)
         self.assertNotEqual(first, second)
         self.assertEqual(
             {p.name for p in second.iterdir()}, {"preprocessor.joblib", "metadata.json"}
@@ -45,12 +52,16 @@ class SaveTests(unittest.TestCase):
         metadata = json.loads((first / "metadata.json").read_text("utf-8"))
         self.assertEqual(metadata["files"], ["model.joblib", "preprocessor.joblib"])
         self.assertEqual(metadata["train_rows"], 150)
-        restored = joblib.load(first / "model.joblib")
+        restored = load_model(first)
         self.assertTrue(infer_table(new, restored).equals(infer_table(new, model)))
+        rules = load_preprocessor(second)
+        self.assertTrue(rules.transform(new).equals(model.preprocessor.transform(new)))
+        with self.assertRaises(GmlError):
+            load_model(second)
         with (
-            patch("package.runtime.artifacts.save._write_json", side_effect=OSError),
+            patch("package.runtime.artifacts.storage.write_json", side_effect=OSError),
             self.assertRaises(GmlError) as caught,
         ):
-            save_artifacts(model, directory=self.root)
+            save_model(model, directory=self.root)
         self.assertEqual(caught.exception.code, "ARTIFACT_WRITE_FAILED")
         self.assertEqual(set(self.root.iterdir()), {first, second})

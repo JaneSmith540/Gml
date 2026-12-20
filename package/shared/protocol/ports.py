@@ -7,7 +7,7 @@ from .model import Model
 
 Port = Data | Model
 
-# 兼容第一版拼图的类型短名。扩展也可直接使用 Data 或 Model 声明。
+# 拼图可以用下列短名声明端口，也可以直接使用 Data 或 Model。
 _TYPES = {
     "Frame": Data("Table"),
     "Prepared": Data("Prepared"),

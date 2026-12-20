@@ -1,34 +1,84 @@
 """核对工件类型，将写盘错误转成可操作的提示。"""
 
 from contextlib import contextmanager
-from pickle import PicklingError
+from pickle import PickleError, PicklingError
 
 import polars as pl
 
 from .base import GmlError
 
 
-def check_value(value, include_predictions, *, report_type):
-    from ..preprocessing import Prepared, Preprocessor
-    from ..training import Fitted, TrainingResult
-
-    if not isinstance(
-        value,
-        (Fitted, TrainingResult, Prepared, Preprocessor, pl.DataFrame, report_type),
-    ):
+def require_type(value, expected, label):
+    if not isinstance(value, expected):
         raise GmlError(
             "UNSUPPORTED_ARTIFACT",
-            "请选择训练好的模型、处理后的特征、预测表或评估结果。",
+            f"请传入{label}。",
             field="value",
         )
-    if not isinstance(include_predictions, bool) or (
-        include_predictions and not isinstance(value, TrainingResult)
+
+
+def check_table(data):
+    require_type(data, pl.DataFrame, "数据表")
+    if not data.width:
+        raise GmlError("EXPECTED_TABLE", "请提供至少有一列的数据表。", field="value")
+    if hasattr(data, "row_ids") and (
+        not isinstance(data.row_ids, pl.Series) or len(data.row_ids) != data.height
     ):
         raise GmlError(
-            "INVALID_PREDICTION_OPTION",
-            "只有保存完整训练结果时，才可以设置 include_predictions=True。",
-            field="include_predictions",
+            "INVALID_ROW_IDS",
+            "表格的原行号和数据行数不一致，请重新生成切片。",
+            field="value",
         )
+    for name, dtype in data.schema.items():
+        if dtype == pl.Object:
+            raise GmlError(
+                "UNSUPPORTED_ARTIFACT",
+                f"请将「{name}」列的 Python 对象转成可以保存的值。",
+                field="value",
+            )
+
+
+def require_loaded(valid, label):
+    if not valid:
+        raise GmlError(
+            "INVALID_ARTIFACT",
+            f"{label}与工件说明不符，请检查文件类型和内容。",
+            field="folder",
+        )
+
+
+def require_mapping(value, name):
+    if not isinstance(value, dict):
+        raise GmlError(
+            "INVALID_ARTIFACT",
+            f"「{name}」的内容应为 JSON 对象，请核对保存的文件。",
+            field="folder",
+        )
+
+
+@contextmanager
+def loading(label):
+    try:
+        yield
+    except GmlError:
+        raise
+    except (
+        OSError,
+        PickleError,
+        EOFError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        ImportError,
+        TypeError,
+        ValueError,
+        pl.exceptions.PolarsError,
+    ) as exc:
+        raise GmlError(
+            "ARTIFACT_READ_FAILED",
+            f"无法读取{label}。请检查工件目录、文件完整性和依赖版本。",
+            field="folder",
+        ) from exc
 
 
 @contextmanager
