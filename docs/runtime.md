@@ -75,3 +75,14 @@ python -m package.runtime --port 8769
 - 要运行「导出文件」，启动时加上 `--output-dir 导出目录`。两个目录都需要提前创建。用 `--timeout 秒数` 调整计算时限。
 
 服务只监听 `127.0.0.1`。画布用 POST 请求访问 `/api/run`、`/api/page`、`/api/reset`，请求体为上表中的 JSON 对象，最大 1 MB。`/api/file` 接收二进制内容，文件名经 URL 编码后放入 `X-GML-File`，响应中的 `file` 用作读表参数。服务检查请求的来源地址和页面提供的 `X-GML-Token`。请只在本机使用，并只运行可信的工作流。
+
+## 转换 Python 草稿
+
+以下接口接受同一页面的 POST 请求。它们只转换[受支持的拼图调用](python.md)，不执行提交的脚本，也不会启动或重置内核。
+
+| 请求 | 请求体字段 | 响应字段 |
+|---|---|---|
+| `/api/python/generate` | `graph` 工作流 | `source` 脚本文本 |
+| `/api/python/parse` | `source` 脚本文本，可选的 `base` 原工作流 | `graph` 工作流 |
+
+导入失败时，查看 `error.message`。能定位到语句的错误会在 `error.details.line` 中返回从 1 开始的行号。

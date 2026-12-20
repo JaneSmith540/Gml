@@ -10,9 +10,10 @@ from uuid import uuid4
 
 from package.shared._error import http as checks
 from package.shared._error.files import check_table_name
-from package.shared.protocol.workflow import decode
+from package.shared.protocol.workflow import as_object, decode
 
 from .kernel import LocalKernel
+from .python_view import generate_python, parse_python
 
 
 def _assets(root, token, upload):
@@ -83,12 +84,31 @@ class _Handler(BaseHTTPRequestHandler):
             if self.path == "/api/file":
                 self._upload()
                 return
-            if self.path not in ("/api/run", "/api/page", "/api/reset"):
+            if self.path not in (
+                "/api/run",
+                "/api/page",
+                "/api/reset",
+                "/api/python/generate",
+                "/api/python/parse",
+            ):
                 self.send_error(404)
                 return
             length = checks.body_length(self.headers, "application/json", 1024**2)
             payload = decode(self.rfile.read(length))
-            self._json(200, self.server.kernel.request(self.path[5:], payload))
+            # 草稿转换只读拼图声明，独立于内核的运行状态和最近一次结果。
+            if self.path == "/api/python/generate":
+                as_object(payload, "生成请求", {"graph"})
+                response = {"source": generate_python(payload.get("graph"))}
+            elif self.path == "/api/python/parse":
+                as_object(payload, "导入请求", {"source", "base"})
+                response = {
+                    "graph": parse_python(
+                        payload.get("source"), base=payload.get("base")
+                    )
+                }
+            else:
+                response = self.server.kernel.request(self.path[5:], payload)
+            self._json(200, response)
 
     def _upload(self):
         length = checks.body_length(
