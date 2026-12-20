@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import test from 'node:test'
+import { connect, disconnect, links, parseWorkflow, removeBlocks } from './workflow.ts'
+
+const catalog = JSON.parse(execFileSync(process.env.GML_PYTHON ?? 'python', [
+  '-B', '-X', 'utf8', '-m', 'package.nodes.editor',
+], { cwd: new URL('../../', import.meta.url), encoding: 'utf8' }))
+const parse = graph => parseWorkflow(JSON.stringify(graph), catalog)
+const draft = nodes => ({ schemaVersion: 1, nodes })
+const file = { type: 'dataset.File@1', params: { file: '样本.csv' } }
+const first = { type: 'table.FirstRows@1' }
+const fit = { type: 'table.Fit@1' }
+
+test('允许空草稿和未接线拼图，保留中文 ID、布局、名称和参数', () => {
+  assert.deepEqual(parse(draft({})), draft({}))
+  const graph = {
+    ...draft({ 原表: file, 取样: { ...first, name: '检查前 10 行' } }),
+    layout: { 原表: { x: -10.5, y: 30 } },
+  }
+  assert.deepEqual(parse(graph), graph)
+})
+
+test('单出口写入拼图 ID，替换同一入口时保留原工作流', () => {
+  const graph = draft({ raw: file, cut: { type: 'table.Split@1' }, head: first })
+  const link = { source: 'raw', output: 'output', target: 'head', input: 'data' }
+  const connected = connect(graph, catalog, link)
+  assert.deepEqual(connected.nodes.head.inputs, { data: 'raw' })
+  assert.deepEqual(links(parse(connected), catalog), [link])
+  const replaced = connect(connected, catalog, { ...link, source: 'cut', output: 'second' })
+  assert.equal(replaced.nodes.head.inputs.data, 'cut.second')
+  assert.equal(connected.nodes.head.inputs.data, 'raw')
+  assert.equal(graph.nodes.head.inputs, undefined)
+})
+
+test('训练拼图的默认出口可接预测新数据，验证连线复用预测表', () => {
+  for (const ref of ['fit', 'fit.fitted', 'fit.predictions']) {
+    const graph = parse(draft({
+      fit,
+      infer: { type: 'table.Infer@1', inputs: { model: 'fit' } },
+      valid: { type: 'table.Predict@1', inputs: { data: ref } },
+    }))
+    const [model, prediction] = links(graph, catalog)
+    assert.equal(model.output, 'fitted')
+    assert.equal(prediction.output, 'predictions')
+    assert.deepEqual(disconnect(graph, prediction).nodes.valid.inputs, {})
+    assert.equal(graph.nodes.valid.inputs.data, ref)
+  }
+})
+
+test('合并列可依次接收、替换和移除多个入口，保留剩余表的顺序', () => {
+  const graph = draft({ a: fit, b: fit, c: fit, raw: file, merge: { type: 'table.Merge@1' } })
+  const link = { output: 'predictions', target: 'merge', input: 'tables' }
+  const added = ['a', 'b', 'c'].reduce((g, source) => connect(g, catalog, { ...link, source }), graph)
+  const changed = connect(added, catalog, { ...link, index: 1, source: 'raw', output: 'output' })
+  assert.deepEqual(changed.nodes.merge.inputs.tables, ['a.predictions', 'raw', 'c.predictions'])
+  const middle = links(parse(changed), catalog)[1]
+  assert.equal(middle.index, 1)
+  const result = disconnect(changed, middle)
+  assert.deepEqual(result.nodes.merge.inputs.tables, ['a.predictions', 'c.predictions'])
+  assert.equal(added.nodes.merge.inputs.tables[1], 'b.predictions')
+})
+
+test('批量删除同步清理布局、单入口和多入口，不改变原图', () => {
+  const graph = parse({
+    ...draft({
+      raw: file, fit, keep: first,
+      head: { ...first, inputs: { data: 'raw' } },
+      mix: { type: 'table.Merge@1', inputs: { tables: ['raw', 'fit.predictions', 'keep'] } },
+    }),
+    layout: { fit: { x: 1, y: 2 }, keep: { x: 0, y: 0 } },
+  })
+  const result = removeBlocks(graph, ['raw', 'fit'])
+  assert.deepEqual(result.layout, { keep: { x: 0, y: 0 } })
+  assert.deepEqual(result.nodes.head.inputs, {})
+  assert.deepEqual(result.nodes.mix.inputs.tables, ['keep'])
+  assert.equal(links(parse(result), catalog).length, 1)
+  assert.equal(graph.nodes.mix.inputs.tables.length, 3)
+  assert.ok(graph.layout.fit)
+})
+
+test('拒绝自身循环、间接循环和模型接入表格入口', () => {
+  const graph = draft({ fit, a: first, b: { ...first, inputs: { data: 'a' } } })
+  const link = { source: 'b', output: 'output', target: 'a', input: 'data' }
+  assert.throws(() => connect(graph, catalog, link), /循环/)
+  assert.throws(() => connect(graph, catalog, { ...link, source: 'a' }), /循环/)
+  assert.throws(() => connect(graph, catalog, { ...link, source: 'fit', output: 'fitted' }), /无法接到/)
+  assert.equal(graph.nodes.a.inputs, undefined)
+})
+
+test('导入时定位无效字段、损坏的引用、错误的端口和环', () => {
+  const from = data => draft({ raw: file, head: { ...first, inputs: { data } } })
+  assert.throws(() => parseWorkflow('{', catalog), /JSON/)
+  assert.throws(() => parse({ ...draft({}), notes: 123 }), /notes/)
+  assert.throws(() => parse({ ...draft({ raw: file }), layout: { raw: { y: 1 } } }), /layout.raw.x/)
+  assert.throws(() => parse(draft({ constructor: first })), /拼图 ID/)
+  assert.throws(() => parse(draft({ raw: { type: 'constructor' } })), /拼图库/)
+  assert.throws(() => parse(from('toString')), /不存在/)
+  assert.throws(() => parse(from('raw.output')), /单出口/)
+  assert.throws(() => parse(from(['raw'])), /单个/)
+  assert.throws(() => parse(from('head')), /循环/)
+  assert.throws(() => parse(from('raw.missing')), /head.data/)
+})
