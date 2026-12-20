@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
-import { Check, Folder, Plus, Redo2, Trash2, Undo2, X } from 'lucide-react'
+import { Braces, Check, Folder, Plus, Redo2, Trash2, Undo2, X } from 'lucide-react'
 import { Board } from './Board'
+import { JsonPanel } from './JsonPanel'
 import { Library } from './Library'
 import { Inspector } from './Inspector'
 import { position, starter, type Start } from './starter'
@@ -38,6 +39,7 @@ type Props = { catalog: Catalog; start: Start; switchTo: (value: Start) => void 
 function Workspace({ catalog, start, switchTo }: Props) {
   const [initial] = useState(() => openDraft(catalog, start))
   const [saved, setSaved] = useState(initial.writable)
+  const [editing, setEditing] = useState(false)
   const [library, showLibrary] = useState(false)
   const [selected, select] = useState(() => Object.keys(initial.graph.nodes).slice(0, 1))
   const [notice, warn] = useState('')
@@ -84,6 +86,7 @@ function Workspace({ catalog, start, switchTo }: Props) {
   }
 
   useEffect(() => {
+    if (editing) return
     function handle(e: KeyboardEvent) {
       if (e.key === 'Escape') { showLibrary(false); warn('') }
       if (e.target instanceof HTMLElement && e.target.closest('input,select,textarea,[contenteditable]')) return
@@ -125,31 +128,41 @@ function Workspace({ catalog, start, switchTo }: Props) {
     <header className="header">
       <span className="brand"><img src="./mark.svg" alt="" />GML</span>
       <Folder size={17} />
-      <select aria-label="工作流起点" value={start} onChange={e => switchTo(e.target.value as Start)}>
+      <select aria-label="工作流起点" disabled={editing} value={start} onChange={e => switchTo(e.target.value as Start)}>
         {catalog['dataset.Sklearn@1'] && <option value="sklearn">sklearn 内置数据集</option>}
         <option value="local">本地表格</option><option value="empty">空白工作流</option>
       </select>
-      <span className="saved">{saved ? <><Check size={15} />已保存到此浏览器</> : '草稿未保存，请检查浏览器存储或拼图依赖'}</span>
+      <span className="saved">{saved ? <><Check size={15} />画布已保存到此浏览器</> : '草稿未保存，请检查浏览器存储或拼图依赖'}</span>
+      <button aria-label="JSON" disabled={editing} onClick={() => { showLibrary(false); setEditing(true) }}>
+        <Braces />JSON
+      </button>
     </header>
     <main>
-      <div className="board" ref={board}>
-        <Board catalog={catalog} graph={graph} links={edges} selected={selected}
-          select={select} wire={wire} apply={apply} add={add} />
-        <div className="toolbar">
-          <button className="primary" onClick={() => showLibrary(!library)}><Plus />添加拼图</button>
-          <button disabled={!cursor} aria-label="撤销" title="撤销 Ctrl+Z" onClick={() => move(-1)}><Undo2 /></button>
-          <button disabled={cursor === steps.length - 1} aria-label="重做" title="重做 Ctrl+Shift+Z" onClick={() => move(1)}><Redo2 /></button>
-          {active.length > 1 && <button onClick={remove}><Trash2 />删除 {active.length} 块</button>}
+      {editing ? <JsonPanel graph={graph} catalog={catalog} onClose={() => setEditing(false)}
+        onApply={next => {
+          apply(next)
+          select(Object.keys(next.nodes).slice(0, 1))
+          setEditing(false)
+        }} /> : <>
+        <div className="board" ref={board}>
+          <Board catalog={catalog} graph={graph} links={edges} selected={selected}
+            select={select} wire={wire} apply={apply} add={add} />
+          <div className="toolbar">
+            <button className="primary" onClick={() => showLibrary(!library)}><Plus />添加拼图</button>
+            <button disabled={!cursor} aria-label="撤销" title="撤销 Ctrl+Z" onClick={() => move(-1)}><Undo2 /></button>
+            <button disabled={cursor === steps.length - 1} aria-label="重做" title="重做 Ctrl+Shift+Z" onClick={() => move(1)}><Redo2 /></button>
+            {active.length > 1 && <button onClick={remove}><Trash2 />删除 {active.length} 块</button>}
+          </div>
+          {!Object.keys(graph.nodes).length && <button className="first" onClick={() => showLibrary(true)}>
+            <Plus />添加第一块拼图</button>}
+          <span className="counter">{Object.keys(graph.nodes).length} 块拼图 · {edges.length} 条连线</span>
+          {library && <Library catalog={catalog} add={add} close={() => showLibrary(false)} />}
+          {notice && <div role="alert" className="notice">{notice}<button aria-label="关闭提示" onClick={() => warn('')}><X /></button></div>}
         </div>
-        {!Object.keys(graph.nodes).length && <button className="first" onClick={() => showLibrary(true)}>
-          <Plus />添加第一块拼图</button>}
-        <span className="counter">{Object.keys(graph.nodes).length} 块拼图 · {edges.length} 条连线</span>
-        {library && <Library catalog={catalog} add={add} close={() => showLibrary(false)} />}
-        {notice && <div role="alert" className="notice">{notice}<button aria-label="关闭提示" onClick={() => warn('')}><X /></button></div>}
-      </div>
-      {id && block && <Inspector key={id} id={id} catalog={catalog} graph={graph} edges={edges}
-        change={patch => apply({ ...graph, nodes: { ...graph.nodes, [id]: { ...block, ...patch } } })}
-        close={() => select([])} remove={remove} wire={wire} />}
+        {id && block && <Inspector key={id} id={id} catalog={catalog} graph={graph} edges={edges}
+          change={patch => apply({ ...graph, nodes: { ...graph.nodes, [id]: { ...block, ...patch } } })}
+          close={() => select([])} remove={remove} wire={wire} />}
+      </>}
     </main>
   </>
 }
