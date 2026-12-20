@@ -30,6 +30,20 @@ print(preview(table, limit=2)["rows"])
 
 `preview` 默认返回前 25 行。用 `offset` 指定跳过的行数，`limit` 指定每页 1 到 100 行。统计值覆盖整张表，预览不会截断下游要用的原始数据。
 
+## 查看列概览
+
+将原表接到 `table.Profile@1` 的 `data` 入口。每个字段占一行，可以继续选列或查看某一页。
+
+```python
+import polars as pl
+from package.nodes.profile.execute import profile_table
+
+data = pl.DataFrame({"城市": ["杭州", "成都", "杭州"], "分数": [10.0, None, 30.0]})
+print(profile_table(data).select("列名", "空值数", "唯一值数", "平均值").rows())
+```
+
+「分数」有 1 个空值，另两个数的平均值是 20。统计时把浮点数 `NaN` 也算作空值，计算唯一值数时跳过空值。文字列不计算平均值。
+
 ## 按行追加两张表
 
 假设两个月的记录分别保存在两张表里，列的顺序不同。用「按行追加」按列名对齐，第一张表的记录在前，第二张表的记录在后。
