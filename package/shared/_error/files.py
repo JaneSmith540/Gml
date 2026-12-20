@@ -8,24 +8,26 @@ from polars.exceptions import PolarsError
 from .base import GmlError
 
 
-def _check_name(file: str) -> None:
+def check_basename(file: str, *, field: str) -> None:
     if file is None or (isinstance(file, str) and not file):
-        raise GmlError("FILE_REQUIRED", "请先选择本地数据文件。", field="file")
+        message = "请先选择本地数据文件。" if field == "file" else "请填写导出文件名。"
+        raise GmlError("FILE_REQUIRED", message, field=field)
     if not isinstance(file, str):
         raise GmlError(
-            "INVALID_FILE_NAME", "文件名需要是文本，例如「样本.csv」。", field="file"
+            "INVALID_FILE_NAME", "文件名需要是文本，例如「样本.csv」。", field=field
         )
     if any(char in file for char in "/\\:"):
+        label = "数据目录" if field == "file" else "输出目录"
         raise GmlError(
             "FILE_PATH_IN_NAME",
-            "文件名中不能包含路径。请单独指定数据目录，文件名只填最后一段，例如「样本.csv」。",
-            field="file",
+            f"文件名中不能包含路径。请单独指定{label}，文件名只填最后一段，例如「样本.csv」。",
+            field=field,
         )
     if not file.isprintable() or file.strip() != file:
         raise GmlError(
             "INVALID_FILE_NAME",
             "请去掉文件名首尾的空格、换行和不可见字符。",
-            field="file",
+            field=field,
         )
     if (
         file.startswith(".")
@@ -35,8 +37,12 @@ def _check_name(file: str) -> None:
         raise GmlError(
             "INVALID_FILE_NAME",
             "请更换文件名，避开开头的点、系统保留名称和特殊符号。",
-            field="file",
+            field=field,
         )
+
+
+def _check_name(file: str) -> None:
+    check_basename(file, field="file")
     if Path(file).suffix.lower() not in {".csv", ".tsv", ".parquet", ".jsonl"}:
         raise GmlError(
             "UNSUPPORTED_FILE_TYPE",

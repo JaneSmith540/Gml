@@ -25,9 +25,9 @@ class _Step:
     default_output: str | None
 
 
-def _prepare(key, node, directory) -> _Step:
+def _prepare(key, node, directory, output_directory) -> _Step:
     with at_node(key):
-        spec, fn = bind(node["type"], directory)
+        spec, fn = bind(node["type"], directory, output_directory=output_directory)
         inputs = node.get("inputs", {})
         params = node.get("params", {})
         check_inputs(
@@ -66,8 +66,8 @@ def _output(ref, tasks, plan, port=None):
     return delayed(_read_output)(parent, result, name) if name else result
 
 
-def run(graph: dict, *, target: str, directory=None):
-    """运行到指定拼图或出口。多个出口共用同一个上游任务。"""
+def run(graph: dict, *, target: str, directory=None, output_directory=None):
+    """按需执行到指定出口。由调用方分别提供读取和导出目录。"""
     check_graph_size(graph)
     require_target(target)
     end = ref_id(target)
@@ -76,7 +76,7 @@ def run(graph: dict, *, target: str, directory=None):
     plan = {}
     for key in reversed(order):
         if key in needed:
-            step = _prepare(key, graph["nodes"][key], directory)
+            step = _prepare(key, graph["nodes"][key], directory, output_directory)
             plan[key] = step
             for value in step.inputs.values():
                 refs = value if isinstance(value, list) else [value]

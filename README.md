@@ -350,6 +350,27 @@ print(model.prepared.train.shape)
 | `inner` | 只保留各表共有的原行号，顺序与第一张表一致。 |
 | `position` | 行数相同，按当前位置拼接。原行号不一致时，预览会提示核对。 |
 
+## 导出文件
+
+把表格或预测表接到「导出文件」。导出包含所有行，预览页数不影响文件内容。运行时用 `output_directory` 指定已有的输出目录。工作流只保存文件名，不会覆盖同名文件。
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from package.runtime.engine import run
+
+graph = {"schemaVersion": 1, "nodes": {
+    "iris": {"type": "dataset.Sklearn@1", "params": {"dataset": "load_iris"}},
+    "save": {"type": "table.Export@1", "inputs": {"data": "iris"},
+             "params": {"filename": "鸢尾花.csv"}},
+}}
+with TemporaryDirectory() as folder:
+    table = run(graph, target="save", output_directory=folder)
+    print(table.height, (Path(folder) / "鸢尾花.csv").is_file())
+```
+
+示例输出 `150 True`，临时目录在示例结束后清理。要保留文件，请把 `output_directory` 换成自己的目录。使用本地文件时，另用 `directory` 指定输入目录。只有运行到导出步骤时才会写文件。
+
 ## 检查一条工作流
 
 下面的示例用两个模型和一块「合并列」演示连线检查。在项目根目录运行 `python`，将下面的代码粘贴到 Python 3.11 解释器。检查工作流只用到标准库。
