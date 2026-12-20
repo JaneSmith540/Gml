@@ -6,6 +6,8 @@ from package.shared._error.node import importing_sklearn, unknown_type
 
 from .evaluate import definition as evaluate
 from .evaluate.execute import evaluate_table
+from .expression import definition as formula
+from .expression.execute import expression
 from .file import definition as local
 from .file.execute import read_table
 from .first_rows import definition as sample
@@ -38,6 +40,8 @@ def bind(kind: str, directory=None):
         return sample.SPEC, first_rows
     if kind == profile.TYPE:
         return profile.SPEC, profile_table
+    if kind == formula.TYPE:
+        return formula.SPEC, expression
     if kind == select.TYPE:
         return select.SPEC, select_columns
     if kind == prepare.TYPE:
