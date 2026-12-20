@@ -137,6 +137,8 @@ print(moons.shape)
 
 ## 运行到指定拼图
 
+在 Python 脚本里可以[直接调用拼图函数](docs/python.md)。需要按工作流中的连线执行时，使用下面的 `run` 接口。
+
 装好 sklearn 可选依赖后，试着从 150 行鸢尾花数据中取出前 3 行。
 
 ```python
