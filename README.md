@@ -29,6 +29,12 @@ python -m package.runtime
 
 点击右上角「JSON」可以编辑工作流或导入文件。选择「应用到画布」同步拼图和连线。选择「导出 JSON」下载当前编辑器里的草稿，文件名为 `workflow.gml.json`。草稿只保存配置，不包含数据文件或模型。详见[画布开发与验证](docs/canvas.md)。
 
+### 在画布和 Python 之间切换
+
+打开「sklearn 内置数据集」，点击右上角「Python」。把 `load_iris` 改为 `load_wine`，按 Ctrl+Enter 应用到画布。选中数据源，点击「运行至此」，预览会显示 178 行葡萄酒数据。按 Ctrl+Z 可以撤销这次编辑。
+
+「导入 Python」读取 `.py` 文件，「导出 Python」保存 `workflow.py`。编辑器只识别[支持的 GML 拼图调用](docs/python.md)，应用时不会运行脚本。需要完整保留画布布局和自定义名称时，请导出 JSON。
+
 ## 读取本地表格
 
 在项目根目录的 Python 3.11 虚拟环境里运行 `python -m pip install -e .`。下面的示例在临时目录中写入一张两行的表。

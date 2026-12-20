@@ -8,9 +8,13 @@
 .field .chosen-file { color: var(--mint); font-size: 13px }
 @media (max-width: 800px) {
   .header button span { display: none }
-  .header:has([aria-label="重启内核"]) select { max-width: calc(100vw - 240px) }
+  .header:has([aria-label="Python"]) select { flex: 1 }
   .board:has(.gml-result) { --result-height: min(60%, 235px) }
   .board:has(.gml-result) .counter { display: none }
+}
+@media (max-width: 520px) {
+  .header button { padding-inline: 6px }
+  .header button:is([aria-label="Python"], [aria-label="JSON"]) svg { display: none }
 }
 .board:has(.gml-result) .counter { bottom: calc(var(--result-height) + 23px) }
 .board:has(.gml-result) .unlink { bottom: calc(var(--result-height) + 20px) }

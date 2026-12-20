@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
-import { Braces, Check, Folder, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
+import { Braces, Check, Code2, Folder, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
 import { ResultPanel } from './ResultPanel'
 import { useRuntime } from './runtime'
 import { Board } from './Board'
-import { JsonPanel } from './JsonPanel'
+import { WorkflowPanel, type Language } from './WorkflowPanel'
 import { Library } from './Library'
 import { Inspector } from './Inspector'
 import { position, starter, title, type Start } from './starter'
@@ -41,7 +41,7 @@ type Props = { catalog: Catalog; start: Start; switchTo: (value: Start) => void 
 function Workspace({ catalog, start, switchTo }: Props) {
   const [initial] = useState(() => openDraft(catalog, start))
   const [saved, setSaved] = useState(initial.writable)
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState<Language>()
   const [library, showLibrary] = useState(false)
   const [selected, select] = useState(() => Object.keys(initial.graph.nodes).slice(0, 1))
   const [notice, warn] = useState('')
@@ -50,6 +50,7 @@ function Workspace({ catalog, start, switchTo }: Props) {
   const [{ steps, cursor }, setTimeline] = useState({ steps: [initial.graph], cursor: 0 })
   const graph = steps[cursor]
   const runtime = useRuntime(start, graph)
+  const locked = Boolean(editing) || runtime.busy
   const hasPanel = Boolean(runtime.result)
   const [resultId, output] = runtime.result?.target.split('.') ?? []
   const source = graph.nodes[resultId]
@@ -146,24 +147,27 @@ function Workspace({ catalog, start, switchTo }: Props) {
     <header className="header">
       <span className="brand"><img src="./mark.svg" alt="" />GML</span>
       <Folder size={17} />
-      <select aria-label="工作流起点" disabled={editing || runtime.busy} value={start} onChange={e => switchTo(e.target.value as Start)}>
+      <select aria-label="工作流起点" disabled={locked} value={start} onChange={e => switchTo(e.target.value as Start)}>
         {catalog['dataset.Sklearn@1'] && <option value="sklearn">sklearn 内置数据集</option>}
         <option value="local">本地表格</option><option value="empty">空白工作流</option>
       </select>
       <span className="saved">{saved ? <><Check size={15} />画布已保存到此浏览器</> : '草稿未保存，请检查浏览器存储或拼图依赖'}</span>
-      {runtime.enabled && <button aria-label="重启内核" title="重启内核" onClick={runtime.reset} disabled={editing || runtime.busy}>
+      {runtime.enabled && <button aria-label="重启内核" title="重启内核" onClick={runtime.reset} disabled={locked}>
         <RotateCw /><span>重启内核</span>
       </button>}
-      <button aria-label="JSON" disabled={editing || runtime.busy} onClick={() => { showLibrary(false); setEditing(true) }}>
+      {runtime.enabled && <button aria-label="Python" disabled={locked} onClick={() => { showLibrary(false); setEditing('Python') }}>
+        <Code2 />Python
+      </button>}
+      <button aria-label="JSON" disabled={locked} onClick={() => { showLibrary(false); setEditing('JSON') }}>
         <Braces />JSON
       </button>
     </header>
     <main>
-      {editing ? <JsonPanel graph={graph} catalog={catalog} onClose={() => setEditing(false)}
+      {editing ? <WorkflowPanel language={editing} graph={graph} catalog={catalog} onClose={() => setEditing(undefined)}
         onApply={next => {
           apply(next)
           select(Object.keys(next.nodes).slice(0, 1))
-          setEditing(false)
+          setEditing(undefined)
         }} /> : <>
         <div className="board" ref={board}>
           <Board catalog={catalog} graph={graph} links={edges} selected={selected}
