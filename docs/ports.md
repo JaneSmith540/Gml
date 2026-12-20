@@ -19,3 +19,17 @@ print(Data.from_object(42).format)
 ```
 
 声明只描述结构。识别对象时不复制数据，也不会把稀疏矩阵转成稠密矩阵。自定义类型可以使用 `Data.from_object(value, formats={Image: "Image"})` 指定格式。每块拼图仍需明确声明自己能处理哪些格式。
+
+## 模型按能力接线
+
+同一个对象可以提供多种能力。例如，KMeans 可以转换特征，也可以预测簇编号。一个要求 `predict` 的输入允许接入同时提供 `transform` 和 `predict` 的模型。
+
+```python
+from package.shared.protocol.model import Model
+
+provided = Model("predict", "transform")
+print(Model("predict").accepts(provided))
+print(Model("predict_proba").accepts(provided))
+```
+
+输出依次是 `True`、`False`。用 `Model.from_object(obj)` 可以检查常用方法，额外的自定义方法可以传入 `extra=("sample",)`。能力只说明对象提供相应方法，实际运行时仍要检查特征列和数据形状。
