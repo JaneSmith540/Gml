@@ -28,3 +28,18 @@ with TemporaryDirectory() as root:
 - 改名和移动拼图不影响计算。修改类型、参数或输入引用后，相关拼图和依赖它的下游需要重算。本地文件按文件标识、大小和时间等信息判断是否变化。
 - 同一会话会保留生成的数据样本，方便比较不同模型。需要重新采样时调用 `clear()`。每次运行到「导出文件」都执行写入。
 - 同一个会话按顺序使用。返回的对象可能供后续拼图复用，请避免原地修改。清空会话会释放它持有的结果，调用方持有的引用仍然有效。
+
+## 按页查看结果
+
+[preview_result](../package/runtime/preview.py) 接收一块拼图或一个出口的实际结果。返回值包含摘要 `summary`、指标 `stats` 和表格列表 `tables`。每张表都有列名、列类型、空值数、总行数和当前页的样本。
+
+```python
+import polars as pl
+from package.runtime.preview import preview_result
+
+table = pl.DataFrame({"编号": ["007", "008", "009"]})
+page = preview_result(table, offset=1, limit=1)
+print(page["tables"][0]["rows"])
+```
+
+`offset` 从 0 开始，`limit` 可设为 1 到 100。上例只返回编号 008，表格本身仍有三行。划分结果的两张切片可以分别查看。查看训练模型时只展示模型摘要和特征名，需要逐行预测时选择 `predictions` 出口。
