@@ -66,7 +66,7 @@ def specifications():
 
 
 def resolve_inputs(node, nodes):
-    """旧版验证连线从训练拼图读取预测表，不再让模型携带验证数据。"""
+    """「预测验证集」引用训练拼图或其模型出口时，读取同一次训练的预测表。"""
     inputs = node.get("inputs", {})
     if node["type"] == predict.TYPE and isinstance(inputs.get("data"), str):
         ref = inputs["data"]

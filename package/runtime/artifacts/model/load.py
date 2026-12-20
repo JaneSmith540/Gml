@@ -18,8 +18,8 @@ def _load(root, name):
 
 
 def _rules(value, root):
-    # 旧版工件用空表占位，训练行数只保存在清单中。
     if isinstance(value, Prepared):
+        # Prepared 中的训练表可能为空，训练行数以清单为准。
         info = read_json(root / "metadata.json")
         value = Preprocessor(
             value.target, value.steps, info["train_rows"], info["task"]

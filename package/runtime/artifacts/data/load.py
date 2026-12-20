@@ -12,7 +12,7 @@ from ..storage import read_json
 
 
 def load_data(folder) -> pl.DataFrame:
-    """旧版只保存了 CSV，按原文件推断列类型。"""
+    """从工件目录读取数据表。读取 predictions.csv 时自动推断列类型。"""
     with loading("数据表"):
         root = Path(folder)
         metadata = read_json(root / "metadata.json")

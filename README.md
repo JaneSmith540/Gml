@@ -248,7 +248,7 @@ print(type(result.fitted.model).__name__, result.prepared.train.shape)
 
 训练模型有两个出口。`run(graph, target="fit.fitted")` 只取独立模型，`run(graph, target="fit.predictions")` 只取预测表。需要同时查看两者时，运行到 `fit`，从同一次训练的 `result` 中读取 `result.fitted` 和 `result.predictions`。
 
-独立模型保留估计器和学到的预处理规则。释放训练结果和其他引用后，原表、训练切片和预测表可以单独回收。使用 `prep.rules` 可单独取出预处理器。旧工作流把「预测验证集」接到 `fit` 或 `fit.fitted` 时，执行器会从同一次训练取预测表。
+独立模型保留估计器和学到的预处理规则。释放训练结果和其他引用后，原表、训练切片和预测表可以单独回收。使用 `prep.rules` 可单独取出预处理器。
 
 | 目的 | 拼图 | 接线 |
 |---|---|---|
@@ -437,7 +437,7 @@ with TemporaryDirectory() as root:
 
 - 数据表保留列名、类型和行序。切片保留目标列和当前行的原始编号，编号单独写入 `row_ids.parquet`。保存切片不会带入其余样本和分折方案。需要提交 CSV 时，请用「导出文件」。
 - 加载 joblib 文件可能执行代码。只加载来自可信来源的本地模型和预处理器，并使用相同的依赖版本。模型清单记录了训练行数、特征、目标和依赖版本。
-- 旧代码中的 `save_artifacts` 和 `include_predictions` 已移除。需要哪份结果，就按上表分别保存。旧目录里的 `predictions.csv` 仍可读取。旧文件没有列类型记录，读取时会自动推断，文本编号可能丢失前导零。
+- 当工件清单列出 `predictions.csv` 时，`load_data` 会从 CSV 推断列类型。文本编号可能丢失前导零，例如 `007` 可能读成 `7`。
 
 ## 拼图可以连接哪些输入
 

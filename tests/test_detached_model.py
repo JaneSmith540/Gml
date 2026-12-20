@@ -89,7 +89,7 @@ class DetachedModelTests(unittest.TestCase):
         new = run(graph, target="cut.second").drop("target")
         assert_frame_equal(rules.transform(new), model.preprocessor.transform(new))
 
-    def test_existing_validation_connection_and_prediction_port_agree(self):
+    def test_validation_reads_same_table_from_model_and_prediction_ports(self):
         graph = iris_graph()
         result = run(graph, target="fit")
         self.assertIsNot(result.fitted, result)
