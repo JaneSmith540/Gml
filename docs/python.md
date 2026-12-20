@@ -37,3 +37,25 @@ print(generate_python(graph))
 普通拼图 ID 直接用作变量名。遇到保留字、短横线、数字开头等情况，生成器会使用 `gml_id_` 加上 ID 的 UTF-8 十六进制表示。多表入口用有序列表，例如 `ml.merge_columns(tables=[a, b])`。
 
 脚本需要安装 GML 和工作流用到的可选依赖。脚本会从头到尾执行所有语句，包括数据下载和文件导出。运行前请检查所有分支，补全未连接的入口，并核对文件名和读写目录。
+
+## 把 Python 转回工作流
+
+[parse_python](../package/runtime/python_view/parse.py) 只解析源代码，不会执行其中的语句。将原工作流传给 `base` 可以保留同一 ID 的位置，以及同类型拼图的名称和入口数量。
+
+```python
+from package.runtime.python_view import parse_python
+
+text = """from package.runtime import steps as ml
+
+source = ml.read_table(file="样本.csv")
+head = ml.first_rows(source, count=3)
+"""
+graph = parse_python(text)
+edited = parse_python(text.replace("count=3", "count=5"), base=graph)
+print(edited["nodes"]["head"]["params"])
+```
+
+- 首条语句使用 `from package.runtime import steps as ml`。每次赋值定义一个新变量，先写上游，再写下游。
+- 输入可以按顺序传入，也可以写成 `data=source`。其他参数要写名称。值支持文本、有限数字、布尔值、`None`、列表和字符串键字典。
+- 导入只接受 GML 拼图调用。其他导入、循环、函数定义和动态计算不在转换范围内。注释和排版只保留在脚本文本中，画布重新生成代码时使用统一格式。
+- 源代码上限为 512 KiB。转出的工作流仍受 256 KiB 和 256 块拼图的限制。
