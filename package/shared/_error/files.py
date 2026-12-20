@@ -41,7 +41,7 @@ def check_basename(file: str, *, field: str) -> None:
         )
 
 
-def _check_name(file: str) -> None:
+def check_table_name(file: str) -> None:
     check_basename(file, field="file")
     if Path(file).suffix.lower() not in {".csv", ".tsv", ".parquet", ".jsonl"}:
         raise GmlError(
@@ -91,7 +91,7 @@ def _checked_path(directory, file: str) -> Path:
 @contextmanager
 def open_table(directory, file: str):
     """只打开指定目录中的普通文件，原始异常留给开发者排查。"""
-    _check_name(file)
+    check_table_name(file)
     try:
         path = _checked_path(directory, file)
         with path.open("rb") as stream:
