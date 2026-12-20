@@ -371,6 +371,32 @@ with TemporaryDirectory() as folder:
 
 示例输出 `150 True`，临时目录在示例结束后清理。要保留文件，请把 `output_directory` 换成自己的目录。使用本地文件时，另用 `directory` 指定输入目录。只有运行到导出步骤时才会写文件。
 
+## 保存模型和预处理器
+
+将「训练模型」的 `fitted` 输出交给 `save_artifacts`。每次保存都会在指定目录下新建一个文件夹，返回这个文件夹的路径。保存的是当前模型。用某一折训练时，保存的就是这一折的模型。需要全量模型时，先用完整训练表拟合。
+
+```python
+import joblib
+from tempfile import TemporaryDirectory
+from package.nodes.sklearn.execute import sklearn_dataset
+from package.nodes.train.execute import fit_table
+from package.nodes.infer.execute import infer_table
+from package.runtime.artifacts import save_artifacts
+
+iris = sklearn_dataset(dataset="load_iris")
+model = fit_table(iris)
+with TemporaryDirectory() as root:
+    folder = save_artifacts(model, directory=root)
+    restored = joblib.load(folder / "model.joblib")
+    print(infer_table(iris.drop("target").head(3), restored).height)
+```
+
+- `model.joblib` 包含模型和预测需要的特征处理规则，可以直接传给 `infer_table`。
+- `preprocessor.joblib` 可单独加载，调用 `.transform(data)` 处理新表。只需要预处理器时，可以直接保存「处理特征」的输出。
+- `metadata.json` 记录文件清单、特征、目标、训练行数和依赖版本。
+
+模型文件不附带原始表、验证表或缓存预测，加载后用于预测新数据。请使用相同版本的 GML 和相关依赖。加载 joblib 文件可能执行代码，请只加载可信来源的文件。
+
 ## 检查一条工作流
 
 下面的示例用两个模型和一块「合并列」演示连线检查。在项目根目录运行 `python`，将下面的代码粘贴到 Python 3.11 解释器。检查工作流只用到标准库。
