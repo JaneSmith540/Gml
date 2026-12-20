@@ -76,3 +76,13 @@ print(catalog["table.Merge@1"]["multipleInputs"])
 ```
 
 第一行列出两张数据切片的出口。第二行的 `{"tables": 2}` 表示「合并列」至少需要两张表。
+
+## 编辑工作流草稿
+
+[工作流编辑函数](../package/frontend/workflow.ts)使用目录中的端口声明检查连线。`parseWorkflow` 允许入口暂时留空。已有的连线必须能找到上游出口，类型需要匹配，且不能形成循环。
+
+- `links` 把输入引用展开成连线。单出口写成拼图 ID，例如 `source`。指定出口时使用 `split.second` 这样的引用。
+- `connect` 接入或替换一条连线。「合并列」按数组顺序接收多张表。指定下标可替换其中一张，省略下标则追加。
+- `disconnect` 断开一条连线。`removeBlocks` 同时移除指定拼图、对应的布局和关联连线。
+
+上述编辑操作都返回新的工作流，原对象可用于撤销。参数取值和运行所需的输入由 Python 执行器检查。在项目根目录运行 `node --experimental-strip-types --test package/frontend/*.test.mjs` 可以验证接线行为。

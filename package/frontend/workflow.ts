@@ -1,0 +1,181 @@
+import { readDraft } from './graphValidation.ts'
+import { canConnect, type PortContract } from './ports.ts'
+
+export type Param = {
+  label: string
+  kind: string
+  default?: unknown
+  options?: string[]
+  optionLabels?: Record<string, string>
+  help?: string
+}
+
+export type Piece = {
+  label: string
+  description: string
+  category: string
+  contract: PortContract
+  inputLabels: Record<string, string>
+  outputLabels: Record<string, string>
+  optionalInputs: string[]
+  multipleInputs: Record<string, number>
+  params: Record<string, Param>
+}
+export type Catalog = Record<string, Piece>
+export type Point = { x: number; y: number }
+type Inputs = Record<string, string | string[]>
+export type Block = {
+  type: string
+  name?: string
+  inputs?: Inputs
+  params?: Record<string, unknown>
+  inputCount?: number
+}
+export type Workflow = {
+  schemaVersion: 1
+  nodes: Record<string, Block>
+  layout?: Record<string, Point>
+}
+export type Link = {
+  source: string
+  output: string
+  target: string
+  input: string
+  index?: number
+}
+
+/** 草稿可以保留空入口。已有的连线要能在画布中唯一定位。 */
+export function parseWorkflow(text: string, catalog: Catalog): Workflow {
+  const graph = readDraft(text, catalog)
+  checkCycles(links(graph, catalog))
+  return graph
+}
+
+function checkCycles(edges: Link[]) {
+  const parents = new Map<string, string[]>()
+  for (const { source, target } of edges) {
+    if (!parents.has(target)) parents.set(target, [])
+    parents.get(target)!.push(source)
+  }
+  const visiting = new Set<string>()
+  function visit(id: string) {
+    if (visiting.has(id)) throw Error(`「${id}」的连线形成循环，请断开其中一条。`)
+    visiting.add(id)
+    parents.get(id)?.forEach(visit)
+    visiting.delete(id)
+    parents.delete(id)
+  }
+  for (const id of parents.keys()) visit(id)
+}
+
+/** 将输入引用展开成画布连线，数组下标对应多输入端口的连接顺序。 */
+export function links(graph: Workflow, catalog: Catalog): Link[] {
+  const edges: Link[] = []
+  for (const [target, node] of Object.entries(graph.nodes)) {
+    const piece = catalog[node.type]
+    for (const [input, value] of Object.entries(node.inputs ?? {})) {
+      const path = `${target}.${input}`
+      if (!Object.hasOwn(piece.contract.inputs, input)) throw Error(`找不到入口「${path}」。`)
+      const multiple = Object.hasOwn(piece.multipleInputs, input)
+      if (multiple !== Array.isArray(value)) {
+        throw Error(`「${path}」需要${multiple ? '一组上游引用，请用数组填写' : '单个上游引用'}。`)
+      }
+      const refs = Array.isArray(value) ? value : [value]
+      refs.forEach((ref, index) => {
+        if (typeof ref !== 'string') throw Error(`「${path}」需要上游拼图 ID。`)
+        const [source, name, extra] = ref.split('.')
+        if (!Object.hasOwn(graph.nodes, source)) throw Error(`「${path}」引用的拼图「${source}」不存在。`)
+        const type = graph.nodes[source].type
+        const contract = catalog[type].contract
+        if (extra !== undefined || name === 'output') {
+          throw Error(`「${ref}」的出口写法有误。单出口只填拼图 ID，多出口填写 ID.出口名。`)
+        }
+        let output = name ?? contract.defaultOutput ?? 'output'
+        // 预测验证集与执行器一样，直接取本次训练的预测表。
+        if (node.type === 'table.Predict@1' && input === 'data' && type === 'table.Fit@1' && output === 'fitted') {
+          output = 'predictions'
+        }
+        if (!canConnect(contract, output, piece.contract, input)) {
+          throw Error(`「${ref}」无法接到「${path}」，请核对出口名称和数据类型。`)
+        }
+        const link = { source, output, target, input }
+        edges.push(multiple ? { ...link, index } : link)
+      })
+    }
+  }
+  return edges
+}
+
+function withInputs(graph: Workflow, id: string, inputs: Inputs): Workflow {
+  const node = { ...graph.nodes[id], inputs }
+  return { ...graph, nodes: { ...graph.nodes, [id]: node } }
+}
+
+/** 单入口替换连线。多入口允许替换已有位置，空位置一律按接入顺序追加。 */
+export function connect(graph: Workflow, catalog: Catalog, link: Link): Workflow {
+  const { source, output, target, input, index } = link
+  if (!Object.hasOwn(graph.nodes, source) || !Object.hasOwn(graph.nodes, target)) {
+    throw Error('连线两端的拼图必须在画布上。')
+  }
+  const node = graph.nodes[target]
+  const piece = catalog[node.type]
+  const from = catalog[graph.nodes[source].type]
+  if (!canConnect(from.contract, output, piece.contract, input)) {
+    throw Error(`「${source}.${output}」无法接到「${target}.${input}」，请检查端口类型。`)
+  }
+  const ref = output === 'output' ? source : `${source}.${output}`
+  const inputs = { ...node.inputs }
+  if (Object.hasOwn(piece.multipleInputs, input)) {
+    if (index !== undefined && (!Number.isInteger(index) || index < 0)) {
+      throw Error('请选择有效的输入位置。')
+    }
+    const previous = inputs[input]
+    const refs = Array.isArray(previous) ? [...previous] : []
+    refs[Math.min(index ?? refs.length, refs.length)] = ref
+    inputs[input] = refs
+  } else {
+    inputs[input] = ref
+  }
+  const next = withInputs(graph, target, inputs)
+  checkCycles(links(next, catalog))
+  return next
+}
+
+export function disconnect(graph: Workflow, link: Link): Workflow {
+  const { source, output, target, input, index } = link
+  const inputs = { ...graph.nodes[target]?.inputs }
+  const previous = inputs[input]
+  if (!previous) return graph
+  const refs = Array.isArray(previous) ? [...previous] : [previous]
+  const matches = (ref: string) => ref === source || ref === `${source}.${output}`
+    || (output === 'predictions' && ref === `${source}.fitted`)
+  const at = index !== undefined && refs[index] && matches(refs[index]) ? index : refs.findIndex(matches)
+  if (at < 0) return graph
+  refs.splice(at, 1)
+  if (refs.length) inputs[input] = refs
+  else delete inputs[input]
+  return withInputs(graph, target, inputs)
+}
+
+export function removeBlocks(graph: Workflow, ids: string[]): Workflow {
+  const removed = new Set(ids)
+  const keep = (ref: string) => !removed.has(ref.split('.')[0])
+  const nodes = { ...graph.nodes }
+  const layout = graph.layout && { ...graph.layout }
+  for (const id of removed) {
+    delete nodes[id]
+    if (layout) delete layout[id]
+  }
+  for (const [id, node] of Object.entries(nodes)) {
+    if (!node.inputs) continue
+    const inputs: Inputs = {}
+    for (const [port, ref] of Object.entries(node.inputs)) {
+      if (Array.isArray(ref)) {
+        const remaining = ref.filter(keep)
+        if (remaining.length) inputs[port] = remaining
+      } else if (keep(ref)) inputs[port] = ref
+    }
+    nodes[id] = { ...node, inputs }
+  }
+  return layout ? { ...graph, nodes, layout } : { ...graph, nodes }
+}
