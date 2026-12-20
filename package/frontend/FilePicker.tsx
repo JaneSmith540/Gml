@@ -1,0 +1,48 @@
+import { useEffect, useRef, useState } from 'react'
+import { FileUp } from 'lucide-react'
+import { send } from './runtime'
+
+type Props = { id: string; name: string; save: (value: string) => void }
+
+export function FilePicker({ id, name, save }: Props) {
+  const input = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, warn] = useState('')
+  // 文件传输期间可以修改其他参数。离开当前拼图后不再写回选择。
+  const commit = useRef<typeof save | undefined>(save)
+  useEffect(() => {
+    commit.current = save
+    return () => { commit.current = undefined }
+  }, [save])
+
+  async function choose(file: File) {
+    if (file.size > 128 * 1024 ** 2) {
+      warn('文件超过 128 MB，请通过 --data-dir 指定目录。')
+      return
+    }
+    warn('')
+    setBusy(true)
+    try {
+      const stored = await send<{ file: string }>('file', file)
+      commit.current?.(stored.file)
+    } catch (e) {
+      warn((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <>
+    <input hidden ref={input} id={id} type="file" accept=".csv,.tsv,.parquet,.jsonl"
+      onChange={event => {
+        const file = event.target.files?.[0]
+        if (file) void choose(file)
+        event.target.value = ''
+      }} />
+    <button className="choose-file" disabled={busy} onClick={() => input.current?.click()}>
+      <FileUp />{busy ? '正在读取文件…' : '选择本机文件'}
+    </button>
+    {name && <small className="chosen-file" title={name}>{name.replace(/^[0-9a-f]{12}-/, '')}</small>}
+    {error && <small role="alert">{error}</small>}
+    <small>文件只复制到本机服务。停止服务后需要重新选择。</small>
+  </>
+}

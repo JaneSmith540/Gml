@@ -39,7 +39,7 @@ export function caption(block: Block, piece: Piece) {
   const choice = (key: string) => piece.params[key]?.optionLabels?.[String(value(key))] ?? String(value(key))
   switch (block.type) {
     case 'dataset.Sklearn@1': return String(value('dataset')) + '()'
-    case 'dataset.File@1': return String(value('file') || '请填写数据文件名')
+    case 'dataset.File@1': return String(value('file') || '请指定数据文件')
     case 'table.Split@1': return value('method') === 'holdout'
       ? '切片二占 ' + Number((Number(value('test_size')) * 100).toFixed(3)) + '%'
       : choice('method') + ' · 第 ' + value('fold') + ' / ' + value('folds') + ' 折'

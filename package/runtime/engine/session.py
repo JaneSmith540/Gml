@@ -1,13 +1,14 @@
 """同一工作流连续运行时复用未变化的上游结果。"""
 
 from dataclasses import dataclass
+from functools import cached_property
 import json
 from os import fstat
 
 from package.shared._error.files import open_table
 from package.shared.protocol.workflow import ref_id
 
-from .run import _run
+from .run import _read_output, _run
 
 
 @dataclass
@@ -88,7 +89,18 @@ class WorkflowSession:
 
             return compute
 
-        result, order = _run(graph, target, self.directory, self.output_directory, wrap)
+        def read_output(key, value, name):
+            # 即使训练结果来自缓存，首次读取预测表仍可能触发折外预测。
+            if isinstance(getattr(type(value), name, None), cached_property):
+                ref = f"{key}.{name}"
+                if ref not in self.executed and ref not in self.reused:
+                    log = self.reused if name in vars(value) else self.executed
+                    log.append(ref)
+            return _read_output(key, value, name)
+
+        result, order = _run(
+            graph, target, self.directory, self.output_directory, wrap, read_output
+        )
         # 只在所有计算和出口读取都成功后提交。未运行的分支也要丢弃已变化上游的结果。
         changed = set(self.executed)
         for key in order:

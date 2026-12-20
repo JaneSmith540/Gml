@@ -3,6 +3,7 @@ import { canConnect } from './ports'
 import { slots, title } from './starter'
 import { Parameters } from './Parameters'
 import { PieceIcon } from './PieceCard'
+import { RunControls } from './RunControls'
 import type { Block, Catalog, Link, Workflow } from './workflow'
 
 type Props = {
@@ -14,9 +15,11 @@ type Props = {
   wire: (link: Link, remove?: boolean) => void
   close: () => void
   remove: () => void
+  busy: boolean
+  run?: (target: string) => void
 }
 
-export function Inspector({ catalog, graph, id, edges, change, wire, close, remove }: Props) {
+export function Inspector({ catalog, graph, id, edges, change, wire, close, remove, busy, run }: Props) {
   const block = graph.nodes[id]
   const piece = catalog[block.type]
   const inputs = slots(block, piece)
@@ -33,6 +36,7 @@ export function Inspector({ catalog, graph, id, edges, change, wire, close, remo
           }} />
       </div>
       <code>{id} · {block.type}</code><p>{piece.description}</p>
+      {run && <RunControls key={block.type} id={id} piece={piece} busy={busy} run={run} />}
     </section>
     {inputs.length > 0 && <section><h2>输入拼图</h2>
       {inputs.map(({ key, slot, label, index }) => {

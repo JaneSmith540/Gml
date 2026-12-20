@@ -99,6 +99,26 @@ class SessionTests(unittest.TestCase):
             (self.root / "结果.csv").unlink()
 
     @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
+    def test_log_separates_reused_training_from_first_prediction(self):
+        graph = {
+            "schemaVersion": 1,
+            "nodes": {
+                "raw": {
+                    "type": "dataset.Sklearn@1",
+                    "params": {"dataset": "load_iris"},
+                },
+                "fit": {"type": "table.Fit@1", "inputs": {"data": "raw"}},
+            },
+        }
+        self.session.run(graph, target="fit")
+        predictions = self.session.run(graph, target="fit.predictions")
+        self.assertEqual(self.session.executed, ["fit.predictions"])
+        self.assertEqual(self.session.reused, ["raw", "fit"])
+        self.assertIs(self.session.run(graph, target="fit.predictions"), predictions)
+        self.assertEqual(self.session.executed, [])
+        self.assertEqual(self.session.reused, ["raw", "fit", "fit.predictions"])
+
+    @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
     def test_switching_output_does_not_sample_or_split_again(self):
         self.nodes["raw"] = {
             "type": "dataset.Sklearn@1",

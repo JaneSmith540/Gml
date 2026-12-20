@@ -1,0 +1,136 @@
+import { useEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, History, Maximize2, Minimize2, Table2, X } from 'lucide-react'
+import './result.css'
+
+type Value = string | number | boolean | null
+type ResultTable = {
+  key: string
+  label: string
+  total: number
+  columns: string[]
+  profiles: { dtype: string; nulls: number }[]
+  rows: Value[][]
+}
+
+export type RunResult = {
+  runId: string
+  target: string
+  executed: string[]
+  reused: string[]
+  offset: number
+  limit: number
+  preview: {
+    summary: string
+    stats: { label: string; value: Value }[]
+    tables: ResultTable[]
+    columns?: string[]
+  }
+}
+
+type Props = {
+  name: string
+  result: RunResult
+  busy: boolean
+  onPage: (offset: number) => void
+  onClose: () => void
+}
+
+function valueText(value: Value) {
+  if (value === null) return '空值'
+  return value === '' ? '""' : String(value)
+}
+
+function PreviewTable({ table, offset }: { table: ResultTable; offset: number }) {
+  const { columns, profiles, rows } = table
+  return <table aria-label={table.label}>
+    <thead><tr>
+      <th scope="col">序号</th>
+      {columns.map((name, i) =>
+        <th scope="col" key={name} title={name}>
+          {name}<small>{profiles[i].dtype} · {profiles[i].nulls} 个空值</small>
+        </th>)}
+    </tr></thead>
+    <tbody>
+      {rows.map((row, i) => <tr key={i}>
+        <th scope="row">{offset + i + 1}</th>
+        {row.map((cell, j) => <td key={j} title={valueText(cell)} data-null={cell === null}>
+          {valueText(cell)}
+        </td>)}
+      </tr>)}
+      {!rows.length && <tr><td colSpan={columns.length + 1}>本页没有数据</td></tr>}
+    </tbody>
+  </table>
+}
+
+function Names({ label, names }: { label: string; names: string[] }) {
+  return <section className="result-names">
+    <h2>{label} · {names.length}</h2>
+    {names.map(name => <code key={name}>{name}</code>)}
+  </section>
+}
+
+export function ResultPanel({ name, result, busy, onPage, onClose }: Props) {
+  const { target, executed, reused, offset, limit, preview } = result
+  const { summary, stats, tables, columns } = preview
+  const [expanded, expand] = useState(false)
+  const [log, showLog] = useState(false)
+  const [selected, select] = useState('')
+  const scroll = useRef<HTMLDivElement>(null)
+  const table = tables.find(t => t.key === selected) ?? tables[0]
+  useEffect(() => {
+    select('')
+    showLog(false)
+  }, [target])
+  useEffect(() => {
+    // 翻页时回到表头，保留宽表正在查看的列。
+    if (scroll.current) scroll.current.scrollTop = 0
+  }, [offset])
+
+  function switchTable(key: string) {
+    if (key === table.key) return
+    select(key)
+    // 两张切片可以不同长，切换时从第一行显示。
+    if (offset) onPage(0)
+  }
+
+  return <section className={'gml-result' + (expanded ? ' expanded' : '')} aria-label="运行结果" aria-busy={busy}>
+    <div className="result-bar">
+      <Table2 size={17} />
+      <code title={target}>{name}</code>
+      <strong title={summary}>{summary}</strong>
+      <button aria-label="运行记录" title={log ? '返回结果' : '查看运行记录'} aria-pressed={log} onClick={() => showLog(!log)}>
+        <History /><span>执行 {executed.length} · 复用 {reused.length}</span>
+      </button>
+      <button aria-label={expanded ? '还原结果' : '最大化结果'} onClick={() => expand(!expanded)}>
+        {expanded ? <Minimize2 /> : <Maximize2 />}
+      </button>
+      <button aria-label="关闭结果" disabled={busy} onClick={onClose}><X /></button>
+    </div>
+    {log ? <div className="result-scroll">
+      <Names label="本次执行" names={executed} />
+      <Names label="复用结果" names={reused} />
+    </div> : <>
+      {table && <div className="result-pages">
+        <div>
+          {tables.length === 1 ? <strong>{table.label}</strong> : tables.map(item => <button key={item.key} aria-pressed={table.key === item.key}
+            disabled={busy} onClick={() => switchTable(item.key)}>{item.label}</button>)}
+        </div>
+        <span aria-live="polite">{table.rows.length ? `${offset + 1}–${offset + table.rows.length}` : '0'} / {table.total} 行</span>
+        <button aria-label="上一页" disabled={busy || offset === 0} onClick={() => onPage(Math.max(0, offset - limit))}>
+          <ChevronLeft />
+        </button>
+        <button aria-label="下一页" disabled={busy || offset + limit >= table.total} onClick={() => onPage(offset + limit)}>
+          <ChevronRight />
+        </button>
+      </div>}
+      <div className="result-scroll" ref={scroll} key={`${target}.${table?.key}`}>
+        {stats.length > 0 && <dl>{stats.map(({ label, value }) =>
+          <div key={label}><dt>{label}</dt><dd title={valueText(value)}>
+            {typeof value === 'number' && !Number.isInteger(value) ? Number(value.toPrecision(6)) : valueText(value)}
+          </dd></div>)}</dl>}
+        {columns && <Names label="特征列" names={columns} />}
+        {table && <PreviewTable table={table} offset={offset} />}
+      </div>
+    </>}
+  </section>
+}
