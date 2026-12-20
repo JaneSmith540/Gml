@@ -75,7 +75,7 @@ class MergeWorkflowTests(unittest.TestCase):
             }
         nodes["c"]["params"]["kwargs"] = {"n_estimators": 5}
         graph = {"schemaVersion": 1, "nodes": nodes}
-        fitted = run(graph, target="fourth.fitted")
+        fitted = run(graph, target="fourth")
         data = fitted.prepared.data
         outputs = ["预测值", "概率_0", "概率_1", "概率_2"]
         features = [

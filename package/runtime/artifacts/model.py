@@ -1,17 +1,18 @@
 """保存可直接用于新数据的模型和特征处理规则。"""
 
-from dataclasses import replace
 from pathlib import Path
 from platform import python_version
 
 import polars as pl
 
 from package.shared._error.node import importing_sklearn
-from package.shared.preprocessing import Prepared
-from package.shared.training import Fitted
+from package.shared.preprocessing import Prepared, Preprocessor
+from package.shared.training import Fitted, TrainingResult
 
 
-def write_model(folder: Path, value: Fitted | Prepared) -> dict:
+def write_model(
+    folder: Path, value: Fitted | TrainingResult | Prepared | Preprocessor
+) -> dict:
     """按当前训练状态写入工件，不重新拟合或触发折外预测。"""
     with importing_sklearn():
         import joblib
@@ -19,24 +20,20 @@ def write_model(folder: Path, value: Fitted | Prepared) -> dict:
         import scipy
         import sklearn
 
+    if isinstance(value, TrainingResult):
+        value = value.fitted
+    if isinstance(value, Prepared):
+        value = value.rules
     fitted = isinstance(value, Fitted)
-    prepared = value.prepared if fitted else value
-    # 保留转换步骤和输出表头，断开原始行、验证表与分折数据的引用。
-    rules = replace(
-        prepared,
-        data=pl.DataFrame(),
-        other=None,
-        train=pl.DataFrame(schema=prepared.train.schema),
-        valid=None,
-    )
+    rules = value.preprocessor if fitted else value
     joblib.dump(rules, folder / "preprocessor.joblib", compress=3)
     first = rules.steps[0]
     metadata = {
-        "task": getattr(prepared.data, "task", "auto"),
+        "task": rules.task,
         "target": rules.target,
-        "train_rows": prepared.train.height,
+        "train_rows": rules.train_rows,
         "features": [*first.numbers, *first.fill],
-        "feature_names": rules.train.columns,
+        "feature_names": rules.columns,
         "steps": [step.settings for step in rules.steps],
         "versions": {
             "python": python_version(),
@@ -49,9 +46,7 @@ def write_model(folder: Path, value: Fitted | Prepared) -> dict:
         "warning": "加载 joblib 文件可能执行任意代码。请只加载来自可信来源的工件。",
     }
     if fitted:
-        # 从数据类字段重新构建模型，不带上已缓存的逐行预测表。
-        model = replace(value, prepared=rules)
-        joblib.dump(model, folder / "model.joblib", compress=3)
-        metadata["model"] = type(model.model).__name__
-        metadata["task"] = model.task
+        joblib.dump(value, folder / "model.joblib", compress=3)
+        metadata["model"] = type(value.model).__name__
+        metadata["task"] = value.task
     return metadata

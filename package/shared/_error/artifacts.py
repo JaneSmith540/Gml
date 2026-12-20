@@ -9,21 +9,24 @@ from .base import GmlError
 
 
 def check_value(value, include_predictions, *, report_type):
-    from ..preprocessing import Prepared
-    from ..training import Fitted
+    from ..preprocessing import Prepared, Preprocessor
+    from ..training import Fitted, TrainingResult
 
-    if not isinstance(value, (Fitted, Prepared, pl.DataFrame, report_type)):
+    if not isinstance(
+        value,
+        (Fitted, TrainingResult, Prepared, Preprocessor, pl.DataFrame, report_type),
+    ):
         raise GmlError(
             "UNSUPPORTED_ARTIFACT",
             "请选择训练好的模型、处理后的特征、预测表或评估结果。",
             field="value",
         )
     if not isinstance(include_predictions, bool) or (
-        include_predictions and not isinstance(value, Fitted)
+        include_predictions and not isinstance(value, TrainingResult)
     ):
         raise GmlError(
             "INVALID_PREDICTION_OPTION",
-            "只有保存训练好的模型时，才可以设置 include_predictions=True。",
+            "只有保存完整训练结果时，才可以设置 include_predictions=True。",
             field="include_predictions",
         )
 

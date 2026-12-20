@@ -38,12 +38,10 @@ class ModelArtifactTests(unittest.TestCase):
         self.new = pl.DataFrame({"门店": ["未见过的门店", "甲"], "价格": [20.0, None]})
 
     def check_compact(self, rules, original):
-        self.assertEqual(rules.data.shape, (0, 0))
-        self.assertIsNone(rules.other)
-        self.assertIsNone(rules.valid)
-        self.assertEqual(rules.train.height, 0)
-        self.assertEqual(rules.train.schema, original.train.schema)
-        self.assertIsNone(getattr(rules.data, "fold_source", None))
+        for name in ("data", "train", "other", "valid", "fold_source"):
+            self.assertFalse(hasattr(rules, name))
+        self.assertEqual(rules.columns, original.train.columns)
+        self.assertEqual(rules.train_rows, original.train.height)
         assert_frame_equal(rules.transform(self.new), original.transform(self.new))
 
     def test_preprocessor_alone_reuses_all_steps(self):
@@ -85,7 +83,7 @@ class ModelArtifactTests(unittest.TestCase):
         self.assertNotIn("predictions", vars(saved))
         self.assertIs(model.prepared.data, cut.first)
         self.assertIs(model.prepared.other, cut.second)
-        self.check_compact(saved.prepared, rules)
+        self.check_compact(saved.preprocessor, rules)
         self.check_compact(joblib.load(self.folder / "preprocessor.joblib"), rules)
         assert_frame_equal(infer_table(self.new, saved), expected)
 

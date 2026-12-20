@@ -10,6 +10,9 @@ SPEC = {
     "optionalInputs": ["other"],
     "accepts": {"data": ["Frame", "Prepared"]},
     "output": "Prepared",
+    "outputs": {"prepared": "Prepared", "rules": "Preprocessor"},
+    "defaultOutput": "prepared",
+    "outputLabels": {"prepared": "处理后的特征", "rules": "已学到的处理规则"},
     "outputLabel": "处理后的特征",
     "params": {
         "target": {

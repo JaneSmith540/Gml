@@ -32,7 +32,7 @@ class TrainingFlowTests(unittest.TestCase):
             )
             model = run(
                 {"schemaVersion": 1, "nodes": nodes},
-                target="fit.fitted",
+                target="fit",
                 directory=folder,
             )
         self.assertEqual(model.task, "regression")

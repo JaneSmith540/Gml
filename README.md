@@ -236,8 +236,8 @@ graph = {
                 "params": {"algorithm": "tree", "max_depth": 3, "kwargs": {"min_samples_leaf": 2}}},
     },
 }
-model = run(graph, target="fit.fitted")
-print(type(model.model).__name__, model.prepared.train.shape)
+result = run(graph, target="fit")
+print(type(result.fitted.model).__name__, result.prepared.train.shape)
 ```
 
 输出为 `DecisionTreeClassifier (120, 4)`。`algorithm` 可选 `tree`（决策树）、`forest`（随机森林）或 `linear`（分类用逻辑回归，回归用线性回归）。在 `kwargs` 中可以填写对应 sklearn 模型的参数，例如随机森林的 `n_estimators`。同名设置以 `kwargs` 为准。
@@ -246,11 +246,13 @@ print(type(model.model).__name__, model.prepared.train.shape)
 
 ## 预测验证集或另一张表
 
-训练模型有两个出口。沿用上面按比例划分的图，`run(graph, target="fit.fitted")` 取训练好的模型，`run(graph, target="fit.predictions")` 取第二张切片的预测表。需要同时查看两者时，直接读取上例中 `model.predictions`，可以复用这次训练。
+训练模型有两个出口。`run(graph, target="fit.fitted")` 只取独立模型，`run(graph, target="fit.predictions")` 只取预测表。需要同时查看两者时，运行到 `fit`，从同一次训练的 `result` 中读取 `result.fitted` 和 `result.predictions`。
+
+独立模型保留估计器和学到的预处理规则。释放训练结果和其他引用后，原表、训练切片和预测表可以单独回收。使用 `prep.rules` 可单独取出预处理器。旧工作流把「预测验证集」接到 `fit` 或 `fit.fitted` 时，执行器会从同一次训练取预测表。
 
 | 目的 | 拼图 | 接线 |
 |---|---|---|
-| 核对留出的 30 行 | 预测验证集 `table.Predict@1` | `data` 接 `fit.fitted`，使用「处理特征」的第二张表 |
+| 核对留出的 30 行 | 预测验证集 `table.Predict@1` | `data` 接 `fit.predictions`，使用「处理特征」的第二张表 |
 | 预测另一份数据 | 预测新数据 `table.Infer@1` | `model` 接 `fit.fitted`，`data` 接任意已有表格或切片 |
 
 新表可以没有目标列，特征列按训练时的列名匹配。下面用原来的特征处理规则预测两个新样本。
@@ -338,7 +340,7 @@ nodes["fourth"] = {
     "inputs": {"data": "merge"},
     "params": {"target": "实际值", "exclude": "原行号,折号"},
 }
-model = run({"schemaVersion": 1, "nodes": nodes}, target="fourth.fitted")
+model = run({"schemaVersion": 1, "nodes": nodes}, target="fourth")
 print(model.prepared.train.shape)
 ```
 
@@ -407,7 +409,7 @@ from package.nodes.infer.execute import infer_table
 from package.runtime.artifacts import save_artifacts
 
 iris = sklearn_dataset(dataset="load_iris")
-model = fit_table(iris)
+model = fit_table(iris).fitted
 with TemporaryDirectory() as root:
     folder = save_artifacts(model, directory=root)
     restored = joblib.load(folder / "model.joblib")
@@ -422,7 +424,7 @@ with TemporaryDirectory() as root:
 
 ## 保存预测表和评估指标
 
-默认保存模型时不会计算预测。需要同时保存预测和评分时，用 `include_predictions=True`。下面的例子中，模型由全部 150 行训练得到，评估用的是 5 折的折外预测。
+默认保存模型时不会计算预测。只有传入完整训练结果时，才可以同时保存预测和评分。此时使用 `include_predictions=True`。下面的例子中，模型由全部 150 行训练得到，评估用的是 5 折的折外预测。
 
 ```python
 import json

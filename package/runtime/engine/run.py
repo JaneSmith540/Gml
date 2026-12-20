@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from dask import delayed
 
-from package.nodes.catalog import bind
+from package.nodes.catalog import bind, resolve_inputs
 from package.shared._error.node import (
     at_node,
     check_connection,
@@ -28,10 +28,11 @@ class _Step:
     ports: Ports
 
 
-def _prepare(key, node, directory, output_directory) -> _Step:
+def _prepare(key, nodes, directory, output_directory) -> _Step:
     with at_node(key):
+        node = nodes[key]
         spec, fn = bind(node["type"], directory, output_directory=output_directory)
-        inputs = node.get("inputs", {})
+        inputs = resolve_inputs(node, nodes)
         params = node.get("params", {})
         check_inputs(
             inputs,
@@ -86,7 +87,7 @@ def run(graph: dict, *, target: str, directory=None, output_directory=None):
     plan = {}
     for key in reversed(order):
         if key in needed:
-            step = _prepare(key, graph["nodes"][key], directory, output_directory)
+            step = _prepare(key, graph["nodes"], directory, output_directory)
             plan[key] = step
             for value in step.inputs.values():
                 refs = value if isinstance(value, list) else [value]

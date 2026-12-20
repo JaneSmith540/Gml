@@ -36,10 +36,12 @@ class PortTests(unittest.TestCase):
         for target, inputs, port in (
             ("table.Merge@1", {"tables": ["fit.predictions", "fit.fitted"]}, "tables"),
             ("table.Infer@1", {"data": "file", "model": "fit.predictions"}, "model"),
+            ("table.Infer@1", {"data": "file", "model": "prep.rules"}, "model"),
             ("table.Fit@1", {"data": "fit"}, "data"),
         ):
             nodes = {
                 "file": {"type": "dataset.File@1"},
+                "prep": {"type": "table.Prepare@1", "inputs": {"data": "file"}},
                 "fit": {"type": "table.Fit@1", "inputs": {"data": "file"}},
                 "next": {"type": target, "inputs": inputs},
             }

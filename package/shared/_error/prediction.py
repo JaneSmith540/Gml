@@ -7,11 +7,23 @@ import polars as pl
 from .base import GmlError
 
 
-def check_fitted(model, *, port):
-    from ..training import Fitted
+def fitted_model(model, *, port):
+    from ..training import Fitted, TrainingResult
 
+    if isinstance(model, TrainingResult):
+        return model.fitted
     if not isinstance(model, Fitted):
         raise GmlError("EXPECTED_MODEL", "请接入「训练模型」输出的模型。", port=port)
+    return model
+
+
+def check_prediction_table(data):
+    if not isinstance(data, pl.DataFrame) or "预测值" not in data.columns:
+        raise GmlError(
+            "EXPECTED_PREDICTIONS",
+            "请接入训练步骤的预测表。只有模型时，请用「预测新数据」并接入一张表。",
+            port="data",
+        )
 
 
 def check_validation(prepared):
@@ -28,13 +40,14 @@ def check_inputs(data, model, id_column):
         raise GmlError(
             "EMPTY_PREDICTION_INPUT", "请接入至少有一行的数据表或切片。", port="data"
         )
-    check_fitted(model, port="model")
+    model = fitted_model(model, port="model")
     if not isinstance(id_column, str) or (id_column and id_column not in data.columns):
         raise GmlError(
             "INVALID_ID_COLUMN",
             "请从输入表选择已有的编号列，或留空使用原行号。",
             field="id_column",
         )
+    return model
 
 
 def check_output(rows, labels, id_column):

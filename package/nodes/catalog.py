@@ -65,6 +65,17 @@ def specifications():
         yield "dataset.Sklearn@1", bind("dataset.Sklearn@1")[0]
 
 
+def resolve_inputs(node, nodes):
+    """旧版验证连线从训练拼图读取预测表，不再让模型携带验证数据。"""
+    inputs = node.get("inputs", {})
+    if node["type"] == predict.TYPE and isinstance(inputs.get("data"), str):
+        ref = inputs["data"]
+        key = ref.partition(".")[0]
+        if nodes[key]["type"] == train.TYPE and ref in (key, f"{key}.fitted"):
+            return {**inputs, "data": f"{key}.predictions"}
+    return inputs
+
+
 def bind(kind: str, directory=None, *, output_directory=None):
     """按需加载可选依赖。文件目录由运行方绑定，不属于拼图参数。"""
     builtins = _builtins(directory, output_directory)

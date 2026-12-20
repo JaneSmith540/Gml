@@ -16,6 +16,10 @@ test('读取后端声明，训练结果的两个出口分别连接模型和数�
   const fit = catalog['table.Fit@1']
   const infer = catalog['table.Infer@1']
   const merge = catalog['table.Merge@1']
+  const prep = catalog['table.Prepare@1']
+  assert.deepEqual(prep.outputs.rules, { kind: 'Model', capabilities: ['transform'] })
+  assert.ok(!canConnect(prep, 'rules', infer, 'model'))
+  assert.ok(canConnect(fit, 'predictions', catalog['table.Predict@1'], 'data'))
   assert.ok(canConnect(fit, 'fitted', infer, 'model'))
   assert.ok(canConnect(fit, undefined, infer, 'model'))
   assert.ok(canConnect(fit, 'predictions', infer, 'data'))
