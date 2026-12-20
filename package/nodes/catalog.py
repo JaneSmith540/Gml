@@ -1,6 +1,7 @@
 """只从内置拼图中按版本取出执行入口。工作流不能指定 Python 路径。"""
 
 from functools import partial
+from importlib.util import find_spec
 
 from package.shared._error.node import importing_sklearn, unknown_type
 
@@ -34,36 +35,41 @@ from .train import definition as train
 from .train.execute import fit_table
 
 
+def _builtins(directory=None, output_directory=None):
+    return {
+        node.TYPE: (node.SPEC, fn)
+        for node, fn in (
+            (local, partial(read_table, directory=directory)),
+            (export, partial(export_table, output_directory=output_directory)),
+            (sample, first_rows),
+            (profile, profile_table),
+            (formula, expression),
+            (select, select_columns),
+            (prepare, prepare_table),
+            (split, split_table),
+            (stack, stack_tables),
+            (merge, merge_columns),
+            (train, fit_table),
+            (infer, infer_table),
+            (predict, predict_table),
+            (evaluate, evaluate_table),
+        )
+    }
+
+
+def specifications():
+    """只列出已安装的拼图。读取声明不运行数据源。"""
+    for key, (spec, _) in _builtins().items():
+        yield key, spec
+    if find_spec("sklearn") is not None:
+        yield "dataset.Sklearn@1", bind("dataset.Sklearn@1")[0]
+
+
 def bind(kind: str, directory=None, *, output_directory=None):
     """按需加载可选依赖。文件目录由运行方绑定，不属于拼图参数。"""
-    if kind == local.TYPE:
-        return local.SPEC, partial(read_table, directory=directory)
-    if kind == export.TYPE:
-        return export.SPEC, partial(export_table, output_directory=output_directory)
-    if kind == sample.TYPE:
-        return sample.SPEC, first_rows
-    if kind == profile.TYPE:
-        return profile.SPEC, profile_table
-    if kind == formula.TYPE:
-        return formula.SPEC, expression
-    if kind == select.TYPE:
-        return select.SPEC, select_columns
-    if kind == prepare.TYPE:
-        return prepare.SPEC, prepare_table
-    if kind == split.TYPE:
-        return split.SPEC, split_table
-    if kind == stack.TYPE:
-        return stack.SPEC, stack_tables
-    if kind == merge.TYPE:
-        return merge.SPEC, merge_columns
-    if kind == train.TYPE:
-        return train.SPEC, fit_table
-    if kind == infer.TYPE:
-        return infer.SPEC, infer_table
-    if kind == predict.TYPE:
-        return predict.SPEC, predict_table
-    if kind == evaluate.TYPE:
-        return evaluate.SPEC, evaluate_table
+    builtins = _builtins(directory, output_directory)
+    if kind in builtins:
+        return builtins[kind]
     if kind == "dataset.Sklearn@1":
         with importing_sklearn():
             from .sklearn.definition import SPEC

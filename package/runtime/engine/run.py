@@ -8,11 +8,13 @@ from dask import delayed
 from package.nodes.catalog import bind
 from package.shared._error.node import (
     at_node,
+    check_connection,
     check_inputs,
     check_output,
     require_target,
 )
 from package.shared._error.parameters import check_parameters
+from package.shared.protocol.ports import Ports
 from package.shared.protocol.workflow import check_graph_size, ref_id, validate_graph
 
 
@@ -23,6 +25,7 @@ class _Step:
     params: dict
     outputs: dict
     default_output: str | None
+    ports: Ports
 
 
 def _prepare(key, node, directory, output_directory) -> _Step:
@@ -38,7 +41,12 @@ def _prepare(key, node, directory, output_directory) -> _Step:
         )
         check_parameters(params, spec["params"])
         return _Step(
-            fn, inputs, params, spec.get("outputs", {}), spec.get("defaultOutput")
+            fn,
+            inputs,
+            params,
+            spec.get("outputs", {}),
+            spec.get("defaultOutput"),
+            Ports.from_spec(spec),
         )
 
 
@@ -53,15 +61,17 @@ def _read_output(key, result, name):
         return getattr(result, name)
 
 
-def _output(ref, tasks, plan, port=None):
+def _output(ref, tasks, plan, port=None, receiver=None):
     if isinstance(ref, list):
-        return [_output(item, tasks, plan, port) for item in ref]
+        return [_output(item, tasks, plan, port, receiver) for item in ref]
     parent, dot, name = ref.partition(".")
     step = plan[parent]
     if not dot and port is not None and step.default_output:
         name = step.default_output
         ref = f"{parent}.{name}"
     check_output(ref, step.outputs, port)
+    if receiver is not None:
+        check_connection(receiver, port, step.ports.outputs[name or "output"], ref)
     result = tasks[parent]
     return delayed(_read_output)(parent, result, name) if name else result
 
@@ -88,7 +98,7 @@ def run(graph: dict, *, target: str, directory=None, output_directory=None):
             step = plan[key]
             with at_node(key):
                 inputs = {
-                    port: _output(ref, tasks, plan, port)
+                    port: _output(ref, tasks, plan, port, step.ports)
                     for port, ref in step.inputs.items()
                 }
             tasks[key] = delayed(_execute, pure=False)(
