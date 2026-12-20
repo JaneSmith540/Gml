@@ -62,6 +62,25 @@ def check_inputs(inputs, ports, optional=(), multiple=None):
             )
 
 
+def check_connection(ports, port, source, ref):
+    if ports.accepts(port, source):
+        return
+    expected = [item.to_dict() for item in ports.inputs[port]]
+    names = {"Table": "数据表", "Prepared": "处理后的特征", "Report": "评估结果"}
+    labels = [
+        names.get(item["format"], item["format"])
+        if item["kind"] == "Data"
+        else "提供 " + "、".join(item["capabilities"]) + " 的模型"
+        for item in expected
+    ]
+    raise GmlError(
+        "INCOMPATIBLE_PORT",
+        f"「{ref}」无法接到「{port}」。这里需要{'或'.join(labels)}，请检查上游出口。",
+        port=port,
+        details={"source": ref, "provided": source.to_dict(), "expected": expected},
+    )
+
+
 def check_output(ref, outputs, port):
     """只允许读取拼图定义中声明的出口。运行终点可以选择整块拼图。"""
     parent, dot, name = ref.partition(".")

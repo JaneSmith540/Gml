@@ -33,3 +33,17 @@ print(Model("predict_proba").accepts(provided))
 ```
 
 输出依次是 `True`、`False`。用 `Model.from_object(obj)` 可以检查常用方法，额外的自定义方法可以传入 `extra=("sample",)`。能力只说明对象提供相应方法，实际运行时仍要检查特征列和数据形状。
+
+## Python 和 TypeScript 共用端口声明
+
+在仓库根目录执行 `python -m package.nodes.ports`，可以得到当前环境的端口 JSON。它从[拼图注册表](../package/nodes/catalog.py)生成，不读取数据集。执行器检查工作流中目标依赖的连线，前端可以调用 [canConnect](../package/frontend/ports.ts) 筛选可连接的出口。
+
+输入可以接受多种类型。输出各有一个类型。没有指定出口时，训练拼图默认给出模型，划分拼图需要明确指定切片。只有单个出口时，端口声明中用 `output` 标记它，工作流中仍直接写拼图 ID。
+
+```python
+from package.nodes.ports import port_catalog
+
+print(port_catalog()["table.Fit@1"]["outputs"])
+```
+
+用 Node.js 24 运行 `node --experimental-strip-types --test package/frontend/ports.test.mjs`。测试会调用当前的 Python，读取真实的端口声明。可通过 `GML_PYTHON` 指定解释器。
