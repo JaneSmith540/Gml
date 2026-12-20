@@ -11,7 +11,7 @@ def summary(frame: pl.DataFrame) -> str:
     return f"{frame.height:,} 行 × {frame.width} 列"
 
 
-def _cell(value):
+def display_value(value):
     # 浏览器中的 Number 无法精确表示所有 64 位整数。
     if isinstance(value, int) and abs(value) > 2**53 - 1:
         return str(value)
@@ -44,7 +44,7 @@ def preview(frame: pl.DataFrame, offset: int = 0, limit: int = 25) -> dict:
             for dtype, count in zip(frame.dtypes, nulls, strict=True)
         ],
         "rows": [
-            [_cell(value) for value in row]
+            [display_value(value) for value in row]
             for row in frame.slice(offset, limit).iter_rows()
         ],
     }
