@@ -60,3 +60,19 @@ print(port_catalog()["table.Fit@1"]["outputs"])
 ```
 
 用 Node.js 24 运行 `node --experimental-strip-types --test package/frontend/ports.test.mjs`。测试会调用当前的 Python，读取真实的端口声明。可通过 `GML_PYTHON` 指定解释器。
+
+## 读取拼图目录
+
+在项目根目录运行 `python -m package.nodes.editor`，可以查看画布使用的完整目录。每块拼图的 `contract` 与端口声明一致。画布从 `inputLabels` 和 `outputLabels` 读取端口名称，从 `params` 读取参数和选项。
+
+目录只列出当前 Python 环境可用的拼图。安装 sklearn 后，数据集选项来自该环境的 `sklearn.datasets`。生成目录不会读取本地表或下载数据集。
+
+```python
+from package.nodes.editor import editor_catalog
+
+catalog = editor_catalog()
+print(catalog["table.Split@1"]["outputLabels"])
+print(catalog["table.Merge@1"]["multipleInputs"])
+```
+
+第一行列出两张数据切片的出口。第二行的 `{"tables": 2}` 表示「合并列」至少需要两张表。
