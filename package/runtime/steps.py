@@ -1,0 +1,63 @@
+"""在 Python 脚本中调用拼图。读写目录由启动脚本的环境指定。"""
+
+import os
+
+from package.nodes.catalog import bind
+from package.nodes.evaluate.execute import evaluate_table as evaluate_table
+from package.nodes.expression.execute import expression as expression
+from package.nodes.first_rows.execute import first_rows as first_rows
+from package.nodes.infer.execute import infer_table as infer_table
+from package.nodes.merge.execute import merge_columns as merge_columns
+from package.nodes.predict.execute import predict_table as predict_table
+from package.nodes.prepare.execute import prepare_table as prepare_table
+from package.nodes.profile.execute import profile_table as profile_table
+from package.nodes.select.execute import select_columns as select_columns
+from package.nodes.split.execute import split_table as split_table
+from package.nodes.stack.execute import stack_tables as stack_tables
+from package.nodes.train.execute import fit_table as fit_table
+
+
+def read_table(*, file="", text_columns=""):
+    """从 GML_DATA_DIR 读取文件，未设置时使用当前工作目录。"""
+    _, read = bind("dataset.File@1", directory=os.environ.get("GML_DATA_DIR", "."))
+    return read(file=file, text_columns=text_columns)
+
+
+def export_table(
+    data, template=None, *, filename="data.csv", id_column="", probability_columns=""
+):
+    """只向显式指定的 GML_OUTPUT_DIR 目录写入。"""
+    _, write = bind("table.Export@1", output_directory=os.environ.get("GML_OUTPUT_DIR"))
+    return write(
+        data,
+        template,
+        filename=filename,
+        id_column=id_column,
+        probability_columns=probability_columns,
+    )
+
+
+def sklearn_dataset(*, dataset="load_iris", kwargs=None):
+    """只在使用 sklearn 数据集时加载可选依赖。"""
+    _, load = bind("dataset.Sklearn@1")
+    return load(dataset=dataset, kwargs=kwargs)
+
+
+# 公共调用名独立于底层函数的别名和目录绑定方式。
+NAMES = {
+    "dataset.File@1": "read_table",
+    "dataset.Sklearn@1": "sklearn_dataset",
+    "table.FirstRows@1": "first_rows",
+    "table.Profile@1": "profile_table",
+    "table.Expression@1": "expression",
+    "table.SelectColumns@1": "select_columns",
+    "table.Split@1": "split_table",
+    "table.Prepare@1": "prepare_table",
+    "table.Stack@1": "stack_tables",
+    "table.Merge@1": "merge_columns",
+    "table.Fit@1": "fit_table",
+    "table.Infer@1": "infer_table",
+    "table.Predict@1": "predict_table",
+    "table.Evaluate@1": "evaluate_table",
+    "table.Export@1": "export_table",
+}
