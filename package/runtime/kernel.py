@@ -1,0 +1,123 @@
+"""在常驻 Python 进程中保存工作流对象，调用端只接收预览。"""
+
+import json
+from multiprocessing import get_context
+from threading import Lock
+from uuid import uuid4
+
+from package.shared._error import kernel as checks
+from package.shared._error.parameters import check_integer
+
+from .engine import WorkflowSession
+from .preview import preview_result
+
+PAGE_SIZE = 25
+
+
+class _Workspace:
+    def __init__(self, directory, output_directory):
+        self.session = WorkflowSession(
+            directory=directory, output_directory=output_directory
+        )
+        self.latest = None
+
+    def handle(self, action, request):
+        if action == "run":
+            target = request.get("target")
+            value = self.session.run(request.get("graph"), target=target)
+            self.latest = {
+                "runId": uuid4().hex,
+                "target": target,
+                "value": value,
+                "executed": list(self.session.executed),
+                "reused": list(self.session.reused),
+            }
+            offset = 0
+        else:
+            # 翻页只读取本次结果，不能再次执行训练或导出。
+            checks.require_page(self.latest, request.get("runId"))
+            offset = request.get("offset")
+            check_integer("offset", offset, "起始行", 0, 2**31 - 1)
+
+        info = self.latest.copy()
+        value = info.pop("value")
+        return {
+            **info,
+            "offset": offset,
+            "limit": PAGE_SIZE,
+            "preview": preview_result(value, offset=offset, limit=PAGE_SIZE),
+        }
+
+
+def _serve(connection, directory, output_directory):
+    workspaces = {}
+    with connection, checks.serving():
+        while True:
+            action, request = json.loads(connection.recv_bytes())
+            key = request.get("workspace", "empty")
+            if key not in workspaces:
+                workspaces[key] = _Workspace(directory, output_directory)
+            reply = checks.reply(workspaces[key].handle, action, request)
+            connection.send_bytes(json.dumps(reply, allow_nan=False).encode())
+
+
+class LocalKernel:
+    """按需启动一个独立的 Python 进程。每个起点各自保留会话和最近一次结果。"""
+
+    def __init__(self, *, directory=None, output_directory=None, timeout=300):
+        self.directory = directory
+        self.output_directory = output_directory
+        self.timeout = timeout
+        self._lock = Lock()
+        self._process = self._connection = None
+
+    def _start(self):
+        context = get_context("spawn")
+        self._connection, child = context.Pipe()
+        with child:
+            self._process = context.Process(
+                target=_serve,
+                args=(child, self.directory, self.output_directory),
+                daemon=True,
+            )
+            self._process.start()
+
+    def _stop(self):
+        if self._connection is not None:
+            self._connection.close()
+            self._connection = None
+        if self._process is not None:
+            if self._process.pid is not None:
+                self._process.join(timeout=1)
+                if self._process.is_alive():
+                    self._process.terminate()
+                    self._process.join()
+            self._process.close()
+            self._process = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def close(self):
+        with self._lock:
+            self._stop()
+
+    def request(self, action, payload):
+        checks.check_request(action, payload)
+        with checks.exclusive(self._lock):
+            if action == "reset":
+                self._stop()
+                return {}
+            with checks.exchange(self._stop):
+                if self._process is None or not self._process.is_alive():
+                    self._stop()
+                    self._start()
+                self._connection.send_bytes(
+                    json.dumps([action, payload], allow_nan=False).encode()
+                )
+                checks.check_response(self._connection, self.timeout)
+                message = json.loads(self._connection.recv_bytes())
+            return checks.unpack(message)
