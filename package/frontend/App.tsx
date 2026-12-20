@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
-import { Braces, Check, Folder, Plus, Redo2, Trash2, Undo2, X } from 'lucide-react'
+import { Braces, Check, Folder, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
+import { ResultPanel } from './ResultPanel'
+import { useRuntime } from './runtime'
 import { Board } from './Board'
 import { JsonPanel } from './JsonPanel'
 import { Library } from './Library'
 import { Inspector } from './Inspector'
-import { position, starter, type Start } from './starter'
+import { position, starter, title, type Start } from './starter'
 import { connect, disconnect, links, parseWorkflow, removeBlocks,
   type Catalog, type Link, type Point, type Workflow } from './workflow'
 
@@ -44,9 +46,25 @@ function Workspace({ catalog, start, switchTo }: Props) {
   const [selected, select] = useState(() => Object.keys(initial.graph.nodes).slice(0, 1))
   const [notice, warn] = useState('')
   const board = useRef<HTMLDivElement>(null)
-  const { screenToFlowPosition } = useReactFlow()
+  const { screenToFlowPosition, fitView } = useReactFlow()
   const [{ steps, cursor }, setTimeline] = useState({ steps: [initial.graph], cursor: 0 })
   const graph = steps[cursor]
+  const runtime = useRuntime(start, graph)
+  const hasPanel = Boolean(runtime.result)
+  const [resultId, output] = runtime.result?.target.split('.') ?? []
+  const source = graph.nodes[resultId]
+  const piece = source && catalog[source.type]
+  const resultName = source && [title(source, piece), piece.outputLabels[output]].filter(Boolean).join(' · ')
+  const alert = notice || runtime.error
+  useEffect(() => {
+    if (!hasPanel || editing) return
+    const frame = requestAnimationFrame(() => {
+      const padding = (board.current?.clientHeight ?? 0) > 500
+        ? { top: '74px' as const, bottom: '62px' as const, x: '7%' as const } : 0.18
+      void fitView({ padding, maxZoom: 1.15 })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [hasPanel, fitView, editing])
   const edges = useMemo(() => links(graph, catalog), [graph, catalog])
   const active = selected.filter(id => Object.hasOwn(graph.nodes, id))
   const id = active.length === 1 ? active[0] : undefined
@@ -128,12 +146,15 @@ function Workspace({ catalog, start, switchTo }: Props) {
     <header className="header">
       <span className="brand"><img src="./mark.svg" alt="" />GML</span>
       <Folder size={17} />
-      <select aria-label="工作流起点" disabled={editing} value={start} onChange={e => switchTo(e.target.value as Start)}>
+      <select aria-label="工作流起点" disabled={editing || runtime.busy} value={start} onChange={e => switchTo(e.target.value as Start)}>
         {catalog['dataset.Sklearn@1'] && <option value="sklearn">sklearn 内置数据集</option>}
         <option value="local">本地表格</option><option value="empty">空白工作流</option>
       </select>
       <span className="saved">{saved ? <><Check size={15} />画布已保存到此浏览器</> : '草稿未保存，请检查浏览器存储或拼图依赖'}</span>
-      <button aria-label="JSON" disabled={editing} onClick={() => { showLibrary(false); setEditing(true) }}>
+      {runtime.enabled && <button aria-label="重启内核" title="重启内核" onClick={runtime.reset} disabled={editing || runtime.busy}>
+        <RotateCw /><span>重启内核</span>
+      </button>}
+      <button aria-label="JSON" disabled={editing || runtime.busy} onClick={() => { showLibrary(false); setEditing(true) }}>
         <Braces />JSON
       </button>
     </header>
@@ -157,9 +178,13 @@ function Workspace({ catalog, start, switchTo }: Props) {
             <Plus />添加第一块拼图</button>}
           <span className="counter">{Object.keys(graph.nodes).length} 块拼图 · {edges.length} 条连线</span>
           {library && <Library catalog={catalog} add={add} close={() => showLibrary(false)} />}
-          {notice && <div role="alert" className="notice">{notice}<button aria-label="关闭提示" onClick={() => warn('')}><X /></button></div>}
+          {runtime.result && <ResultPanel key={runtime.result.runId} result={runtime.result} name={resultName}
+            busy={runtime.busy} onPage={runtime.page} onClose={runtime.close} />}
+          {alert && <div role="alert" className="notice">{alert}<button aria-label="关闭提示"
+            onClick={() => notice ? warn('') : runtime.close()}><X /></button></div>}
         </div>
         {id && block && <Inspector key={id} id={id} catalog={catalog} graph={graph} edges={edges}
+          busy={runtime.busy} run={runtime.enabled ? target => { warn(''); void runtime.run(target) } : undefined}
           change={patch => apply({ ...graph, nodes: { ...graph.nodes, [id]: { ...block, ...patch } } })}
           close={() => select([])} remove={remove} wire={wire} />}
       </>}

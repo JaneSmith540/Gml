@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from '@xyflow/react'
 import { BarChart3, BrainCircuit, Database, GitFork, ScanLine, Table2, SlidersHorizontal, Plus } from 'lucide-react'
 import { slots, title, caption } from './starter'
+import { canUpload } from './runtime'
 import type { Block, Piece } from './workflow'
 
 export function PieceIcon({ type }: { type: string }) {
@@ -29,13 +30,14 @@ export function PieceCard({ id, data, selected }: NodeProps<CardNode>) {
   const refresh = useUpdateNodeInternals()
   useEffect(() => { refresh(id) }, [id, reverse, inputs.length, block.type, refresh])
   const spread = Object.keys(piece.multipleInputs).length > 0
+  const text = caption(block, piece)
   return <article className={'piece' + (selected ? ' active' : '')}>
     <div className="piece-head">
       <PieceIcon type={block.type} />
       <strong title={title(block, piece)}>{title(block, piece)}</strong>
       <code>{id}</code>
     </div>
-    <div className="caption">{caption(block, piece)}</div>
+    <div className="caption">{canUpload && block.type === 'dataset.File@1' ? text.replace(/^[0-9a-f]{12}-/, '') : text}</div>
     <div className={'sockets' + (reverse ? ' reverse' : '')}>
       <div className="inputs">
         {inputs.map(({ slot, label }) =>

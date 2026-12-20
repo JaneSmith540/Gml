@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { FilePicker } from './FilePicker'
+import { canUpload } from './runtime'
 import type { Block, Param, Piece } from './workflow.ts'
 
 type Props = {
@@ -60,7 +62,9 @@ function Parameter({ id, field, value, save }: FieldProps) {
   }
 
   let control
-  if (kind === 'choice') {
+  if (kind === 'file' && canUpload) {
+    control = <FilePicker key={text} id={id} name={text} save={save} />
+  } else if (kind === 'choice') {
     control = <select id={id} value={text} onChange={event => save(event.target.value)}>
       {options?.map(key => <option key={key} value={key}>{optionLabels?.[key] ?? key}</option>)}
     </select>
@@ -80,7 +84,7 @@ function Parameter({ id, field, value, save }: FieldProps) {
     <label htmlFor={id}>{field.label}</label>
     {control}
     {parsed?.error && <small role="alert">{parsed.error} 此项尚未应用。</small>}
-    {kind === 'file' && <small>只填写文件名。文件不会上传，请在 Python 运行时指定数据目录。</small>}
+    {kind === 'file' && !canUpload && <small>只填数据目录中的文件名。运行时用 --data-dir 指定目录。</small>}
     {field.help && <small>{field.help}</small>}
   </div>
 }

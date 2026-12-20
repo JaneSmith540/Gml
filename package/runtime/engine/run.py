@@ -64,9 +64,9 @@ def _read_output(key, result, name):
         return getattr(result, name)
 
 
-def _output(ref, tasks, plan, port=None, receiver=None):
+def _output(ref, tasks, plan, read_output, port=None, receiver=None):
     if isinstance(ref, list):
-        return [_output(item, tasks, plan, port, receiver) for item in ref]
+        return [_output(item, tasks, plan, read_output, port, receiver) for item in ref]
     parent, dot, name = ref.partition(".")
     step = plan[parent]
     if not dot and port is not None and step.default_output:
@@ -76,7 +76,7 @@ def _output(ref, tasks, plan, port=None, receiver=None):
     if receiver is not None:
         check_connection(receiver, port, step.ports.outputs[name or "output"], ref)
     result = tasks[parent]
-    return delayed(_read_output)(parent, result, name) if name else result
+    return delayed(read_output)(parent, result, name) if name else result
 
 
 def run(graph: dict, *, target: str, directory=None, output_directory=None):
@@ -85,7 +85,9 @@ def run(graph: dict, *, target: str, directory=None, output_directory=None):
     return result
 
 
-def _run(graph, target, directory, output_directory, wrap=None):
+def _run(
+    graph, target, directory, output_directory, wrap=None, read_output=_read_output
+):
     check_graph_size(graph)
     require_target(target)
     end = ref_id(target)
@@ -106,11 +108,11 @@ def _run(graph, target, directory, output_directory, wrap=None):
             step = plan[key]
             with at_node(key):
                 inputs = {
-                    port: _output(ref, tasks, plan, port, step.ports)
+                    port: _output(ref, tasks, plan, read_output, port, step.ports)
                     for port, ref in step.inputs.items()
                 }
             fn = step.fn if wrap is None else wrap(key, step.fn, step.cacheable)
             tasks[key] = delayed(_execute, pure=False)(key, fn, inputs, step.params)
     with at_node(end):
-        result = _output(target, tasks, plan)
+        result = _output(target, tasks, plan, read_output)
     return result.compute(scheduler="synchronous"), order
