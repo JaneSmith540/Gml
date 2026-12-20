@@ -1,0 +1,71 @@
+import type { Block, Piece, Workflow } from './workflow.ts'
+
+export type Start = 'sklearn' | 'local' | 'empty'
+
+export function starter(start: Start): Workflow {
+  if (start === 'empty') return { schemaVersion: 1, nodes: {} }
+  const profile = { type: 'table.Profile@1', inputs: { data: 'source' } }
+  if (start === 'local') return {
+    schemaVersion: 1,
+    nodes: { source: { type: 'dataset.File@1' }, profile },
+    layout: { source: { x: 0, y: 0 }, profile: { x: 350, y: 0 } },
+  }
+  return {
+    schemaVersion: 1,
+    nodes: {
+      source: { type: 'dataset.Sklearn@1', params: { dataset: 'load_iris' } },
+      split: { type: 'table.Split@1', inputs: { data: 'source' }, params: { target: 'target' } },
+      prep: { type: 'table.Prepare@1', inputs: { data: 'split.first', other: 'split.second' } },
+      fit: { type: 'table.Fit@1', inputs: { data: 'prep.prepared' } },
+      report: { type: 'table.Evaluate@1', inputs: { data: 'fit.predictions' } },
+      profile,
+    },
+    layout: {
+      source: { x: 0, y: 0 }, split: { x: 350, y: 0 }, prep: { x: 700, y: 0 },
+      profile: { x: 0, y: 245 }, report: { x: 350, y: 245 }, fit: { x: 700, y: 245 },
+    },
+  }
+}
+
+export function title(block: Block, piece: Piece) {
+  if (block.name) return block.name
+  const dataset = String(block.params?.dataset ?? piece.params.dataset?.default)
+  const label = piece.params.dataset?.optionLabels?.[dataset]
+  return label?.split(' · ')[0] || piece.label
+}
+
+export function caption(block: Block, piece: Piece) {
+  const value = (key: string) => block.params?.[key] ?? piece.params[key]?.default
+  const choice = (key: string) => piece.params[key]?.optionLabels?.[String(value(key))] ?? String(value(key))
+  switch (block.type) {
+    case 'dataset.Sklearn@1': return String(value('dataset')) + '()'
+    case 'dataset.File@1': return String(value('file') || '请填写数据文件名')
+    case 'table.Split@1': return value('method') === 'holdout'
+      ? '切片二占 ' + Number((Number(value('test_size')) * 100).toFixed(3)) + '%'
+      : choice('method') + ' · 第 ' + value('fold') + ' / ' + value('folds') + ' 折'
+    case 'table.Prepare@1': return '数字填补 · ' + choice('numeric')
+    case 'table.Fit@1': return choice('algorithm') + ' · ' + choice('task')
+    case 'table.Evaluate@1': return '预测任务 · ' + choice('task')
+    case 'table.Profile@1': return '缺失值、不同取值与统计量'
+    default: return piece.category
+  }
+}
+
+export function position(graph: Workflow, id: string, index: number) {
+  return graph.layout?.[id] ?? { x: (index % 3) * 350, y: Math.floor(index / 3) * 245 }
+}
+
+type Socket = { key: string; label: string; slot: string; index?: number }
+
+export function slots(block: Block, piece: Piece): Socket[] {
+  return Object.entries(piece.inputLabels).flatMap<Socket>(([key, label]) => {
+    const minimum = piece.multipleInputs[key]
+    if (!minimum) return [{ key, label, slot: key }]
+    const connected = block.inputs?.[key]?.length ?? 0
+    // 草稿中的空位按需显示，防止一个超大的 inputCount 挤满画布。
+    const count = Math.max(minimum, connected, Math.min(connected + 256, block.inputCount ?? 0))
+    return Array.from({ length: count }, (_, index) => ({
+      key, label: '数据表 ' + (index + 1), slot: key + ':' + index, index,
+    }))
+  })
+}

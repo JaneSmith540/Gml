@@ -1,0 +1,55 @@
+import { useEffect } from 'react'
+import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from '@xyflow/react'
+import { BarChart3, BrainCircuit, Database, GitFork, ScanLine, Table2, SlidersHorizontal, Plus } from 'lucide-react'
+import { slots, title, caption } from './starter'
+import type { Block, Piece } from './workflow'
+
+export function PieceIcon({ type }: { type: string }) {
+  const [Icon, color] = type.startsWith('dataset.') ? [Database, 'mint'] as const
+    : type.includes('Split') ? [GitFork, 'blue'] as const
+    : type.includes('Fit') ? [BrainCircuit, 'red'] as const
+    : type.includes('Prepare') ? [SlidersHorizontal, 'gold'] as const
+    : type.includes('Profile') ? [BarChart3, 'gold'] as const
+    : /Predict|Infer/.test(type) ? [ScanLine, 'blue'] as const
+    : [Table2, 'mint'] as const
+  return <span className={'symbol ' + color}><Icon size={18} /></span>
+}
+
+export type CardNode = Node<{
+  block: Block
+  piece: Piece
+  reverse: boolean
+  addInput: () => void
+}, 'piece'>
+
+export function PieceCard({ id, data, selected }: NodeProps<CardNode>) {
+  const { block, piece, reverse } = data
+  const inputs = slots(block, piece)
+  const outputs = Object.entries(piece.outputLabels)
+  const refresh = useUpdateNodeInternals()
+  useEffect(() => { refresh(id) }, [id, reverse, inputs.length, block.type, refresh])
+  const spread = Object.keys(piece.multipleInputs).length > 0
+  return <article className={'piece' + (selected ? ' active' : '')}>
+    <div className="piece-head">
+      <PieceIcon type={block.type} />
+      <strong title={title(block, piece)}>{title(block, piece)}</strong>
+      <code>{id}</code>
+    </div>
+    <div className="caption">{caption(block, piece)}</div>
+    <div className={'sockets' + (reverse ? ' reverse' : '')}>
+      <div className="inputs">
+        {inputs.map(({ slot, label }) =>
+          <div key={slot} title={label}><span>{label}</span>
+            <Handle id={slot} type="target" position={reverse ? Position.Right : Position.Left} />
+          </div>)}
+      </div>
+      <div className="outputs">
+        {outputs.map(([key, label]) =>
+          <div key={key} title={label} className={piece.contract.outputs[key].kind === 'Model' ? 'model' : ''}>
+            <span>{label}</span><Handle id={key} type="source" position={reverse ? Position.Left : Position.Right} />
+          </div>)}
+      </div>
+    </div>
+    {spread && <button className="more nodrag" onClick={data.addInput}><Plus size={14} />添加输入</button>}
+  </article>
+}
