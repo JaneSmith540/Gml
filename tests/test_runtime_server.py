@@ -12,7 +12,7 @@ from urllib.parse import quote
 from package.runtime.server import create_server
 
 
-class RuntimeServerTests(unittest.TestCase):
+class ServerCase(unittest.TestCase):
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -35,6 +35,7 @@ class RuntimeServerTests(unittest.TestCase):
 
     def start(self, directory):
         server = create_server(port=0, directory=directory, static=self.static)
+        self.server = server
         self.addCleanup(server.server_close)
         thread = Thread(target=server.serve_forever, args=(0.02,), daemon=True)
         thread.start()
@@ -66,6 +67,8 @@ class RuntimeServerTests(unittest.TestCase):
         self.assertEqual(status, expected, body)
         return json.loads(body)
 
+
+class RuntimeServerTests(ServerCase):
     def test_only_public_assets_are_served(self):
         self.assertEqual(self.request("/assets/demo.js"), (200, b"export {}"))
         self.assertEqual(self.request("/mark.svg"), (200, b"<svg/>"))
