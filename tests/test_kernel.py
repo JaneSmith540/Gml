@@ -1,0 +1,94 @@
+"""真实子进程中的结果复用、翻页和资源释放。"""
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from package.runtime.kernel import LocalKernel
+from package.shared._error import GmlError
+
+
+class KernelTests(unittest.TestCase):
+    def setUp(self):
+        root = TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.directory = Path(root.name)
+        self.directory.joinpath("样本.csv").write_text(
+            "编号\n" + "".join(f"{i:03d}\n" for i in range(31)), encoding="utf-8"
+        )
+        self.kernel = LocalKernel(directory=root.name, output_directory=root.name)
+        self.addCleanup(self.kernel.close)
+        self.graph = {
+            "schemaVersion": 1,
+            "nodes": {
+                "data": {
+                    "type": "dataset.File@1",
+                    "params": {"file": "样本.csv", "text_columns": "编号"},
+                },
+                "head": {"type": "table.FirstRows@1", "inputs": {"data": "data"}},
+                "export": {"type": "table.Export@1", "inputs": {"data": "data"}},
+            },
+        }
+
+    def execute(self, target="data", workspace="local"):
+        return self.kernel.request(
+            "run", {"graph": self.graph, "target": target, "workspace": workspace}
+        )
+
+    def test_reuse_and_isolate_workspaces(self):
+        first = self.execute()
+        self.assertEqual(first["executed"], ["data"])
+        self.assertEqual(first["preview"]["tables"][0]["rows"][0], ["000"])
+        second = self.execute("head")
+        self.assertEqual(second["reused"], ["data"])
+        self.assertEqual(second["executed"], ["head"])
+        separate = self.execute(workspace="empty")
+        self.assertEqual(separate["reused"], [])
+        self.assertEqual(separate["executed"], ["data"])
+        with self.assertRaises(GmlError) as caught:
+            self.kernel.request(
+                "page", {"runId": first["runId"], "offset": 25, "workspace": "local"}
+            )
+        self.assertEqual(caught.exception.code, "RESULT_EXPIRED")
+
+    def test_read_next_page_does_not_write_twice(self):
+        item = self.execute("export")
+        self.assertTrue((self.directory / "data.csv").exists())
+        page = self.kernel.request(
+            "page", {"workspace": "local", "runId": item["runId"], "offset": 25}
+        )
+        self.assertEqual(page["runId"], item["runId"])
+        self.assertEqual(
+            page["preview"]["tables"][0]["rows"], [[f"{n:03d}"] for n in range(25, 31)]
+        )
+        with self.assertRaises(GmlError):
+            self.execute("export")
+
+    def test_errors_and_restart(self):
+        self.execute()
+        self.graph["nodes"]["data"]["params"]["file"] = "其他.csv"
+        with self.assertRaises(GmlError) as caught:
+            self.execute("head")
+        self.assertEqual(caught.exception.node_id, "data")
+        self.assertEqual(caught.exception.code, "FILE_NOT_FOUND")
+        self.graph["nodes"]["data"]["params"]["file"] = "样本.csv"
+        self.assertEqual(self.execute()["reused"], ["data"])
+        self.kernel.request("reset", {})
+        self.assertEqual(self.execute()["executed"], ["data"])
+
+    def test_timeout_releases_worker_for_the_next_request(self):
+        self.kernel.timeout = 0
+        with self.assertRaises(GmlError) as caught:
+            self.execute()
+        self.assertEqual(caught.exception.code, "KERNEL_TIMEOUT")
+        self.kernel.timeout = 60
+        self.assertEqual(self.execute()["executed"], ["data"])
+
+    def test_reject_invalid_requests(self):
+        for action, payload in [
+            ("other", {}),
+            ("page", {"workspace": "bad"}),
+            ("run", {"directory": "."}),
+        ]:
+            with self.subTest(action=action), self.assertRaises(GmlError):
+                self.kernel.request(action, payload)
