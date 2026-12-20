@@ -1,0 +1,108 @@
+"""同一工作流连续运行时复用未变化的上游结果。"""
+
+from dataclasses import dataclass
+import json
+from os import fstat
+
+from package.shared._error.files import open_table
+from package.shared.protocol.workflow import ref_id
+
+from .run import _run
+
+
+@dataclass
+class _Entry:
+    config: str
+    stamp: tuple | None
+    value: object
+
+
+def _config(node):
+    # 将嵌套参数和接线保存为快照，调用方可以继续原地编辑工作流。
+    fields = node["type"], node.get("inputs", {}), node.get("params", {})
+    return json.dumps(fields, ensure_ascii=False, separators=(",", ":"))
+
+
+def _depends_on(node, changed):
+    return any(
+        ref_id(ref) in changed
+        for value in node.get("inputs", {}).values()
+        for ref in (value if isinstance(value, list) else [value])
+    )
+
+
+def _file_stamp(directory, node):
+    if node["type"] == "dataset.File@1":
+        with open_table(directory, node.get("params", {}).get("file", "")) as stream:
+            info = fstat(stream.fileno())
+            return (
+                info.st_dev,
+                info.st_ino,
+                info.st_size,
+                info.st_mtime_ns,
+                info.st_ctime_ns,
+            )
+
+
+class WorkflowSession:
+    """串行运行一个工作流。返回的对象供读取，修改输入后重新运行即可更新结果。"""
+
+    def __init__(self, directory=None, output_directory=None):
+        self.directory = directory
+        self.output_directory = output_directory
+        self.clear()
+
+    def clear(self):
+        """释放保留的结果。下次运行会重新读取文件或生成样本。"""
+        self._cache: dict[str, _Entry] = {}
+        self.executed: list[str] = []
+        self.reused: list[str] = []
+
+    def run(self, graph: dict, *, target: str):
+        """在执行器完成接线检查后，逐个复用或计算目标所需的拼图。"""
+        self.executed = []
+        self.reused = []
+        staged = {}
+
+        def wrap(key, fn, cacheable):
+            node = graph["nodes"][key]
+
+            def compute(**kwargs):
+                config = _config(node)
+                stamp = _file_stamp(self.directory, node)
+                cached = self._cache.get(key)
+                if (
+                    cacheable
+                    and cached is not None
+                    and cached.config == config
+                    and cached.stamp == stamp
+                    and not _depends_on(node, self.executed)
+                ):
+                    self.reused.append(key)
+                    return cached.value
+                self.executed.append(key)
+                result = fn(**kwargs)
+                if cacheable:
+                    staged[key] = _Entry(config, stamp, result)
+                return result
+
+            return compute
+
+        result, order = _run(graph, target, self.directory, self.output_directory, wrap)
+        # 只在所有计算和出口读取都成功后提交。未运行的分支也要丢弃已变化上游的结果。
+        changed = set(self.executed)
+        for key in order:
+            if key in changed:
+                continue
+            cached = self._cache.get(key)
+            node = graph["nodes"][key]
+            if (
+                cached is None
+                or cached.config != _config(node)
+                or _depends_on(node, changed)
+            ):
+                changed.add(key)
+            else:
+                staged[key] = cached
+        self._cache = staged
+        return result

@@ -1,0 +1,116 @@
+"""复用工作流结果时，只计算改动涉及的目标依赖。"""
+
+from importlib.util import find_spec
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from package.runtime.engine import WorkflowSession, run
+from package.shared._error import NodeError
+
+
+class SessionTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.source = self.root / "样本.csv"
+        self.source.write_text("分数\n7\n9\n", encoding="utf-8")
+        self.session = WorkflowSession(directory=self.root, output_directory=self.root)
+        self.pairs = [["分数", "score"]]
+        self.nodes = {
+            "raw": {"type": "dataset.File@1", "params": {"file": self.source.name}},
+            "pick": {
+                "type": "table.SelectColumns@1",
+                "inputs": {"data": "raw"},
+                "params": {"columns": {"pairs": self.pairs}},
+            },
+            "head": {"type": "table.FirstRows@1", "inputs": {"data": "pick"}},
+            "profile": {"type": "table.Profile@1", "inputs": {"data": "raw"}},
+        }
+        self.graph = {"schemaVersion": 1, "nodes": self.nodes}
+
+    def test_changes_recompute_just_the_affected_branch(self):
+        profile = self.session.run(self.graph, target="profile")
+        first = self.session.run(self.graph, target="head")
+        self.assertEqual(self.session.executed, ["pick", "head"])
+        self.assertEqual(self.session.reused, ["raw"])
+        self.graph["layout"] = {"pick": {"x": 8, "y": 3}}
+        self.nodes["raw"]["name"] = "原始表"
+        self.assertIs(self.session.run(self.graph, target="head"), first)
+        self.assertEqual(self.session.executed, [])
+        self.pairs[0][1] = "成绩"
+        self.assertEqual(self.session.run(self.graph, target="head").columns, ["成绩"])
+        self.assertEqual(self.session.executed, ["pick", "head"])
+        self.assertIs(self.session.run(self.graph, target="profile"), profile)
+        self.assertEqual(self.session.reused, ["raw", "profile"])
+
+    def test_file_change_invalidates_unvisited_descendants(self):
+        self.session.run(self.graph, target="head")
+        self.source.write_text("分数\n101\n", encoding="utf-8")
+        self.session.run(self.graph, target="profile")
+        self.assertEqual(self.session.executed, ["raw", "profile"])
+        result = self.session.run(self.graph, target="head")
+        self.assertEqual(self.session.executed, ["pick", "head"])
+        self.assertEqual(result.rows(), [(101,)])
+        self.source.unlink()
+        with self.assertRaises(NodeError) as caught:
+            self.session.run(self.graph, target="head")
+        self.assertEqual(
+            (caught.exception.node_id, caught.exception.code), ("raw", "FILE_NOT_FOUND")
+        )
+
+    def test_bad_run_keeps_successful_results_and_checks_connections(self):
+        first = self.session.run(self.graph, target="head")
+        self.pairs[0][0] = "找不到这一列"
+        with self.assertRaises(NodeError):
+            self.session.run(self.graph, target="head")
+        self.pairs[0][0] = "分数"
+        self.nodes["head"]["inputs"]["data"] = "pick.missing"
+        with self.assertRaises(NodeError) as caught:
+            self.session.run(self.graph, target="head")
+        self.assertEqual(caught.exception.code, "UNKNOWN_OUTPUT")
+        self.assertEqual(self.session.executed, [])
+        self.nodes["head"]["inputs"]["data"] = "pick"
+        self.assertIs(self.session.run(self.graph, target="head"), first)
+
+    def test_deletion_and_clear_release_results(self):
+        first = self.session.run(self.graph, target="head")
+        node = self.nodes.pop("head")
+        self.session.run(self.graph, target="raw")
+        self.nodes["head"] = node
+        self.assertIsNot(self.session.run(self.graph, target="head"), first)
+        self.assertEqual(self.session.executed, ["head"])
+        self.session.clear()
+        self.session.run(self.graph, target="head")
+        self.assertEqual(self.session.executed, ["raw", "pick", "head"])
+        self.assertEqual(self.session.reused, [])
+        self.assertIsNot(run(self.graph, target="head", directory=self.root), first)
+
+    def test_export_always_runs(self):
+        self.nodes["save"] = {
+            "type": "table.Export@1",
+            "inputs": {"data": "raw"},
+            "params": {"filename": "结果.csv"},
+        }
+        for _ in range(2):
+            self.session.run(self.graph, target="save")
+            self.assertIn("save", self.session.executed)
+            (self.root / "结果.csv").unlink()
+
+    @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
+    def test_switching_output_does_not_sample_or_split_again(self):
+        self.nodes["raw"] = {
+            "type": "dataset.Sklearn@1",
+            "params": {"dataset": "make_moons"},
+        }
+        self.nodes["cut"] = {"type": "table.Split@1", "inputs": {"data": "raw"}}
+        self.nodes["head"]["inputs"]["data"] = "cut.first"
+        cut = self.session.run(self.graph, target="cut")
+        self.assertIs(self.session.run(self.graph, target="cut.second"), cut.second)
+        self.assertEqual(self.session.reused, ["raw", "cut"])
+        self.session.run(self.graph, target="head")
+        self.nodes["head"]["inputs"]["data"] = "cut.second"
+        head = self.session.run(self.graph, target="head")
+        self.assertEqual(self.session.executed, ["head"])
+        self.assertTrue(head.equals(cut.second.head(10)))
