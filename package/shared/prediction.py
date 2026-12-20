@@ -6,7 +6,7 @@ from ._error import prediction as checks
 
 
 def predict_rows(data: pl.DataFrame, model, *, id_column="") -> pl.DataFrame:
-    checks.check_inputs(data, model, id_column)
+    model = checks.check_inputs(data, model, id_column)
     estimator = model.model
     labels = estimator.classes_ if model.task == "classification" else ()
     checks.check_output(data.height, labels, id_column)
@@ -19,7 +19,7 @@ def predict_rows(data: pl.DataFrame, model, *, id_column="") -> pl.DataFrame:
         ids = pl.int_range(1, data.height + 1, eager=True)
 
     with checks.predicting():
-        x = model.prepared.transform(data).to_numpy()
+        x = model.preprocessor.transform(data).to_numpy()
         columns = {id_column or "原行号": ids, "预测值": estimator.predict(x)}
         if len(labels):
             probabilities = estimator.predict_proba(x)

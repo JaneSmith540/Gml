@@ -13,6 +13,7 @@ _TYPES = {
     "Prepared": Data("Prepared"),
     "Report": Data("Report"),
     "Fitted": Model("predict"),
+    "Preprocessor": Model("transform"),
 }
 
 

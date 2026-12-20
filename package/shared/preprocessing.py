@@ -112,6 +112,25 @@ def _fit(frame, names, target, settings):
     return _Step(settings, numbers, fill, scaler, encoder, columns)
 
 
+@dataclass(eq=False, frozen=True)
+class Preprocessor:
+    """可独立转换新数据的规则，不引用原表、切片或特征矩阵。"""
+
+    target: str
+    steps: tuple[_Step, ...] = field(repr=False)
+    train_rows: int
+    task: str
+
+    @property
+    def columns(self):
+        return self.steps[-1].columns.copy()
+
+    def transform(self, frame: pl.DataFrame) -> pl.DataFrame:
+        for step in self.steps:
+            frame = step.transform(frame, "other")
+        return frame
+
+
 @dataclass(eq=False)
 class Prepared:
     data: pl.DataFrame
@@ -121,11 +140,21 @@ class Prepared:
     target: str
     steps: tuple[_Step, ...] = field(repr=False)
 
+    @property
+    def prepared(self):
+        return self
+
+    @property
+    def rules(self) -> Preprocessor:
+        return Preprocessor(
+            self.target,
+            self.steps,
+            self.train.height,
+            getattr(self.data, "task", "auto"),
+        )
+
     def transform(self, frame: pl.DataFrame) -> pl.DataFrame:
-        """按训练时的列名和步骤转换一张新表，新表可以没有目标列。"""
-        for step in self.steps:
-            frame = step.transform(frame, "other")
-        return frame
+        return self.rules.transform(frame)
 
     def refit(self, data, other=None) -> "Prepared":
         """在新一折的原始行上重新学习所有步骤。"""

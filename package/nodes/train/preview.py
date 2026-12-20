@@ -1,20 +1,37 @@
-"""仅向界面传递模型描述和训练规模。"""
+"""只用模型携带的摘要预览训练规模，不读取样本。"""
+
+import polars as pl
+
+from package.shared import table_preview
+from package.shared.training import TrainingResult
 
 
-def summary(result):
-    task = "分类" if result.task == "classification" else "回归"
+def _rules(result):
     return (
-        f"{task} · {type(result.model).__name__} · {result.prepared.train.width} 个特征"
+        result.fitted.preprocessor
+        if isinstance(result, TrainingResult)
+        else result.preprocessor
     )
 
 
-def preview(result):
-    table = result.prepared.train
+def summary(result):
+    if isinstance(result, pl.DataFrame):
+        return table_preview.summary(result)
+    task = "分类" if result.task == "classification" else "回归"
+    return (
+        f"{task} · {type(result.model).__name__} · {len(_rules(result).columns)} 个特征"
+    )
+
+
+def preview(result, offset=0, limit=25):
+    if isinstance(result, pl.DataFrame):
+        return table_preview.preview(result, offset, limit)
+    rules = _rules(result)
     return {
         "summary": summary(result),
         "model": type(result.model).__name__,
         "task": result.task,
-        "target": result.prepared.target,
-        "rows": table.height,
-        "columns": table.columns,
+        "target": rules.target,
+        "rows": rules.train_rows,
+        "columns": rules.columns,
     }

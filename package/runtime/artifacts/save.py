@@ -10,8 +10,8 @@ import polars as pl
 from package.nodes.evaluate.execute import Report, evaluate_table
 from package.shared._error import artifacts as checks
 from package.shared._error.export import check_frame, output_root
-from package.shared.preprocessing import Prepared
-from package.shared.training import Fitted
+from package.shared.preprocessing import Prepared, Preprocessor
+from package.shared.training import Fitted, TrainingResult
 
 from .model import write_model
 
@@ -52,12 +52,12 @@ def _write_results(folder, value, include_predictions):
 
 
 def save_artifacts(
-    value: Fitted | Prepared | Report | pl.DataFrame,
+    value: Fitted | TrainingResult | Prepared | Preprocessor | Report | pl.DataFrame,
     *,
     directory,
     include_predictions=False,
 ) -> Path:
-    """保存当前结果。只有显式要求时才从模型生成预测表及相应的评估指标。"""
+    """保存当前结果。只有显式要求时才从训练结果生成预测表及相应的评估指标。"""
     checks.check_value(value, include_predictions, report_type=Report)
     root = output_root(directory, field="directory")
     result = root / f"gml-{uuid4().hex}"

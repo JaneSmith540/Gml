@@ -37,7 +37,7 @@ class SaveTests(unittest.TestCase):
         model = run(graph, target="fit.fitted")
         new = run(graph, target="iris").head(3).drop("target")
         first = save_artifacts(model, directory=self.root)
-        second = save_artifacts(model.prepared, directory=self.root)
+        second = save_artifacts(model.preprocessor, directory=self.root)
         self.assertNotEqual(first, second)
         self.assertEqual(
             {p.name for p in second.iterdir()}, {"preprocessor.joblib", "metadata.json"}

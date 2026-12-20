@@ -58,7 +58,7 @@ class SelectWorkflowTests(unittest.TestCase):
             },
         }
         graph = {"schemaVersion": 1, "nodes": nodes}
-        model = run(graph, target="fit.fitted")
+        model = run(graph, target="fit")
         self.assertEqual(model.prepared.target, "类别")
         self.assertEqual(model.prepared.train.columns, ["花萼宽"])
         self.assertEqual(

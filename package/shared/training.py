@@ -3,24 +3,41 @@
 from dataclasses import dataclass
 from functools import cached_property
 
-from ._error import train as checks
+from ._error import prediction, train as checks
 from ._error.node import importing_sklearn
 from .validation import predictions
-from .preprocessing import Prepared, prepare
+from .preprocessing import Prepared, Preprocessor, prepare
 from .tasks import task_for
 
 
 @dataclass(eq=False)
 class Fitted:
+    """可独立用于新表的模型。验证数据和折外预测归本次训练持有。"""
+
+    model: object
+    task: str
+    preprocessor: Preprocessor
+
+    def predict(self, frame):
+        prediction.check_inputs(frame, self, "")
+        with prediction.predicting():
+            features = self.preprocessor.transform(frame)
+            return self.model.predict(features.to_numpy())
+
+
+@dataclass(eq=False)
+class TrainingResult:
+    """一次训练的上下文。取出独立模型后，可以释放这份上下文。"""
+
     prepared: Prepared
     model: object
     task: str
     seed: int = 42
     oof_folds: int = 5
 
-    @property
-    def fitted(self):
-        return self
+    @cached_property
+    def fitted(self) -> Fitted:
+        return Fitted(self.model, self.task, self.prepared.rules)
 
     @cached_property
     def predictions(self):
@@ -38,7 +55,7 @@ class Fitted:
         with checks.fitting(type(self.model).__name__):
             model = clone(self.model)
             model.fit(prepared.train.to_numpy(), y.to_numpy())
-        return Fitted(prepared, model, self.task, self.seed, self.oof_folds)
+        return TrainingResult(prepared, model, self.task, self.seed, self.oof_folds)
 
 
 def _estimator(algorithm, task, max_depth, seed):
@@ -72,7 +89,7 @@ def train(
     exclude="",
     oof_folds=5,
     kwargs=None,
-) -> Fitted:
+) -> TrainingResult:
     """训练只接收一份输入。未处理的表使用默认的填补、编码和缩放规则。"""
     kwargs = {} if kwargs is None else kwargs
     checks.check_options(algorithm, seed, max_depth, task, target, kwargs)
@@ -91,4 +108,4 @@ def train(
     with checks.fitting(algorithm):
         model.set_params(**kwargs)
         model.fit(prepared.train.to_numpy(), y.to_numpy())
-    return Fitted(prepared, model, task, seed, oof_folds)
+    return TrainingResult(prepared, model, task, seed, oof_folds)

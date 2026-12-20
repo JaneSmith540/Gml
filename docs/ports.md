@@ -34,6 +34,17 @@ print(Model("predict_proba").accepts(provided))
 
 输出依次是 `True`、`False`。用 `Model.from_object(obj)` 可以检查常用方法，额外的自定义方法可以传入 `extra=("sample",)`。能力只说明对象提供相应方法，实际运行时仍要检查特征列和数据形状。
 
+## 执行时取哪个出口
+
+| 工作流引用 | 返回内容 | 用途 |
+|---|---|---|
+| `prep.prepared` | 已处理的训练和验证数据 | 继续处理或训练 |
+| `prep.rules` | 具备 `transform` 能力的预处理器 | 用同一组规则转换新表 |
+| `fit.fitted` | 具备 `predict` 能力的模型 | 预测新数据 |
+| `fit.predictions` | 与原表同类型的表格 | 查看、评估、合并或再次训练 |
+
+在 Python 中运行到 `fit` 可以取得完整训练结果。它保留本次训练的数据，以便按需生成预测表。只想保留模型时，直接运行到 `fit.fitted`。旧版「预测验证集」连到 `fit` 或 `fit.fitted` 时，执行器会自动读取 `fit.predictions`，原 JSON 保持不变。
+
 ## Python 和 TypeScript 共用端口声明
 
 在仓库根目录执行 `python -m package.nodes.ports`，可以得到当前环境的端口 JSON。它从[拼图注册表](../package/nodes/catalog.py)生成，不读取数据集。执行器检查工作流中目标依赖的连线，前端可以调用 [canConnect](../package/frontend/ports.ts) 筛选可连接的出口。
