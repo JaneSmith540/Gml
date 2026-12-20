@@ -7,12 +7,23 @@ from pathlib import Path
 import polars as pl
 
 from package.shared._error import export as checks
+from package.shared.submission import check_submission
 
 
 def export_table(
-    data: pl.DataFrame, *, filename="data.csv", output_directory=None
+    data: pl.DataFrame,
+    template: pl.DataFrame | None = None,
+    *,
+    filename="data.csv",
+    id_column="",
+    probability_columns="",
+    output_directory=None,
 ) -> pl.DataFrame:
     """写入整张表，返回和文件内容对应的数据表。"""
+    if template is not None or id_column != "" or probability_columns != "":
+        data = check_submission(
+            data, template, id_column=id_column, probability_columns=probability_columns
+        )
     checks.check_frame(data)
     name = checks.csv_name(filename)
     root = checks.output_root(output_directory)

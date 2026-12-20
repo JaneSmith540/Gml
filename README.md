@@ -371,6 +371,29 @@ with TemporaryDirectory() as folder:
 
 示例输出 `150 True`，临时目录在示例结束后清理。要保留文件，请把 `output_directory` 换成自己的目录。使用本地文件时，另用 `directory` 指定输入目录。只有运行到导出步骤时才会写文件。
 
+## 导出前核对提交文件
+
+先用「选列与改名」整理预测结果，再把提交模板接到「导出文件」的 `template` 入口。模板只提供表头、行数和可选的编号顺序，不会替换你的预测值。
+
+```python
+from tempfile import TemporaryDirectory
+import polars as pl
+from package.nodes.export.execute import export_table
+
+data = pl.DataFrame({"score": [0.2, 0.8], "id": ["001", "002"]})
+template = pl.DataFrame({"id": ["002", "001"], "score": [None, None]})
+with TemporaryDirectory() as folder:
+    rows = export_table(data, template, filename="submission.csv",
+                        id_column="id", probability_columns="score", output_directory=folder)
+    print(rows.rows())
+```
+
+结果按模板顺序排列，得到 `[('002', 0.8), ('001', 0.2)]`。读取 CSV 时，如果编号有前导零，请在数据和模板两侧都设置 `text_columns="id"`。
+
+- 接入模板、填写编号列或指定概率列，都会启动提交自检。普通导出不做这些检查，可以保留空值。
+- 自检会检查空值、空白、NaN 和无穷大。指定 `id_column` 后核对编号唯一性，有模板时还会按编号对齐。留空时保留原行序，请自行确认每行对应的样本。
+- 只有 `probability_columns` 指定的列才检查 0 到 1 的范围。可用逗号分隔列名，或在 JSON 中填写列名数组。自检失败时不会生成文件。数据行号从 1 开始，不含表头。
+
 ## 保存模型和预处理器
 
 将「训练模型」的 `fitted` 输出交给 `save_artifacts`。每次保存都会在指定目录下新建一个文件夹，返回这个文件夹的路径。保存的是当前模型。用某一折训练时，保存的就是这一折的模型。需要全量模型时，先用完整训练表拟合。
