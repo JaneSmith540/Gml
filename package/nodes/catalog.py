@@ -18,6 +18,8 @@ from .prepare import definition as prepare
 from .prepare.execute import prepare_table
 from .profile import definition as profile
 from .profile.execute import profile_table
+from .select import definition as select
+from .select.execute import select_columns
 from .split import definition as split
 from .split.execute import split_table
 from .stack import definition as stack
@@ -34,6 +36,8 @@ def bind(kind: str, directory=None):
         return sample.SPEC, first_rows
     if kind == profile.TYPE:
         return profile.SPEC, profile_table
+    if kind == select.TYPE:
+        return select.SPEC, select_columns
     if kind == prepare.TYPE:
         return prepare.SPEC, prepare_table
     if kind == split.TYPE:

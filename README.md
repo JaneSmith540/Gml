@@ -44,6 +44,21 @@ print(profile_table(data).select("列名", "空值数", "唯一值数", "平均�
 
 「分数」有 1 个空值，另两个数的平均值是 20。统计时把浮点数 `NaN` 也算作空值，计算唯一值数时跳过空值。文字列不计算平均值。
 
+## 选列与改名
+
+用 `table.SelectColumns@1` 从 `data` 选出需要的列。每一对先写原列名，再写新列名。两者相同就保留原名。列的顺序由列表决定，省略 `columns` 时保留整张表。
+
+```python
+import polars as pl
+from package.nodes.select.execute import select_columns
+
+data = pl.DataFrame({"编号": ["007"], "分数": [80], "备注": ["已核对"]})
+columns = {"pairs": [["分数", "score"], ["编号", "编号"]]}
+print(select_columns(data, columns=columns).rows())
+```
+
+结果为 `[(80, '007')]`，两列依次是 `score` 和「编号」。选列或改名会保留切片的原行号。要让每一折都使用相同的新列，请在「划分数据」之前选列。在切片上改列时，后续处理只使用当前切片。
+
 ## 按行追加两张表
 
 假设两个月的记录分别保存在两张表里，列的顺序不同。用「按行追加」按列名对齐，第一张表的记录在前，第二张表的记录在后。
