@@ -397,6 +397,32 @@ with TemporaryDirectory() as root:
 
 模型文件不附带原始表、验证表或缓存预测，加载后用于预测新数据。请使用相同版本的 GML 和相关依赖。加载 joblib 文件可能执行代码，请只加载可信来源的文件。
 
+## 保存预测表和评估指标
+
+默认保存模型时不会计算预测。需要同时保存预测和评分时，用 `include_predictions=True`。下面的例子中，模型由全部 150 行训练得到，评估用的是 5 折的折外预测。
+
+```python
+import json
+from tempfile import TemporaryDirectory
+from package.nodes.sklearn.execute import sklearn_dataset
+from package.nodes.train.execute import fit_table
+from package.runtime.artifacts import save_artifacts
+
+model = fit_table(sklearn_dataset(dataset="load_iris"))
+with TemporaryDirectory() as root:
+    folder = save_artifacts(model, directory=root, include_predictions=True)
+    info = json.loads((folder / "metadata.json").read_text("utf-8"))
+    print(info["prediction_rows"], info["folds"])
+```
+
+| 文件 | 保存内容 |
+|---|---|
+| `predictions.csv` | 逐行预测。分类任务还包含各类别的概率。 |
+| `metrics.json` | 有实际值时，保存这张预测表的整体指标。 |
+| `fold_scores.csv` | 有折号和实际值时，保存每折行数和指标。 |
+
+已有预测表或评估结果时，直接传给 `save_artifacts(value, directory=folder)` 即可。传表只保存表，传评估结果只保存指标。每次另附一份 `metadata.json`。预测表可能含有真实标签和样本编号，请按需保存。
+
 ## 检查一条工作流
 
 下面的示例用两个模型和一块「合并列」演示连线检查。在项目根目录运行 `python`，将下面的代码粘贴到 Python 3.11 解释器。检查工作流只用到标准库。
