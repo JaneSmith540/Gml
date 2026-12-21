@@ -10,7 +10,7 @@ def check_request(action, request):
     fields = {
         "run": {"graph", "target", "workspace"},
         "run-all": {"graph", "workspace"},
-        "page": {"runId", "offset", "workspace", "target"},
+        "page": {"runId", "offset", "workspace", "target", "fold"},
         "reset": set(),
     }
     if action not in fields:

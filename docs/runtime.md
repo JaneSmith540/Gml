@@ -52,7 +52,7 @@ print(page["tables"][0]["rows"])
 |---|---|---|
 | `run` | `workspace`、`graph`、`target` | 运行到指定拼图或出口，返回 `runId`、执行记录和第一页预览 |
 | `run-all` | `workspace`、`graph` | 一次运行所有分支，返回可查看的 `targets` 和最后一块拼图的预览 |
-| `page` | `workspace`、`runId`、`offset`、可选的 `target` | 从最近一次运行中选取结果，每页最多 25 行 |
+| `page` | `workspace`、`runId`、`offset`、可选的 `target` 和 `fold` | 从最近一次运行中选取结果，每页最多 25 行。折号从 1 开始 |
 | `reset` | 空对象 | 停止进程，释放所有起点的结果。下次运行时启动进程 |
 
 三个起点 `sklearn`、`local`、`empty` 各有独立会话。同一起点完成下一次运行后，上一次的运行编号失效。翻页不会重复执行工作流。

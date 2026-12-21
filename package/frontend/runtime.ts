@@ -62,8 +62,8 @@ export function useRuntime(workspace: Start, graph: Workflow) {
     close: () => setState(undefined),
     run: (target: string) => request('run', { workspace, graph, target }),
     runAll: () => request('run-all', { workspace, graph }),
-    page: (offset: number) => request('page', {
-      workspace, runId: current?.result?.runId, target: current?.result?.target, offset,
+    page: (offset: number, fold?: number) => request('page', {
+      workspace, runId: current?.result?.runId, target: current?.result?.target, offset, fold,
     }),
     view: (target: string) => request('page', { workspace, runId: current?.result?.runId, target, offset: 0 }),
     reset: () => {
