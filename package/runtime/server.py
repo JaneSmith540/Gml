@@ -87,6 +87,7 @@ class _Handler(BaseHTTPRequestHandler):
             if self.path not in (
                 "/api/run",
                 "/api/run-all",
+                "/api/columns",
                 "/api/page",
                 "/api/reset",
                 "/api/python/generate",

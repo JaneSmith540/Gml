@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react'
+import { ColumnPicker, columnMode, useColumns, type ColumnInput } from './ColumnPicker'
 import { FilePicker } from './FilePicker'
 import { canUpload } from './runtime'
-import type { Block, Param, Piece } from './workflow.ts'
+import type { Start } from './starter'
+import type { Block, Param, Piece, Workflow } from './workflow.ts'
 
 type Props = {
   id: string
-  block: Block
+  graph: Workflow
+  workspace?: Start
+  busy: boolean
   piece: Piece
   change: (patch: Partial<Block>) => void
 }
@@ -37,9 +41,9 @@ function readValue(text: string, field: Field) {
   return { value: text }
 }
 
-type FieldProps = { id: string; field: Field; value: unknown; save: (value: unknown) => void }
+type FieldProps = { id: string; field: Field; value: unknown; save: (value: unknown) => void; picker?: ColumnInput }
 
-function Parameter({ id, field, value, save }: FieldProps) {
+function Parameter({ id, field, value, save, picker }: FieldProps) {
   const { kind, options, optionLabels } = field
   const text = kind === 'kwargs' ? JSON.stringify(value ?? {}, null, 2) : String(value ?? '')
   const [draft, setDraft] = useState<string>()
@@ -83,13 +87,15 @@ function Parameter({ id, field, value, save }: FieldProps) {
   return <div className="field">
     <label htmlFor={id}>{field.label}</label>
     {control}
+    {picker && !parsed?.error && <ColumnPicker {...picker} value={value} save={save} />}
     {parsed?.error && <small role="alert">{parsed.error} 此项尚未应用。</small>}
     {kind === 'file' && !canUpload && <small>只填数据目录中的文件名。运行时用 --data-dir 指定目录。</small>}
     {field.help && <small>{field.help}</small>}
   </div>
 }
 
-export function Parameters({ id, block, piece, change }: Props) {
+export function Parameters({ id, graph, workspace, busy, piece, change }: Props) {
+  const block = graph.nodes[id]
   const method = block.params?.method ?? piece.params.method?.default
   const algorithm = block.params?.algorithm ?? piece.params.algorithm?.default
   const fields = Object.entries(piece.params).filter(([name]) => {
@@ -99,10 +105,16 @@ export function Parameters({ id, block, piece, change }: Props) {
       if (name === 'seed') return method !== 'time_rolling_window'
     }
     return !(block.type === 'table.Fit@1' && name === 'max_depth' && algorithm === 'linear')
-  })
-  return fields.map(([name, field]) => (
-    <Parameter key={`${id}:${block.type}:${name}`} id={`param-${id}-${name}`} field={field}
-      value={block.params?.[name] ?? field.default}
-      save={value => change({ params: { ...block.params, [name]: value } })} />
-  ))
+  }).map(([name, field]) => ({ name, field, mode: columnMode(block, name, field) }))
+  const hasColumns = fields.some(({ mode }) => mode)
+  const { trigger, columns } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
+  return <>
+    {trigger}
+    {fields.map(({ name, field, mode }) => (
+      <Parameter key={`${id}:${block.type}:${name}`} id={`param-${id}-${name}`} field={field}
+        value={block.params?.[name] ?? field.default}
+        picker={mode && columns ? { mode, source: columns, pieceType: block.type } : undefined}
+        save={value => change({ params: { ...block.params, [name]: value } })} />
+    ))}
+  </>
 }

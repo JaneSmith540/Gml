@@ -5,7 +5,12 @@ from functools import cached_property
 import json
 from os import fstat
 
+import polars as pl
+
+from package.nodes.export.definition import TYPE as EXPORT
 from package.shared._error.files import open_table
+from package.shared._error.preview import columns_unavailable, export_in_path
+from package.shared.preprocessing import Prepared
 from package.shared.protocol.workflow import ref_id
 
 from .run import _read_output, _run
@@ -67,13 +72,25 @@ class WorkflowSession:
         """执行所有分支，按依赖顺序返回每个拼图的结果。"""
         return self._execute(graph, None, all_nodes=True)
 
-    def _execute(self, graph, target, *, all_nodes=False):
+    def columns(self, graph: dict, *, target: str) -> dict:
+        """运行到所选上游，仅返回可选列名与已指定的目标列。"""
+        value = self._execute(graph, target, reading_columns=True)
+        if isinstance(value, pl.DataFrame):
+            return {"columns": value.columns}
+        if isinstance(value, Prepared):
+            return {"columns": value.train.columns, "target": value.target}
+        columns_unavailable(ref_id(target))
+
+    def _execute(self, graph, target, *, all_nodes=False, reading_columns=False):
         self.executed = []
         self.reused = []
         staged = {}
 
         def wrap(key, fn, cacheable):
             node = graph["nodes"][key]
+            # 在生成执行计划时检查整条依赖链，不能为列名查询写出文件。
+            if reading_columns and node["type"] == EXPORT:
+                export_in_path(key)
 
             def compute(**kwargs):
                 config = _config(node)
