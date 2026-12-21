@@ -25,8 +25,12 @@ class ClipboardTests(CanvasCase):
         self.addCleanup(thread.join)
         self.addCleanup(server.shutdown)
         page = self.context.new_page()
+        page.bring_to_front()
         page.goto(f"http://{server.address}/?template={template}")
-        expect(page.locator('.react-flow__node[data-id="source"]')).to_be_visible()
+        # React Flow 完成首次尺寸测量后，拼图才可见并能接收点击。
+        expect(page.locator('.react-flow__node[data-id="source"]')).to_be_visible(
+            timeout=15_000
+        )
         return page
 
     def nodes(self, count):
@@ -42,7 +46,9 @@ class ClipboardTests(CanvasCase):
         local.locator('.react-flow__node[data-id="profile"]').click(
             modifiers=["Control"]
         )
+        expect(local.locator(".piece.active")).to_have_count(2)
         local.keyboard.press("Control+c")
+        expect(local.get_by_text("已复制 2 块拼图")).to_be_visible()
         self.page.bring_to_front()
         self.page.keyboard.press("Control+v")
         after = self.nodes(8)
