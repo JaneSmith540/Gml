@@ -2,10 +2,10 @@ import { useCanvasHistory } from './useCanvasHistory'
 import { editingText, useCanvasClipboard } from './useCanvasClipboard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
-import { Braces, Check, Code2, CopyPlus, Folder, Play, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
+import { Braces, Check, Code2, CopyPlus, FileArchive, Folder, Play, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
 import { copyPieces, pastePieces } from './selection'
 import { ResultPanel } from './ResultPanel'
-import { useRuntime } from './runtime'
+import { downloadBundle, useRuntime } from './runtime'
 import { Board } from './Board'
 import { BoardMenu, type MenuLocation } from './BoardMenu'
 import { WorkflowPanel, type Language } from './WorkflowPanel'
@@ -55,7 +55,8 @@ function Workspace({ catalog, start, switchTo }: Props) {
   const { screenToFlowPosition, fitView } = useReactFlow()
   const { graph, selected, select, move, apply, canUndo, canRedo } = useCanvasHistory(initial.graph, catalog, warn)
   const runtime = useRuntime(start, graph)
-  const locked = Boolean(editing) || runtime.busy
+  const [packing, setPacking] = useState(false)
+  const locked = Boolean(editing) || runtime.busy || packing
   const hasPanel = Boolean(runtime.result)
   function resultName(ref: string) {
     const [key, output] = ref.split('.')
@@ -68,6 +69,19 @@ function Workspace({ catalog, start, switchTo }: Props) {
     if (exports.length && !window.confirm(`全部运行会执行 ${exports.length} 块「导出文件」并写入 CSV。继续吗？`)) return
     warn('')
     void runtime.runAll()
+  }
+  async function exportBundle() {
+    const custom = Object.values(graph.nodes).some(node => node.type.startsWith('custom.'))
+    if (custom && !window.confirm('运行包将包含用到的自定义拼图源码，不附带数据文件或训练好的模型。确认导出吗？')) return
+    warn('')
+    setPacking(true)
+    try {
+      await downloadBundle(graph)
+    } catch (e) {
+      warn(e instanceof TypeError ? '下载中断，请重新导出运行包。' : (e as Error).message)
+    } finally {
+      setPacking(false)
+    }
   }
   const alert = notice || runtime.error
   useEffect(() => {
@@ -182,13 +196,18 @@ function Workspace({ catalog, start, switchTo }: Props) {
       {runtime.enabled && <button aria-label="重启内核" title="重启内核" onClick={runtime.reset} disabled={locked}>
         <RotateCw /><span>重启内核</span>
       </button>}
-      {runtime.enabled && <button aria-label="Python" disabled={locked} onClick={() => { showLibrary(false); setEditing('Python') }}>
+      {runtime.enabled && <button aria-label="Python" title="编辑 Python" disabled={locked} onClick={() => { showLibrary(false); setEditing('Python') }}>
         <Code2 />Python
       </button>}
-      <button aria-label="JSON" disabled={locked} onClick={() => { showLibrary(false); setEditing('JSON') }}>
+      <button aria-label="JSON" title="编辑 JSON" disabled={locked} onClick={() => { showLibrary(false); setEditing('JSON') }}>
         <Braces />JSON
       </button>
-      {runtime.enabled && <button className="run-all" aria-label="全部运行"
+      {runtime.enabled && <button aria-label="导出运行包"
+        title={editing ? '请先应用草稿或返回画布' : '导出运行包（ZIP），不附带数据文件或训练好的模型'}
+        disabled={locked || !Object.keys(graph.nodes).length} onClick={exportBundle}>
+        <FileArchive />{packing ? '正在打包…' : '导出运行包'}
+      </button>}
+      {runtime.enabled && <button className="run-all" aria-label="全部运行" title="全部运行"
         disabled={locked || !Object.keys(graph.nodes).length} onClick={runAll}>
         <Play />{runtime.busy ? '请稍候…' : '全部运行'}
       </button>}

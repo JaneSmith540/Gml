@@ -17,6 +17,7 @@ from package.shared._error import http as checks
 from package.shared._error.files import check_table_name
 from package.shared.protocol.workflow import as_object, decode
 
+from .bundle import build_bundle
 from .kernel import LocalKernel
 from .python_view import generate_python, parse_python
 
@@ -102,6 +103,7 @@ class _Handler(BaseHTTPRequestHandler):
                 "/api/page",
                 "/api/save",
                 "/api/download",
+                "/api/bundle",
                 "/api/reset",
                 "/api/python/generate",
                 "/api/python/parse",
@@ -110,6 +112,10 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             length = checks.body_length(self.headers, "application/json", 1024**2)
             payload = decode(self.rfile.read(length))
+            if self.path == "/api/bundle":
+                as_object(payload, "导出运行包", {"graph"})
+                self._download("bundle", payload, "application/zip", "gml-workflow.zip")
+                return
             if self.path == "/api/download":
                 self._download(
                     "download", payload, "text/csv; charset=utf-8", "data.csv"
@@ -136,7 +142,10 @@ class _Handler(BaseHTTPRequestHandler):
     def _download(self, action, payload, content_type, name):
         # 临时目录由服务逐次创建，和页面能提供的请求字段分开传递。
         with TemporaryDirectory(prefix="gml-download-") as directory:
-            result = self.server.kernel.request(action, payload, transfer=directory)
+            if action == "bundle":
+                result = build_bundle(payload.get("graph"), directory)
+            else:
+                result = self.server.kernel.request(action, payload, transfer=directory)
             path = Path(directory) / result["file"]
             with path.open("rb") as stream:
                 self.send_response(200)
