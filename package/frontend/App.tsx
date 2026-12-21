@@ -1,7 +1,8 @@
 import { useCanvasHistory } from './useCanvasHistory'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
-import { Braces, Check, Code2, Folder, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
+import { Braces, Check, Code2, CopyPlus, Folder, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
+import { copyPieces, pastePieces } from './selection'
 import { ResultPanel } from './ResultPanel'
 import { useRuntime } from './runtime'
 import { Board } from './Board'
@@ -10,7 +11,7 @@ import { Library } from './Library'
 import { Inspector } from './Inspector'
 import { position, starter, title, type Start } from './starter'
 import { connect, disconnect, links, parseWorkflow, removeBlocks,
-  type Catalog, type Link, type Point } from './workflow'
+  type Catalog, type Link, type Point, type Workflow } from './workflow'
 
 const key = (start: Start) => 'gml.canvas.' + start
 
@@ -88,6 +89,17 @@ function Workspace({ catalog, start, switchTo }: Props) {
     apply(removeBlocks(graph, selected), [])
   }
 
+  function insert(fragment: Workflow, point?: Point) {
+    try {
+      const next = pastePieces(graph, fragment, point)
+      if (next.ids.length) apply(next.graph, next.ids)
+    } catch (e) { warn((e as Error).message) }
+  }
+
+  function duplicate() {
+    insert(copyPieces(graph, selected))
+  }
+
   useEffect(() => {
     if (editing) return
     function handle(e: KeyboardEvent) {
@@ -103,6 +115,9 @@ function Workspace({ catalog, start, switchTo }: Props) {
       if (key === 'a') {
         e.preventDefault()
         select(Object.keys(graph.nodes))
+      } else if (key === 'd' && selected.length && !e.shiftKey) {
+        e.preventDefault()
+        if (!e.repeat) duplicate()
       } else if (key === 'z' || key === 'y') {
         e.preventDefault()
         move(e.shiftKey || key === 'y' ? 1 : -1)
@@ -168,6 +183,7 @@ function Workspace({ catalog, start, switchTo }: Props) {
             <button className="primary" onClick={() => showLibrary(!library)}><Plus />添加拼图</button>
             <button disabled={!canUndo} aria-label="撤销" title="撤销 Ctrl+Z" onClick={() => move(-1)}><Undo2 /></button>
             <button disabled={!canRedo} aria-label="重做" title="重做 Ctrl+Shift+Z" onClick={() => move(1)}><Redo2 /></button>
+            {selected.length > 0 && <button aria-label="创建副本" title="创建副本 Ctrl+D" onClick={duplicate}><CopyPlus /></button>}
             {selected.length > 1 && <button onClick={remove}><Trash2 />删除 {selected.length} 块</button>}
           </div>
           {!Object.keys(graph.nodes).length && <button className="first" onClick={() => showLibrary(true)}>

@@ -52,7 +52,8 @@ export function caption(block: Block, piece: Piece) {
 }
 
 export function position(graph: Workflow, id: string, index: number) {
-  return graph.layout?.[id] ?? { x: (index % 3) * 350, y: Math.floor(index / 3) * 245 }
+  if (graph.layout && Object.hasOwn(graph.layout, id)) return graph.layout[id]
+  return { x: (index % 3) * 350, y: Math.floor(index / 3) * 245 }
 }
 
 type Socket = { key: string; label: string; slot: string; index?: number }
