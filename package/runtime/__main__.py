@@ -16,7 +16,7 @@ def main():
         "--data-dir", dest="directory", help="读取已有目录中的文件，停用临时上传"
     )
     parser.add_argument(
-        "--output-dir", dest="output_directory", help="允许「导出文件」写入的目录"
+        "--output-dir", dest="output_directory", help="保存工件和「导出文件」使用的目录"
     )
     parser.add_argument(
         "--timeout", type=int, default=300, help="内核计算时限，单位为秒"

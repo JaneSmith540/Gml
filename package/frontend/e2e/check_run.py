@@ -17,11 +17,14 @@ from package.runtime.server import create_server
 
 class ServiceCase(CanvasCase):
     use_directory = False
+    use_output = False
 
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         server = create_server(
-            port=0, directory=self.root if self.use_directory else None
+            port=0,
+            directory=self.root if self.use_directory else None,
+            output_directory=self.root if self.use_output else None,
         )
         self.addCleanup(server.server_close)
         thread = Thread(target=server.serve_forever, daemon=True)

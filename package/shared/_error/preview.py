@@ -21,6 +21,14 @@ def unavailable_fold() -> NoReturn:
     )
 
 
+def unavailable_table() -> NoReturn:
+    raise GmlError(
+        "TABLE_UNAVAILABLE",
+        "当前结果没有这张表。请从预览中选择数据表、切片、特征表或各折得分。",
+        field="table",
+    )
+
+
 def columns_unavailable(key: str) -> NoReturn:
     raise GmlError(
         "COLUMNS_UNAVAILABLE",

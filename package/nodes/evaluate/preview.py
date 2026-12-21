@@ -21,14 +21,18 @@ def summary(result: Report) -> str:
     return f"均方根误差 {result.metrics['rmse']:.4g}"
 
 
-def preview(result: Report, offset: int = 0, limit: int = 25) -> dict:
-    folds = result.folds.rename(
+def folds_table(result: Report):
+    """各折得分在预览和整表导出时使用相同的列名。"""
+    return result.folds.rename(
         {k: _LABELS[k] for k in result.folds.columns if k in _LABELS}
     )
+
+
+def preview(result: Report, offset: int = 0, limit: int = 25) -> dict:
     return {
         "summary": summary(result),
         "task": result.task,
         "metrics": result.metrics.copy(),
         "stats": [{"label": _LABELS[k], "value": v} for k, v in result.metrics.items()],
-        "folds": table_preview(folds, offset, limit),
+        "folds": table_preview(folds_table(result), offset, limit),
     }

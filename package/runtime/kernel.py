@@ -11,6 +11,7 @@ from package.shared._error.parameters import check_integer
 from .comparison import compare_reports
 from .engine import WorkflowSession
 from .preview import preview_result
+from .save import save_result
 
 PAGE_SIZE = 25
 
@@ -22,7 +23,7 @@ class _Workspace:
         )
         self.latest = None
 
-    def handle(self, action, request):
+    def handle(self, action, request, transfer=None):
         if action == "columns":
             # 配置参数时可查询上游列名，同时保留结果面板正在翻阅的那次运行。
             return self.session.columns(
@@ -54,8 +55,17 @@ class _Workspace:
             }
             offset = 0
         else:
-            # 翻页只读取本次结果，不能再次执行训练或导出。
+            # 翻页和保存共用运行编号，不能再次执行训练或导出。
             checks.require_page(self.latest, request.get("runId"))
+            if action == "save":
+                target = request.get("target")
+                checks.require_result(self.latest["values"], target)
+                return save_result(
+                    self.latest["values"][target],
+                    request,
+                    directory=self.session.output_directory,
+                    transfer=transfer,
+                )
             target = request.get("target", self.latest["target"])
             checks.require_result(self.latest["values"], target)
             offset = request.get("offset")
@@ -79,11 +89,11 @@ def _serve(connection, directory, output_directory):
     workspaces = {}
     with connection, checks.serving():
         while True:
-            action, request = json.loads(connection.recv_bytes())
+            action, request, transfer = json.loads(connection.recv_bytes())
             key = request.get("workspace", "empty")
             if key not in workspaces:
                 workspaces[key] = _Workspace(directory, output_directory)
-            reply = checks.reply(workspaces[key].handle, action, request)
+            reply = checks.reply(workspaces[key].handle, action, request, transfer)
             connection.send_bytes(json.dumps(reply, allow_nan=False).encode())
 
 
@@ -131,7 +141,7 @@ class LocalKernel:
         with self._lock:
             self._stop()
 
-    def request(self, action, payload):
+    def request(self, action, payload, *, transfer=None):
         checks.check_request(action, payload)
         with checks.exclusive(self._lock):
             if action == "reset":
@@ -142,7 +152,7 @@ class LocalKernel:
                     self._stop()
                     self._start()
                 self._connection.send_bytes(
-                    json.dumps([action, payload], allow_nan=False).encode()
+                    json.dumps([action, payload, transfer], allow_nan=False).encode()
                 )
                 checks.check_response(self._connection, self.timeout)
                 message = json.loads(self._connection.recv_bytes())

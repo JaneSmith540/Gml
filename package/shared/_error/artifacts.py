@@ -17,6 +17,14 @@ def require_type(value, expected, label):
         )
 
 
+def invalid_selection():
+    raise GmlError(
+        "INVALID_ARTIFACT_SELECTION",
+        "请选择当前结果提供的保存方式。切换拼图后请重新选择。",
+        field="kind",
+    )
+
+
 def check_table(data):
     require_type(data, pl.DataFrame, "数据表")
     if not data.width:

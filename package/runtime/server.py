@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import secrets
+from shutil import copyfileobj
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote
 from uuid import uuid4
@@ -16,13 +17,15 @@ from .kernel import LocalKernel
 from .python_view import generate_python, parse_python
 
 
-def _assets(root, token, upload):
+def _assets(root, token, upload, output):
     # 只从构建目录预载页面和前端资源，请求路径不参与文件系统寻址。
     index = root / "index.html"
     checks.check_static(index)
     meta = f'<meta name="gml-token" content="{token}">'
     if upload:
         meta += '<meta name="gml-upload" content="enabled">'
+    if output:
+        meta += '<meta name="gml-output" content="enabled">'
     html = index.read_text(encoding="utf-8").replace("<head>", "<head>" + meta, 1)
     files = {"/": ("text/html; charset=utf-8", html.encode())}
     types = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
@@ -89,6 +92,7 @@ class _Handler(BaseHTTPRequestHandler):
                 "/api/run-all",
                 "/api/columns",
                 "/api/page",
+                "/api/save",
                 "/api/reset",
                 "/api/python/generate",
                 "/api/python/parse",
@@ -97,6 +101,9 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             length = checks.body_length(self.headers, "application/json", 1024**2)
             payload = decode(self.rfile.read(length))
+            if self.path == "/api/save" and self.server.kernel.output_directory is None:
+                self._download("save", payload, "application/zip", "artifact.zip")
+                return
             # 草稿转换只读拼图声明，独立于内核的运行状态和最近一次结果。
             if self.path == "/api/python/generate":
                 as_object(payload, "生成请求", {"graph"})
@@ -111,6 +118,24 @@ class _Handler(BaseHTTPRequestHandler):
             else:
                 response = self.server.kernel.request(self.path[5:], payload)
             self._json(200, response)
+
+    def _download(self, action, payload, content_type, name):
+        # 临时目录由服务逐次创建，和页面能提供的请求字段分开传递。
+        with TemporaryDirectory(prefix="gml-download-") as directory:
+            result = self.server.kernel.request(action, payload, transfer=directory)
+            path = Path(directory) / result["file"]
+            with path.open("rb") as stream:
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header(
+                    "Content-Disposition", f'attachment; filename="{name}"'
+                )
+                self.send_header("Content-Length", str(path.stat().st_size))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+                self.end_headers()
+                copyfileobj(stream, self.wfile, length=1024**2)
 
     def _upload(self):
         length = checks.body_length(
@@ -146,7 +171,7 @@ def create_server(
     directory = checks.directory(directory, "数据目录")
     output = checks.directory(output_directory, "导出目录")
     token = secrets.token_urlsafe(32)
-    assets = _assets(root, token, directory is None)
+    assets = _assets(root, token, directory is None, output is not None)
     server = _Server(("127.0.0.1", port), _Handler)
     server.token = token
     server.assets = assets

@@ -3,6 +3,7 @@
 import polars as pl
 
 from package.nodes.evaluate.execute import Report
+from package.nodes.evaluate.preview import folds_table
 from package.nodes.evaluate.preview import preview as report_preview
 from package.nodes.prepare.preview import preview as feature_preview
 from package.nodes.split.execute import Split
@@ -10,9 +11,14 @@ from package.nodes.split.preview import preview as split_preview
 from package.nodes.train.preview import preview as model_preview
 from package.shared import table_preview
 from package.shared._error.parameters import check_integer
-from package.shared._error.preview import unavailable_fold, unsupported_result
+from package.shared._error.preview import (
+    unavailable_fold,
+    unavailable_table,
+    unsupported_result,
+)
 from package.shared.folds import FoldSource
 from package.shared.preprocessing import Prepared, Preprocessor
+from package.shared.rows import changed_columns, take_rows
 from package.shared.training import Fitted, TrainingResult
 
 
@@ -50,7 +56,9 @@ def _fold_view(value, fold):
         else:
             first, second = source.plan.indices(fold)
             rows = first if value.fold_side == "first" else second
-            value = source.data[value.columns][rows]
+            part = take_rows(source.data, rows, columns=value.columns)
+            part.target, part.task = value.target, value.task
+            value = part
         return value, {"fold": fold, "folds": source.plan.folds}
 
     total = 0
@@ -64,12 +72,40 @@ def _fold_view(value, fold):
         return value, {}
     if fold is not None:
         check_integer("fold", fold, "预览折", 1, total)
-        selected = pl.col("折号") == fold
         if isinstance(value, Report):
-            value = Report(value.task, value.metrics, value.folds.filter(selected))
+            value = Report(
+                value.task, value.metrics, value.folds.filter(pl.col("折号") == fold)
+            )
         else:
-            value = value.filter(selected)
+            selected = value["折号"] == fold
+            part = value.filter(selected)
+            if hasattr(value, "row_ids"):
+                part.row_ids = value.row_ids.filter(selected)
+            part.target = getattr(value, "target", "")
+            part.task = getattr(value, "task", "auto")
+            value = part
     return value, {"fold": fold, "folds": total, "allowAllFolds": True}
+
+
+def result_table(value, *, table: str, fold=None) -> pl.DataFrame:
+    """按预览选择取整表，保留列类型和行号，不访问未展示的对象属性。"""
+    value, _ = _fold_view(value, fold)
+    if isinstance(value, pl.DataFrame) and table == "table":
+        return value
+    if isinstance(value, Split):
+        if table == "first":
+            return value.first
+        if table == "second":
+            return value.second
+    if isinstance(value, Prepared):
+        # 只传递与特征逐行对应的编号，不把原始列或目标值拼回特征表。
+        if table == "train":
+            return changed_columns(value.data, value.train)
+        if table == "valid" and value.valid is not None:
+            return changed_columns(value.other, value.valid)
+    if isinstance(value, Report) and table == "folds" and value.folds.height:
+        return folds_table(value)
+    unavailable_table()
 
 
 def preview_result(value, *, offset=0, limit=25, fold=None) -> dict:

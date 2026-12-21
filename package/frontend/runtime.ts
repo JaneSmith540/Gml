@@ -6,7 +6,7 @@ import type { Workflow } from './workflow'
 const token = document.querySelector<HTMLMetaElement>('meta[name="gml-token"]')?.content
 export const canUpload = Boolean(token && document.querySelector('meta[name="gml-upload"]'))
 
-export async function send<T>(action: string, data: File | object): Promise<T> {
+async function post(action: string, data: File | object) {
   const headers = new Headers({ 'X-GML-Token': token ?? '' })
   if (data instanceof File) {
     headers.set('Content-Type', 'application/octet-stream')
@@ -14,20 +14,39 @@ export async function send<T>(action: string, data: File | object): Promise<T> {
   } else {
     headers.set('Content-Type', 'application/json')
   }
-  let response, body
+  let response
   try {
     response = await fetch('/api/' + action, {
       method: 'POST', headers, body: data instanceof File ? data : JSON.stringify(data),
     })
-    body = await response.json()
   } catch {
     throw Error('无法连接到本机服务，请检查终端中的启动地址并刷新画布。')
   }
   if (!response.ok) {
-    const { nodeId, message } = body.error
+    const { nodeId, message } = (await response.json()).error
     throw Error(nodeId ? '拼图 ' + nodeId + ' · ' + message : message)
   }
-  return body
+  return response
+}
+
+export async function send<T>(action: string, data: File | object): Promise<T> {
+  return (await post(action, data)).json()
+}
+
+export type SaveChoice = { kind: 'data'; table: string; fold?: number }
+
+async function deliver(response: Response, filename: string) {
+  if (response.headers.get('Content-Type')?.startsWith('application/json')) {
+    const { folder, files } = await response.json()
+    return `已保存到 ${folder} · ${files.join('、')}`
+  }
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
+  return '已请求下载 ' + filename
 }
 
 type State = { signature: string; result?: RunResult; error?: string }
@@ -43,6 +62,19 @@ export function useRuntime(workspace: Start, graph: Workflow) {
   }, [signature, state])
 
   const current = state?.signature === signature ? state : undefined
+  async function save(choice: SaveChoice) {
+    if (busy || !current?.result) throw Error('请等运行结束后再保存。')
+    const { runId, target } = current.result
+    setBusy(true)
+    try {
+      const response = await post('save', { workspace, runId, target, ...choice })
+      const scope = choice.table + (choice.fold ? '-fold-' + choice.fold : '')
+      return await deliver(response, `gml-${target}-${scope}.zip`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function request(action: 'run' | 'run-all' | 'page' | 'reset', payload: object) {
     if (busy) return
     setBusy(true)
@@ -58,6 +90,7 @@ export function useRuntime(workspace: Start, graph: Workflow) {
 
   return {
     enabled: Boolean(token),
+    save,
     busy, result: current?.result, error: current?.error,
     close: () => setState(undefined),
     run: (target: string) => request('run', { workspace, graph, target }),

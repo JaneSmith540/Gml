@@ -233,7 +233,7 @@ function Workspace({ catalog, start, switchTo }: Props) {
               value={runtime.result.target} disabled={runtime.busy} onChange={e => void runtime.view(e.target.value)}>
               {runtime.result.targets.map(ref => <option key={ref} value={ref}>{resultName(ref)} · {ref}</option>)}
             </select> : undefined}
-            busy={runtime.busy} onPage={runtime.page} onClose={runtime.close} />}
+            busy={runtime.busy} onSave={runtime.save} onPage={runtime.page} onClose={runtime.close} />}
           {alert && <div role="alert" className="notice">{alert}<button aria-label="关闭提示"
             onClick={() => notice ? warn('') : runtime.close()}><X /></button></div>}
         </div>
