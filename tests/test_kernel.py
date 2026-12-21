@@ -108,6 +108,26 @@ class KernelTests(unittest.TestCase):
         self.kernel.request("reset", {})
         self.assertEqual(self.execute()["executed"], ["data"])
 
+    def test_read_columns_preserves_page_and_blocks_export_in_path(self):
+        result = self.execute(workspace="empty")
+
+        def columns(target):
+            return self.kernel.request(
+                "columns", {"graph": self.graph, "target": target}
+            )
+
+        self.assertEqual(columns("head"), {"columns": ["编号"]})
+        page = self.kernel.request("page", {"runId": result["runId"], "offset": 25})
+        self.assertEqual(page["target"], "data")
+        self.assertEqual(page["preview"]["tables"][0]["rows"][0], ["025"])
+        self.graph["nodes"]["head"]["inputs"]["data"] = "export"
+        for target in ("export", "head"):
+            with self.assertRaises(GmlError) as caught:
+                columns(target)
+            self.assertEqual(caught.exception.code, "COLUMN_SOURCE_EXPORT")
+            self.assertEqual(caught.exception.node_id, "export")
+        self.assertFalse((self.directory / "data.csv").exists())
+
     def test_timeout_releases_worker_for_the_next_request(self):
         self.kernel.timeout = 0
         with self.assertRaises(GmlError) as caught:

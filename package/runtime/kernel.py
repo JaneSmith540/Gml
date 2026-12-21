@@ -23,6 +23,11 @@ class _Workspace:
         self.latest = None
 
     def handle(self, action, request):
+        if action == "columns":
+            # 配置参数时可查询上游列名，同时保留结果面板正在翻阅的那次运行。
+            return self.session.columns(
+                request.get("graph"), target=request.get("target")
+            )
         if action in ("run", "run-all"):
             graph = request.get("graph")
             if action == "run":
