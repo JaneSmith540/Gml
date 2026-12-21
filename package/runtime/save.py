@@ -5,6 +5,7 @@ from zipfile import ZipFile
 from package.shared._error import artifacts as checks
 
 from .artifacts import save_data
+from .artifacts.model.result import model_kind, save_model_result
 from .preview import result_table
 
 
@@ -14,7 +15,15 @@ def _write(value, request, directory):
             value, table=request.get("table"), fold=request.get("fold")
         )
         return save_data(frame, directory=directory)
-    checks.invalid_selection()
+    kind = model_kind(value)
+    if (
+        not kind
+        or request.get("kind") != kind
+        or "table" in request
+        or "fold" in request
+    ):
+        checks.invalid_selection()
+    return save_model_result(value, directory=directory)
 
 
 def save_result(value, request, *, directory, transfer=None):

@@ -8,6 +8,7 @@ from uuid import uuid4
 from package.shared._error import kernel as checks
 from package.shared._error.parameters import check_integer
 
+from .artifacts.model.result import model_kind
 from .comparison import compare_reports
 from .engine import WorkflowSession
 from .preview import preview_result
@@ -77,6 +78,7 @@ class _Workspace:
             **info,
             "target": target,
             "targets": list(values),
+            "artifactKind": model_kind(values[target]),
             "offset": offset,
             "limit": PAGE_SIZE,
             "preview": preview_result(
