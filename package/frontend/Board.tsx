@@ -53,12 +53,16 @@ export function Board({ catalog, graph, links, selected, select, apply, wire, ad
     }))
   }, [graph, catalog, links, selected, setNodes, apply])
 
+  useEffect(() => {
+    if (selected.length) setLine(undefined)
+  }, [selected])
   useEffect(() => setLine(undefined), [links])
   useEffect(() => {
     if (!line) return
     function removeLine(event: KeyboardEvent) {
       if (event.target instanceof HTMLElement && event.target.closest('input,select,textarea,[contenteditable]')) return
-      if (event.key === 'Delete' && line) {
+      if (event.key === 'Escape') setLine(undefined)
+      if (event.key === 'Delete' && line && !event.defaultPrevented) {
         event.preventDefault()
         wire(line, true)
       }
