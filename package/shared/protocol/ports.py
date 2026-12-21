@@ -26,9 +26,11 @@ class Ports:
     inputs: dict[str, tuple[Port, ...]]
     outputs: dict[str, Port]
     default: str | None
+    advisory: bool = False
 
     @classmethod
     def from_spec(cls, spec):
+        advisory = spec.get("advisory", False)
         accepted = spec.get("accepts", {})
         inputs = {
             name: tuple(_port(value) for value in accepted.get(name, (kind,)))
@@ -36,8 +38,8 @@ class Ports:
         }
         if "outputs" in spec:
             outputs = {name: _port(value) for name, value in spec["outputs"].items()}
-            return cls(inputs, outputs, spec.get("defaultOutput"))
-        return cls(inputs, {"output": _port(spec["output"])}, "output")
+            return cls(inputs, outputs, spec.get("defaultOutput"), advisory)
+        return cls(inputs, {"output": _port(spec["output"])}, "output", advisory)
 
     def accepts(self, name, source: Port):
         return any(option.accepts(source) for option in self.inputs.get(name, ()))
@@ -50,6 +52,8 @@ class Ports:
             },
             "outputs": {key: p.to_dict() for key, p in self.outputs.items()},
         }
+        if self.advisory:
+            result["advisory"] = True
         if self.default:
             result["defaultOutput"] = self.default
         return result

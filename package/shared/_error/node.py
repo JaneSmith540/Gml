@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from typing import NoReturn
+import warnings
 
 from .base import GmlError, NodeError
 
@@ -62,7 +63,7 @@ def check_inputs(inputs, ports, optional=(), multiple=None):
             )
 
 
-def check_connection(ports, port, source, ref):
+def check_connection(ports, port, source, ref, *, advisory=False, warn=False):
     if ports.accepts(port, source):
         return
     expected = [item.to_dict() for item in ports.inputs[port]]
@@ -73,6 +74,18 @@ def check_connection(ports, port, source, ref):
         else "提供 " + "、".join(item["capabilities"]) + " 的模型"
         for item in expected
     ]
+    if ports.advisory or advisory:
+        if (
+            warn
+            and getattr(source, "format", "") != "Any"
+            and not any(item.get("format") == "Any" for item in expected)
+        ):
+            warnings.warn(
+                f"「{ref}」的声明与「{port}」需要的{'或'.join(labels)}不一致，将继续运行。",
+                UserWarning,
+                stacklevel=2,
+            )
+        return
     raise GmlError(
         "INCOMPATIBLE_PORT",
         f"「{ref}」无法接到「{port}」。这里需要{'或'.join(labels)}，请检查上游出口。",

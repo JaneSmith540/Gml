@@ -6,6 +6,7 @@ import json
 from package.shared.protocol.ports import Ports
 
 from .catalog import specifications
+from .custom import use_pieces
 
 
 def _labels(spec, ports, direction, fallback):
@@ -39,4 +40,6 @@ def editor_catalog() -> dict:
 
 
 if __name__ == "__main__":
-    print(json.dumps(editor_catalog(), ensure_ascii=True, allow_nan=False))
+    # 静态资源只编入内置声明。每个项目的自定义拼图随本机服务加载。
+    with use_pieces({}):
+        print(json.dumps(editor_catalog(), ensure_ascii=True, allow_nan=False))

@@ -15,6 +15,25 @@ from package.nodes.select.execute import select_columns as select_columns
 from package.nodes.split.execute import split_table as split_table
 from package.nodes.stack.execute import stack_tables as stack_tables
 from package.nodes.train.execute import fit_table as fit_table
+from package.shared._error.custom import require
+from package.shared._error.node import check_inputs, unknown_type
+
+
+def custom(kind, /, *args, **kwargs):
+    """类型和版本只从本机已登记的拼图中选择。"""
+    if not isinstance(kind, str) or not kind.startswith("custom."):
+        unknown_type(kind)
+    spec, execute = bind(kind)
+    positional = dict(zip(spec["inputs"], args))
+    require(
+        len(positional) == len(args) and positional.keys().isdisjoint(kwargs),
+        "请为每个拼图输入提供一个值，参数请按名称填写。",
+    )
+    values = {**positional, **kwargs}
+    check_inputs(
+        {key: key for key in values if key not in spec["params"]}, spec["inputs"]
+    )
+    return execute(**values)
 
 
 def read_table(*, file="", text_columns=""):

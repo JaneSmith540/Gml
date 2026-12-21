@@ -2,10 +2,12 @@
 
 import polars as pl
 
+from package.nodes.evaluate.definition import TYPE as EVALUATE
 from package.nodes.evaluate.execute import Report
 from package.nodes.evaluate.preview import preview
 from package.nodes.predict.definition import TYPE as PREDICT
 from package.nodes.split.execute import Split
+from package.nodes.train.definition import TYPE as FIT
 from package.shared.protocol.workflow import ref_id
 from package.shared.training import TrainingResult
 
@@ -21,7 +23,7 @@ def _row(nodes, values, key, report):
     value = values[upstream]
     model = estimator = None
     target = actual
-    if isinstance(value, TrainingResult):
+    if isinstance(value, TrainingResult) and nodes[upstream]["type"] == FIT:
         model = upstream
         estimator = type(value.model).__name__
         if actual == "实际值":
@@ -32,7 +34,7 @@ def _row(nodes, values, key, report):
     elif isinstance(value, Split):
         frame = value.first if source.endswith(".first") else value.second
     else:
-        frame = value
+        frame = values.get(source, value)
 
     samples = None
     if isinstance(frame, pl.DataFrame):
@@ -80,7 +82,12 @@ def _group(nodes, values, task, reports):
 
 def compare_reports(graph, results):
     """至少两份评估才显示对比。响应只含指标及来源，不发送样本值。"""
-    reports = {k: v for k, v in results.items() if isinstance(v, Report)}
+    # 只有评估拼图声明了对比所需的实际值、预测列和数据来源。
+    reports = {
+        k: v
+        for k, v in results.items()
+        if isinstance(v, Report) and graph["nodes"].get(k, {}).get("type") == EVALUATE
+    }
     if len(reports) < 2:
         return None
     groups = {}

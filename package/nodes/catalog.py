@@ -1,10 +1,11 @@
-"""只从内置拼图中按版本取出执行入口。工作流不能指定 Python 路径。"""
+"""按版本从内置拼图和本机已登记的拼图中取出执行入口。工作流不能指定 Python 路径。"""
 
 from functools import partial
 from importlib.util import find_spec
 
 from package.shared._error.node import importing_sklearn, unknown_type
 
+from .custom import current_pieces
 from .evaluate import definition as evaluate
 from .evaluate.execute import evaluate_table
 from .export import definition as export
@@ -61,6 +62,8 @@ def specifications():
     """只列出已安装的拼图。读取声明不运行数据源。"""
     for key, (spec, _) in _builtins().items():
         yield key, spec
+    for key, piece in current_pieces().items():
+        yield key, piece.spec
     if find_spec("sklearn") is not None:
         yield "dataset.Sklearn@1", bind("dataset.Sklearn@1")[0]
 
@@ -86,4 +89,6 @@ def bind(kind: str, directory=None, *, output_directory=None):
             from .sklearn.definition import SPEC
             from .sklearn.execute import sklearn_dataset
         return SPEC, sklearn_dataset
+    if kind.startswith("custom.") and (piece := current_pieces().get(kind)):
+        return piece.spec, piece.execute
     unknown_type(kind)
