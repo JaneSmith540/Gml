@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChartNoAxesColumn, ChevronLeft, ChevronRight, History, Maximize2, Minimize2, Table2, X } from 'lucide-react'
 import { ModelComparison, type Comparison } from './ModelComparison'
 import { ResultActions } from './ResultActions'
-import type { SaveChoice } from './runtime'
+import type { ArtifactKind, SaveChoice } from './runtime'
 import type { Workflow } from './workflow'
 import './result.css'
 
@@ -19,6 +19,7 @@ type ResultTable = {
 export type RunResult = {
   runId: string
   targets: string[]
+  artifactKind: ArtifactKind | null
   comparison?: Comparison | null
   target: string
   executed: string[]
@@ -131,8 +132,8 @@ export function ResultPanel({ name, picker, graph, result, busy, onSave, onPage,
       <Names label="本次执行" names={executed} />
       <Names label="复用结果" names={reused} />
     </div> : <>
-      {table && <ResultActions key={JSON.stringify([target, table.key, fold])}
-        table={table} fold={fold} busy={busy} onSave={onSave} />}
+      {(table || result.artifactKind) && <ResultActions key={JSON.stringify([target, table?.key, fold])}
+        kind={result.artifactKind} table={table} fold={fold} busy={busy} onSave={onSave} />}
       {table && <div className="result-pages">
         {folds && folds > 1 && <select aria-label="预览折" title="仅切换预览，不修改划分参数"
           value={fold ?? ''} disabled={busy}

@@ -33,7 +33,8 @@ export async function send<T>(action: string, data: File | object): Promise<T> {
   return (await post(action, data)).json()
 }
 
-export type SaveChoice = { kind: 'data'; table: string; fold?: number }
+export type ArtifactKind = 'model' | 'preprocessor'
+export type SaveChoice = { kind: 'data'; table: string; fold?: number } | { kind: ArtifactKind }
 
 async function deliver(response: Response, filename: string) {
   if (response.headers.get('Content-Type')?.startsWith('application/json')) {
@@ -68,7 +69,8 @@ export function useRuntime(workspace: Start, graph: Workflow) {
     setBusy(true)
     try {
       const response = await post('save', { workspace, runId, target, ...choice })
-      const scope = choice.table + (choice.fold ? '-fold-' + choice.fold : '')
+      const scope = choice.kind === 'data'
+        ? choice.table + (choice.fold ? '-fold-' + choice.fold : '') : choice.kind
       return await deliver(response, `gml-${target}-${scope}.zip`)
     } finally {
       setBusy(false)
