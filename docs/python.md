@@ -57,5 +57,21 @@ print(edited["nodes"]["head"]["params"])
 
 - 首条语句使用 `from package.runtime import steps as ml`。每次赋值定义一个新变量，先写上游，再写下游。
 - 输入可以按顺序传入，也可以写成 `data=source`。其他参数要写名称。值支持文本、有限数字、布尔值、`None`、列表和字符串键字典。
-- 导入只接受 GML 拼图调用。其他导入、循环、函数定义和动态计算不在转换范围内。注释和排版只保留在脚本文本中，画布重新生成代码时使用统一格式。
+- 导入只接受 GML 拼图调用。其他导入、循环、函数定义和动态计算不在转换范围内。
 - 源代码上限为 512 KiB。转出的工作流仍受 256 KiB 和 256 块拼图的限制。
+
+## 保留脚本注释
+
+```python
+# 检查样本
+from package.runtime import steps as ml
+
+# 读取本机文件
+source = ml.read_table(file="样本.csv")  # 每行一笔交易
+# 先检查表头和前三行
+head = ml.first_rows(source, count=3)
+```
+
+把脚本应用到画布后，拼图前的注释和行尾注释会随拼图一起复制或删除。修改参数后再打开 Python，注释依然保留。生成器将跨行调用整理为一行，把调用内部的注释按顺序放在这行之前。只改注释可以复用已计算的结果。
+
+在 JSON 中，拼图的 `comments.before` 是前置注释列表，`comments.inline` 是行尾注释。工作流的同名字段对应导入语句，`comments.after` 保存脚本末尾的注释列表。每条注释以 `#` 开头，只占一行。脚本使用 UTF-8 编码。

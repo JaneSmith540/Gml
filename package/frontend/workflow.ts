@@ -24,8 +24,10 @@ export type Piece = {
 export type Catalog = Record<string, Piece>
 export type Point = { x: number; y: number }
 type Inputs = Record<string, string | string[]>
+type Comments = { before?: string[]; inline?: string }
 export type Block = {
   type: string
+  comments?: Comments
   name?: string
   inputs?: Inputs
   params?: Record<string, unknown>
@@ -33,6 +35,7 @@ export type Block = {
 }
 export type Workflow = {
   schemaVersion: 1
+  comments?: Comments & { after?: string[] }
   nodes: Record<string, Block>
   layout?: Record<string, Point>
 }

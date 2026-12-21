@@ -60,8 +60,12 @@ def _dependencies(key, node, nodes):
     errors.check_node_id(key)
     path = f"nodes.{key}"
     as_object(
-        node, path, {"type", "inputs", "params", "name", "inputCount"}, node_id=key
+        node,
+        path,
+        {"type", "inputs", "params", "name", "inputCount", "comments"},
+        node_id=key,
     )
+    errors.check_comments(node, node_id=key)
     errors.check_node_fields(key, node)
     inputs = as_object(node.get("inputs", {}), f"{path}.inputs", node_id=key)
     parents = []
@@ -78,7 +82,8 @@ def _dependencies(key, node, nodes):
 
 def validate_graph(graph, *, draft=False, target=None) -> list[str]:
     """检查整张图，按依赖顺序返回拼图 ID。具体类型、端口和参数由执行引擎检查。"""
-    as_object(graph, "工作流", {"schemaVersion", "nodes", "layout"})
+    as_object(graph, "工作流", {"schemaVersion", "nodes", "layout", "comments"})
+    errors.check_comments(graph)
     errors.check_version(graph.get("schemaVersion"))
     nodes = as_object(graph.get("nodes"), "nodes")
     errors.check_nodes(nodes, draft=draft, target=target)

@@ -8,6 +8,7 @@ from package.shared._error.workflow import check_node_id
 from package.shared.protocol.workflow import check_graph_size, validate_graph
 
 from ..steps import NAMES
+from .comments import attach_comments
 from .generate import ESCAPE, HEADER, generate_python, variable
 
 KINDS = {name: kind for kind, name in NAMES.items()}
@@ -140,6 +141,7 @@ def parse_python(source: str, *, base=None) -> dict:
             nodes[key] = _node(statement.value, nodes)
             lines[key] = statement.lineno
     graph = {"schemaVersion": 1, "nodes": nodes}
+    attach_comments(source, body, graph)
     if base is not None:
         _keep_layout(graph, base)
     # 复用生成方向的端口和参数检查，确保应用后的画布能再次打开。

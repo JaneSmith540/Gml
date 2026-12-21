@@ -36,6 +36,39 @@ def as_object(value, path, allowed=None, *, node_id=None):
     return value
 
 
+def check_comments(owner, *, node_id=None):
+    if "comments" not in owner:
+        return
+    path = f"nodes.{node_id}.comments" if node_id else "comments"
+    keys = {"before", "inline"} if node_id else {"before", "inline", "after"}
+    comments = as_object(owner["comments"], path, keys, node_id=node_id)
+    for key, value in comments.items():
+        field = f"{path}.{key}"
+        lines = [value] if key == "inline" else value
+        if not isinstance(lines, list) or any(
+            not isinstance(line, str) or not re.fullmatch(r"#[^\r\n\0]*", line)
+            for line in lines
+        ):
+            raise GmlError(
+                "INVALID_COMMENT",
+                f"{field} 的每条注释须以 # 开头且只占一行，inline 使用文本，其余使用列表。",
+                field=field,
+                node_id=node_id,
+            )
+        # Python 可能按文件前两行的编码声明重新解码整个脚本。
+        if not node_id and key == "before":
+            for line in lines[:2]:
+                match = re.search(r"coding[:=][ \t]*([-_.a-zA-Z0-9]+)", line)
+                if match and match[1].lower().replace("_", "-") not in {
+                    "utf8",
+                    "utf-8",
+                    "utf-8-sig",
+                }:
+                    raise GmlError(
+                        "INVALID_COMMENT", "请使用 UTF-8 编码声明。", field=field
+                    )
+
+
 def as_number(value, path, low, high, *, node_id=None):
     if type(value) not in (int, float) or not low <= value <= high:
         raise GmlError(
