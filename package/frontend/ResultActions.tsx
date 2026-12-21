@@ -6,6 +6,7 @@ const destination = document.querySelector('meta[name="gml-output"]') ? '保存�
 const labels = {
   model: { action: '保存模型', scope: '模型和预处理规则' },
   preprocessor: { action: '保存预处理器', scope: '预处理规则' },
+  report: { action: '保存评估结果', scope: '整体指标和全部分折得分' },
 }
 
 type Props = {
@@ -33,7 +34,7 @@ export function ResultActions({ kind, table, fold, busy, onSave }: Props) {
     {notice ? <>
       <span role={notice.failed ? 'alert' : 'status'}>{notice.text}</span>
       <button disabled={busy} aria-label="关闭保存提示" onClick={() => show(undefined)}><X /></button>
-    </> : <span>{scope} · {destination}</span>}
+    </> : <span>{kind === 'report' && table ? '评估含全部折，数据按预览保存' : scope} · {destination}</span>}
     {kind && <button disabled={busy} title={labels[kind].scope} onClick={() => save({ kind })}>
       <Save />{labels[kind].action}
     </button>}

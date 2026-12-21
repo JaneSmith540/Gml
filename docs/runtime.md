@@ -52,7 +52,7 @@ print(page["tables"][0]["rows"])
 |---|---|---|
 | `run` | `workspace`、`graph`、`target` | 运行到指定拼图或出口，返回 `runId`、执行记录和第一页预览 |
 | `run-all` | `workspace`、`graph` | 一次运行所有分支，返回可查看的 `targets` 和最后一块拼图的预览 |
-| `save` | `workspace`、`runId`、`target`、`kind` | `data` 需要 `table`，可传入 `fold`。保存模型或预处理器时使用结果返回的 `artifactKind`，不传表格和折号 |
+| `save` | `workspace`、`runId`、`target`、`kind` | `data` 需要 `table`，可传入 `fold`。模型、预处理器和评估使用结果返回的 `artifactKind`，不传表格和折号 |
 | `columns` | `workspace`、`graph`、`target` | 运行到指定表格或特征出口，只返回列名和特征的目标列。保留当前运行的分页结果 |
 | `page` | `workspace`、`runId`、`offset`、可选的 `target` 和 `fold` | 从最近一次运行中选取结果，每页最多 25 行。折号从 1 开始 |
 | `reset` | 空对象 | 停止进程，释放所有起点的结果。下次运行时启动进程 |
