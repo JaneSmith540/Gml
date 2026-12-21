@@ -12,10 +12,13 @@ def check_request(action, request):
         "run-all": {"graph", "workspace"},
         "columns": {"graph", "workspace", "target"},
         "page": {"runId", "offset", "workspace", "target", "fold"},
+        "save": {"runId", "workspace", "target", "kind", "table", "fold"},
         "reset": set(),
     }
     if action not in fields:
-        raise GmlError("UNKNOWN_ACTION", "请选择运行、查看结果、读取列名或重启内核。")
+        raise GmlError(
+            "UNKNOWN_ACTION", "请选择运行、查看或保存结果、读取列名或重启内核。"
+        )
     as_object(request, "请求", fields[action])
     if request.get("workspace", "empty") not in ("local", "sklearn", "empty"):
         raise GmlError("UNKNOWN_WORKSPACE", "请重新选择工作流起点。", field="workspace")

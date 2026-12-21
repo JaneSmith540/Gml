@@ -33,6 +33,14 @@
   container-type: inline-size;
 }
 .gml-result.expanded { height: 100% }
+.result-actions {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 2px 12px;
+  background: #1c2423; border-bottom: 1px solid var(--line); font-size: 12px;
+}
+.result-actions span { flex: 1 1 110px; color: #bbc8c3; overflow-wrap: anywhere; max-height: 4.7em; overflow: auto }
+.result-actions [role=alert] { color: #ffb399 }
+.gml-result .result-actions button { color: var(--mint); gap: 5px }
+.result-actions button svg { width: 15px; height: 15px }
 .result-bar, .result-pages {
   display: flex;
   align-items: center;

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChartNoAxesColumn, ChevronLeft, ChevronRight, History, Maximize2, Minimize2, Table2, X } from 'lucide-react'
 import { ModelComparison, type Comparison } from './ModelComparison'
+import { ResultActions } from './ResultActions'
+import type { SaveChoice } from './runtime'
 import type { Workflow } from './workflow'
 import './result.css'
 
@@ -40,6 +42,7 @@ type Props = {
   picker?: React.ReactNode
   result: RunResult
   busy: boolean
+  onSave: (choice: SaveChoice) => Promise<string>
   onPage: (offset: number, fold?: number) => void
   onClose: () => void
 }
@@ -78,7 +81,7 @@ function Names({ label, names }: { label: string; names: string[] }) {
   </section>
 }
 
-export function ResultPanel({ name, picker, graph, result, busy, onPage, onClose }: Props) {
+export function ResultPanel({ name, picker, graph, result, busy, onSave, onPage, onClose }: Props) {
   const { target, executed, reused, offset, limit, preview } = result
   const { summary, stats, tables, columns, folds, allowAllFolds } = preview
   const fold = preview.fold ?? undefined
@@ -128,6 +131,8 @@ export function ResultPanel({ name, picker, graph, result, busy, onPage, onClose
       <Names label="本次执行" names={executed} />
       <Names label="复用结果" names={reused} />
     </div> : <>
+      {table && <ResultActions key={JSON.stringify([target, table.key, fold])}
+        table={table} fold={fold} busy={busy} onSave={onSave} />}
       {table && <div className="result-pages">
         {folds && folds > 1 && <select aria-label="预览折" title="仅切换预览，不修改划分参数"
           value={fold ?? ''} disabled={busy}
