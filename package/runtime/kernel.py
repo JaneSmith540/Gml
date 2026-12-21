@@ -9,8 +9,9 @@ from package.shared._error import kernel as checks
 from package.shared._error.parameters import check_integer
 
 from .comparison import compare_reports
+from .download import write_download
 from .engine import WorkflowSession
-from .preview import preview_result
+from .preview import preview_result, result_table
 from .save import artifact_kind, save_result
 
 PAGE_SIZE = 25
@@ -57,17 +58,23 @@ class _Workspace:
         else:
             # 翻页和保存共用运行编号，不能再次执行训练或导出。
             checks.require_page(self.latest, request.get("runId"))
+            target = request.get(
+                "target", self.latest["target"] if action == "page" else None
+            )
+            checks.require_result(self.latest["values"], target)
+            value = self.latest["values"][target]
+            if action == "download":
+                frame = result_table(
+                    value, table=request.get("table"), fold=request.get("fold")
+                )
+                return write_download(frame, transfer)
             if action == "save":
-                target = request.get("target")
-                checks.require_result(self.latest["values"], target)
                 return save_result(
-                    self.latest["values"][target],
+                    value,
                     request,
                     directory=self.session.output_directory,
                     transfer=transfer,
                 )
-            target = request.get("target", self.latest["target"])
-            checks.require_result(self.latest["values"], target)
             offset = request.get("offset")
             check_integer("offset", offset, "起始行", 0, 2**31 - 1)
 

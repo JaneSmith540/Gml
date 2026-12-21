@@ -34,7 +34,7 @@ export async function send<T>(action: string, data: File | object): Promise<T> {
 }
 
 export type ArtifactKind = 'model' | 'preprocessor' | 'report'
-export type SaveChoice = { kind: 'data'; table: string; fold?: number } | { kind: ArtifactKind }
+export type SaveChoice = { kind: 'data' | 'csv'; table: string; fold?: number } | { kind: ArtifactKind }
 
 async function deliver(response: Response, filename: string) {
   if (response.headers.get('Content-Type')?.startsWith('application/json')) {
@@ -68,10 +68,15 @@ export function useRuntime(workspace: Start, graph: Workflow) {
     const { runId, target } = current.result
     setBusy(true)
     try {
-      const response = await post('save', { workspace, runId, target, ...choice })
-      const scope = choice.kind === 'data'
+      const ref = { workspace, runId, target }
+      const scope = 'table' in choice
         ? choice.table + (choice.fold ? '-fold-' + choice.fold : '') : choice.kind
-      return await deliver(response, `gml-${target}-${scope}.zip`)
+      const name = `gml-${target}-${scope}`
+      if (choice.kind === 'csv') {
+        const response = await post('download', { ...ref, table: choice.table, fold: choice.fold })
+        return await deliver(response, name + '.csv')
+      }
+      return await deliver(await post('save', { ...ref, ...choice }), name + '.zip')
     } finally {
       setBusy(false)
     }

@@ -13,6 +13,7 @@ def check_request(action, request):
         "columns": {"graph", "workspace", "target"},
         "page": {"runId", "offset", "workspace", "target", "fold"},
         "save": {"runId", "workspace", "target", "kind", "table", "fold"},
+        "download": {"runId", "workspace", "target", "table", "fold"},
         "reset": set(),
     }
     if action not in fields:

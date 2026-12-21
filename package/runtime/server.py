@@ -93,6 +93,7 @@ class _Handler(BaseHTTPRequestHandler):
                 "/api/columns",
                 "/api/page",
                 "/api/save",
+                "/api/download",
                 "/api/reset",
                 "/api/python/generate",
                 "/api/python/parse",
@@ -101,6 +102,11 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             length = checks.body_length(self.headers, "application/json", 1024**2)
             payload = decode(self.rfile.read(length))
+            if self.path == "/api/download":
+                self._download(
+                    "download", payload, "text/csv; charset=utf-8", "data.csv"
+                )
+                return
             if self.path == "/api/save" and self.server.kernel.output_directory is None:
                 self._download("save", payload, "application/zip", "artifact.zip")
                 return
