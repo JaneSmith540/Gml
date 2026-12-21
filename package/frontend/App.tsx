@@ -2,7 +2,7 @@ import { useCanvasHistory } from './useCanvasHistory'
 import { editingText, useCanvasClipboard } from './useCanvasClipboard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
-import { Braces, Check, Code2, CopyPlus, Folder, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
+import { Braces, Check, Code2, CopyPlus, Folder, Play, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
 import { copyPieces, pastePieces } from './selection'
 import { ResultPanel } from './ResultPanel'
 import { useRuntime } from './runtime'
@@ -57,10 +57,18 @@ function Workspace({ catalog, start, switchTo }: Props) {
   const runtime = useRuntime(start, graph)
   const locked = Boolean(editing) || runtime.busy
   const hasPanel = Boolean(runtime.result)
-  const [resultId, output] = runtime.result?.target.split('.') ?? []
-  const source = graph.nodes[resultId]
-  const piece = source && catalog[source.type]
-  const resultName = source && [title(source, piece), piece.outputLabels[output]].filter(Boolean).join(' · ')
+  function resultName(ref: string) {
+    const [key, output] = ref.split('.')
+    const source = graph.nodes[key]
+    const piece = catalog[source.type]
+    return [title(source, piece), piece.outputLabels[output]].filter(Boolean).join(' · ')
+  }
+  function runAll() {
+    const exports = Object.values(graph.nodes).filter(node => node.type === 'table.Export@1')
+    if (exports.length && !window.confirm(`全部运行会执行 ${exports.length} 块「导出文件」并写入 CSV。继续吗？`)) return
+    warn('')
+    void runtime.runAll()
+  }
   const alert = notice || runtime.error
   useEffect(() => {
     if (!hasPanel || editing) return
@@ -180,6 +188,10 @@ function Workspace({ catalog, start, switchTo }: Props) {
       <button aria-label="JSON" disabled={locked} onClick={() => { showLibrary(false); setEditing('JSON') }}>
         <Braces />JSON
       </button>
+      {runtime.enabled && <button className="run-all" aria-label="全部运行"
+        disabled={locked || !Object.keys(graph.nodes).length} onClick={runAll}>
+        <Play />{runtime.busy ? '请稍候…' : '全部运行'}
+      </button>}
     </header>
     <main>
       {editing ? <WorkflowPanel language={editing} graph={graph} catalog={catalog} onClose={() => setEditing(undefined)}
@@ -216,7 +228,11 @@ function Workspace({ catalog, start, switchTo }: Props) {
           </span>
           {library && <Library catalog={catalog} close={() => showLibrary(false)}
             add={type => add(type, typeof library === 'object' ? library : undefined)} />}
-          {runtime.result && <ResultPanel key={runtime.result.runId} result={runtime.result} name={resultName}
+          {runtime.result && <ResultPanel key={runtime.result.runId} result={runtime.result} name={resultName(runtime.result.target)}
+            picker={runtime.result.targets.length > 1 ? <select className="result-picker" aria-label="查看拼图结果"
+              value={runtime.result.target} disabled={runtime.busy} onChange={e => void runtime.view(e.target.value)}>
+              {runtime.result.targets.map(ref => <option key={ref} value={ref}>{resultName(ref)} · {ref}</option>)}
+            </select> : undefined}
             busy={runtime.busy} onPage={runtime.page} onClose={runtime.close} />}
           {alert && <div role="alert" className="notice">{alert}<button aria-label="关闭提示"
             onClick={() => notice ? warn('') : runtime.close()}><X /></button></div>}

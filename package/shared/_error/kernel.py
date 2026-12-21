@@ -9,7 +9,8 @@ from .workflow import as_object
 def check_request(action, request):
     fields = {
         "run": {"graph", "target", "workspace"},
-        "page": {"runId", "offset", "workspace"},
+        "run-all": {"graph", "workspace"},
+        "page": {"runId", "offset", "workspace", "target"},
         "reset": set(),
     }
     if action not in fields:
@@ -22,6 +23,13 @@ def check_request(action, request):
 def require_page(latest, run_id):
     if latest is None or latest["runId"] != run_id:
         raise GmlError("RESULT_EXPIRED", "这次运行的结果已释放，请重新运行选中的拼图。")
+
+
+def require_result(values, target):
+    if not isinstance(target, str) or target not in values:
+        raise GmlError(
+            "UNKNOWN_RESULT", "请从这次运行已生成的结果中选择。", field="target"
+        )
 
 
 def reply(operation, *args):

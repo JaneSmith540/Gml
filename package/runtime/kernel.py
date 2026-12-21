@@ -22,13 +22,24 @@ class _Workspace:
         self.latest = None
 
     def handle(self, action, request):
-        if action == "run":
-            target = request.get("target")
-            value = self.session.run(request.get("graph"), target=target)
+        if action in ("run", "run-all"):
+            graph = request.get("graph")
+            if action == "run":
+                target = request.get("target")
+                value = self.session.run(graph, target=target)
+                values = {target: value}
+            else:
+                values = self.session.run_all(graph)
+                target = next(reversed(values))
+                # 只列出实际用过的延迟出口，查看结果不会顺便训练或生成预测。
+                for ref in self.session.executed + self.session.reused:
+                    key, dot, name = ref.partition(".")
+                    if dot:
+                        values[ref] = vars(values[key])[name]
             self.latest = {
                 "runId": uuid4().hex,
                 "target": target,
-                "value": value,
+                "values": values,
                 "executed": list(self.session.executed),
                 "reused": list(self.session.reused),
             }
@@ -36,16 +47,20 @@ class _Workspace:
         else:
             # 翻页只读取本次结果，不能再次执行训练或导出。
             checks.require_page(self.latest, request.get("runId"))
+            target = request.get("target", self.latest["target"])
+            checks.require_result(self.latest["values"], target)
             offset = request.get("offset")
             check_integer("offset", offset, "起始行", 0, 2**31 - 1)
 
         info = self.latest.copy()
-        value = info.pop("value")
+        values = info.pop("values")
         return {
             **info,
+            "target": target,
+            "targets": list(values),
             "offset": offset,
             "limit": PAGE_SIZE,
-            "preview": preview_result(value, offset=offset, limit=PAGE_SIZE),
+            "preview": preview_result(values[target], offset=offset, limit=PAGE_SIZE),
         }
 
 

@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from dask import delayed
+from dask import compute, delayed
 
 from package.nodes.catalog import bind, resolve_inputs
 from package.shared._error.node import (
@@ -86,13 +86,21 @@ def run(graph: dict, *, target: str, directory=None, output_directory=None):
 
 
 def _run(
-    graph, target, directory, output_directory, wrap=None, read_output=_read_output
+    graph,
+    target,
+    directory,
+    output_directory,
+    wrap=None,
+    read_output=_read_output,
+    *,
+    all_nodes=False,
 ):
     check_graph_size(graph)
-    require_target(target)
-    end = ref_id(target)
+    if not all_nodes:
+        require_target(target)
+    end = None if all_nodes else ref_id(target)
     order = validate_graph(graph, target=end)
-    needed = {end}
+    needed = set(order) if all_nodes else {end}
     plan = {}
     for key in reversed(order):
         if key in needed:
@@ -113,6 +121,10 @@ def _run(
                 }
             fn = step.fn if wrap is None else wrap(key, step.fn, step.cacheable)
             tasks[key] = delayed(_execute, pure=False)(key, fn, inputs, step.params)
+    if all_nodes:
+        # 一次提交整张任务图，共用上游只计算一次，导出拼图也只写一次。
+        values = compute(*tasks.values(), scheduler="synchronous")
+        return dict(zip(tasks, values, strict=True)), order
     with at_node(end):
         result = _output(target, tasks, plan, read_output)
     return result.compute(scheduler="synchronous"), order

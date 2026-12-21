@@ -1,0 +1,32 @@
+"""全部运行后可以回看不同分支，切换时只读取已有结果。"""
+
+from playwright.sync_api import expect
+
+from check_run import ServiceCase
+
+
+class RunAllTests(ServiceCase):
+    def test_review_branches(self):
+        calls = []
+        self.page.on(
+            "request", lambda request: calls.append(request.url.split("/")[-1])
+        )
+        self.click("全部运行")
+        picker = self.result.get_by_label("查看拼图结果")
+        expect(picker).to_be_visible(timeout=60_000)
+        expect(picker).to_have_value("report")
+        expect(self.result.get_by_text("准确率", exact=True)).to_be_visible()
+        picker.select_option("profile")
+        expect(picker).to_have_value("profile")
+        picker.select_option("fit.predictions")
+        expect(self.result.get_by_role("columnheader", name="预测值")).to_be_visible()
+        picker.select_option("source")
+        expect(self.result).to_contain_text("1–25 / 150 行")
+        self.click("下一页")
+        expect(self.result).to_contain_text("26–50 / 150 行")
+        self.assertEqual(calls.count("run-all"), 1)
+        self.assertEqual(calls.count("page"), 4)
+        self.assertNotIn("run", calls)
+        self.page.get_by_label("工作流起点").select_option("empty")
+        expect(self.result).not_to_be_visible()
+        expect(self.page.get_by_role("button", name="全部运行")).to_be_disabled()

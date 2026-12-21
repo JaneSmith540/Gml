@@ -14,6 +14,7 @@ type ResultTable = {
 
 export type RunResult = {
   runId: string
+  targets: string[]
   target: string
   executed: string[]
   reused: string[]
@@ -29,6 +30,7 @@ export type RunResult = {
 
 type Props = {
   name: string
+  picker?: React.ReactNode
   result: RunResult
   busy: boolean
   onPage: (offset: number) => void
@@ -69,7 +71,7 @@ function Names({ label, names }: { label: string; names: string[] }) {
   </section>
 }
 
-export function ResultPanel({ name, result, busy, onPage, onClose }: Props) {
+export function ResultPanel({ name, picker, result, busy, onPage, onClose }: Props) {
   const { target, executed, reused, offset, limit, preview } = result
   const { summary, stats, tables, columns } = preview
   const [expanded, expand] = useState(false)
@@ -96,7 +98,7 @@ export function ResultPanel({ name, result, busy, onPage, onClose }: Props) {
   return <section className={'gml-result' + (expanded ? ' expanded' : '')} aria-label="运行结果" aria-busy={busy}>
     <div className="result-bar">
       <Table2 size={17} />
-      <code title={target}>{name}</code>
+      {picker ?? <code title={target}>{name}</code>}
       <strong title={summary}>{summary}</strong>
       <button aria-label="运行记录" title={log ? '返回结果' : '查看运行记录'} aria-pressed={log} onClick={() => showLog(!log)}>
         <History /><span>执行 {executed.length} · 复用 {reused.length}</span>

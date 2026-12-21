@@ -43,7 +43,7 @@ export function useRuntime(workspace: Start, graph: Workflow) {
   }, [signature, state])
 
   const current = state?.signature === signature ? state : undefined
-  async function request(action: 'run' | 'page' | 'reset', payload: object) {
+  async function request(action: 'run' | 'run-all' | 'page' | 'reset', payload: object) {
     if (busy) return
     setBusy(true)
     try {
@@ -61,7 +61,11 @@ export function useRuntime(workspace: Start, graph: Workflow) {
     busy, result: current?.result, error: current?.error,
     close: () => setState(undefined),
     run: (target: string) => request('run', { workspace, graph, target }),
-    page: (offset: number) => request('page', { workspace, runId: current?.result?.runId, offset }),
+    runAll: () => request('run-all', { workspace, graph }),
+    page: (offset: number) => request('page', {
+      workspace, runId: current?.result?.runId, target: current?.result?.target, offset,
+    }),
+    view: (target: string) => request('page', { workspace, runId: current?.result?.runId, target, offset: 0 }),
     reset: () => {
       if (window.confirm('重启会清空所有起点的运行结果。画布和已选文件会保留，确定继续吗？')) {
         void request('reset', {})

@@ -31,6 +31,13 @@ small { font-size: 12px; display: block }
 .header select:hover { border-color: #45494d }
 .saved { margin-left: auto; color: var(--muted); font-size: 12px; gap: 5px }
 .saved svg { color: var(--mint) }
+.header .run-all { background: var(--mint); color: #102b21; font-weight: 650; white-space: nowrap }
+.header .run-all:not(:disabled):hover { background: #a7e6c7 }
+.result-picker { width: auto; max-width: 34%; color: var(--mint); padding: 4px 6px }
+@media (max-width: 960px) {
+  .saved { font-size: 0; gap: 0 }
+  .header button:not(.run-all) { font-size: 0; gap: 0 }
+}
 main { position: relative; display: flex; overflow: hidden }
 .board { position: relative; flex: 1; min-width: 0 }
 .board .react-flow { background: #141618; --xy-controls-button-background-color: #222529; --xy-controls-button-border-color: #41464b }
