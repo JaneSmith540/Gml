@@ -27,6 +27,8 @@ python -m package.runtime
 
 点击拼图查看端口和参数。可以拖动端口接线，也可以在右侧选择输入拼图。按住 Ctrl 或 Command 点击多块拼图，按 Delete 删除，按 Ctrl+Z 或 Command+Z 撤销。选择一条连线后可以单独断开它。
 
+选中一组拼图，按 Ctrl+C 复制或 Ctrl+X 剪切，到另一张画布按 Ctrl+V 粘贴。不同本机端口也可以互相粘贴。只想在当前画布上多放一组时，按 Ctrl+D 创建副本。详见[画布快捷键](docs/canvas.md#选择和撤销)。
+
 点击右上角「JSON」可以编辑工作流或导入文件。选择「应用到画布」同步拼图和连线。选择「导出 JSON」下载当前编辑器里的草稿，文件名为 `workflow.gml.json`。草稿只保存配置，不包含数据文件或模型。详见[画布开发与验证](docs/canvas.md)。
 
 ### 在画布和 Python 之间切换
