@@ -1,4 +1,5 @@
 import { useCanvasHistory } from './useCanvasHistory'
+import { editingText, useCanvasClipboard } from './useCanvasClipboard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import { Braces, Check, Code2, CopyPlus, Folder, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
@@ -14,11 +15,6 @@ import { connect, disconnect, links, parseWorkflow, removeBlocks,
   type Catalog, type Link, type Point, type Workflow } from './workflow'
 
 const key = (start: Start) => 'gml.canvas.' + start
-
-function editingText(event: Event) {
-  return event.target instanceof Element
-    && Boolean(event.target.closest('input,select,textarea,[contenteditable],.gml-result'))
-}
 
 function openDraft(catalog: Catalog, start: Start) {
   try {
@@ -99,6 +95,10 @@ function Workspace({ catalog, start, switchTo }: Props) {
   function duplicate() {
     insert(copyPieces(graph, selected))
   }
+
+  const clipboard = useCanvasClipboard({
+    enabled: !editing && !library, graph, selected, catalog, insert, remove, warn,
+  })
 
   useEffect(() => {
     if (editing) return
@@ -189,7 +189,8 @@ function Workspace({ catalog, start, switchTo }: Props) {
           {!Object.keys(graph.nodes).length && <button className="first" onClick={() => showLibrary(true)}>
             <Plus />添加第一块拼图</button>}
           <span className="counter" role="status">
-            {selected.length > 1 && <strong>已选 {selected.length} 块 · </strong>}
+            {clipboard.status ? <strong>{clipboard.status} · </strong>
+              : selected.length > 1 && <strong>已选 {selected.length} 块 · </strong>}
             {Object.keys(graph.nodes).length} 块拼图 · {edges.length} 条连线
           </span>
           {library && <Library catalog={catalog} add={add} close={() => showLibrary(false)} />}
