@@ -1,7 +1,9 @@
 """用同一个本机地址提供画布和工作流请求。"""
 
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import secrets
 from shutil import copyfileobj
@@ -9,6 +11,8 @@ from tempfile import TemporaryDirectory
 from urllib.parse import unquote
 from uuid import uuid4
 
+from package.nodes.custom import load_pieces, use_pieces
+from package.nodes.editor import editor_catalog
 from package.shared._error import http as checks
 from package.shared._error.files import check_table_name
 from package.shared.protocol.workflow import as_object, decode
@@ -17,11 +21,15 @@ from .kernel import LocalKernel
 from .python_view import generate_python, parse_python
 
 
-def _assets(root, token, upload, output):
+def _assets(root, token, upload, output, pieces):
     # 只从构建目录预载页面和前端资源，请求路径不参与文件系统寻址。
     index = root / "index.html"
     checks.check_static(index)
     meta = f'<meta name="gml-token" content="{token}">'
+    if pieces:
+        catalog = editor_catalog((kind, piece.spec) for kind, piece in pieces.items())
+        content = escape(json.dumps(catalog, allow_nan=False), quote=True)
+        meta += f'<meta name="gml-pieces" content="{content}">'
     if upload:
         meta += '<meta name="gml-upload" content="enabled">'
     if output:
@@ -82,7 +90,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, *asset)
 
     def do_POST(self):
-        with checks.responding(self._json):
+        with checks.responding(self._json), use_pieces(self.server.pieces):
             checks.check_access(self.headers, self.server.address, self.server.token)
             if self.path == "/api/file":
                 self._upload()
@@ -166,7 +174,13 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def create_server(
-    *, port=0, directory=None, output_directory=None, static=None, timeout=300
+    *,
+    port=0,
+    directory=None,
+    output_directory=None,
+    pieces_directory=None,
+    static=None,
+    timeout=300,
 ):
     """一个服务对应一个项目。文件目录只能由启动服务的调用方指定。"""
     root = (
@@ -176,10 +190,14 @@ def create_server(
     )
     directory = checks.directory(directory, "数据目录")
     output = checks.directory(output_directory, "导出目录")
+    if pieces_directory is None:
+        pieces_directory = os.environ.get("GML_PIECES_DIR") or None
+    pieces = load_pieces(checks.directory(pieces_directory, "自定义拼图目录"))
     token = secrets.token_urlsafe(32)
-    assets = _assets(root, token, directory is None, output is not None)
+    assets = _assets(root, token, directory is None, output is not None, pieces)
     server = _Server(("127.0.0.1", port), _Handler)
     server.token = token
+    server.pieces = pieces
     server.assets = assets
     server.uploads = (
         TemporaryDirectory(prefix="gml-data-") if directory is None else None
@@ -188,6 +206,7 @@ def create_server(
         directory=directory or server.uploads.name,
         output_directory=output,
         timeout=timeout,
+        pieces=pieces,
     )
     server.address = f"127.0.0.1:{server.server_port}"
     return server

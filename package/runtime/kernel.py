@@ -5,6 +5,7 @@ from multiprocessing import get_context
 from threading import Lock
 from uuid import uuid4
 
+from package.nodes.custom import current_pieces, use_pieces
 from package.nodes.custom.execute import Outputs
 from package.shared._error import kernel as checks
 from package.shared._error.parameters import check_integer
@@ -113,9 +114,9 @@ class _Workspace:
         }
 
 
-def _serve(connection, directory, output_directory):
+def _serve(connection, directory, output_directory, pieces):
     workspaces = {}
-    with connection, checks.serving():
+    with connection, checks.serving(), use_pieces(pieces):
         while True:
             action, request, transfer = json.loads(connection.recv_bytes())
             key = request.get("workspace", "empty")
@@ -128,10 +129,13 @@ def _serve(connection, directory, output_directory):
 class LocalKernel:
     """按需启动一个独立的 Python 进程。每个起点各自保留会话和最近一次结果。"""
 
-    def __init__(self, *, directory=None, output_directory=None, timeout=300):
+    def __init__(
+        self, *, directory=None, output_directory=None, timeout=300, pieces=None
+    ):
         self.directory = directory
         self.output_directory = output_directory
         self.timeout = timeout
+        self.pieces = current_pieces() if pieces is None else pieces
         self._lock = Lock()
         self._process = self._connection = None
 
@@ -141,7 +145,7 @@ class LocalKernel:
         with child:
             self._process = context.Process(
                 target=_serve,
-                args=(child, self.directory, self.output_directory),
+                args=(child, self.directory, self.output_directory, self.pieces),
                 daemon=True,
             )
             self._process.start()

@@ -7,6 +7,7 @@ export type PortContract = {
   inputs: Record<string, Port[]>
   outputs: Record<string, Port>
   defaultOutput?: string
+  advisory?: boolean
 }
 
 export type PortCatalog = Record<string, PortContract>
@@ -30,5 +31,18 @@ export function canConnect(
   const provided = Object.hasOwn(source.outputs, name) ? source.outputs[name] : undefined
   const options = Object.hasOwn(target.inputs, input) ? target.inputs[input] : undefined
   if (!provided || !options) return false
-  return options.some(required => accepts(required, provided))
+  return !!source.advisory || !!target.advisory || options.some(required => accepts(required, provided))
+}
+
+function portName(port: Port) {
+  return port.kind === 'Data' ? port.format : 'Model:' + port.capabilities.join(',')
+}
+
+export function connectionWarning(source: PortContract, output: string, target: PortContract, input: string) {
+  if (!source.advisory && !target.advisory) return
+  const provided = source.outputs[output]
+  const options = target.inputs[input]
+  if (!provided || !options || portName(provided) === 'Any') return
+  if (options.some(p => portName(p) === 'Any' || accepts(p, provided))) return
+  return '上游声明为 ' + portName(provided) + '，这里需要 ' + options.map(portName).join(' 或 ') + '。仍可运行，请确认代码能处理该对象。'
 }

@@ -1,5 +1,5 @@
 import { Trash2, X } from 'lucide-react'
-import { canConnect } from './ports'
+import { canConnect, connectionWarning } from './ports'
 import { slots, title, type Start } from './starter'
 import { Parameters } from './Parameters'
 import { PieceIcon } from './PieceCard'
@@ -43,6 +43,8 @@ export function Inspector({ workspace, catalog, graph, id, edges, change, wire, 
     {inputs.length > 0 && <section><h2>输入拼图</h2>
       {inputs.map(({ key, slot, label, index }) => {
         const active = edges.find(e => e.target === id && e.input === key && e.index === index)
+        const warning = active && connectionWarning(
+          catalog[graph.nodes[active.source].type].contract, active.output, piece.contract, key)
         return <div className="field" key={slot}>
           <label htmlFor={'port-' + slot}>{label}{piece.optionalInputs.includes(key) && '（可选）'}</label>
           <select id={'port-' + slot} value={active ? active.source + '.' + active.output : ''}
@@ -61,6 +63,7 @@ export function Inspector({ workspace, catalog, graph, id, edges, change, wire, 
                   </option>)
             })}
           </select>
+          {warning && <small role="status" style={{ color: '#f4c273' }}>{warning}</small>}
         </div>
       })}
     </section>}

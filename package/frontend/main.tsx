@@ -6,6 +6,8 @@ import type { Catalog } from './workflow'
 
 declare const GML_CATALOG: Catalog
 
+const extra: Catalog = JSON.parse(document.querySelector<HTMLMetaElement>('meta[name="gml-pieces"]')?.content ?? '{}')
+
 createRoot(document.getElementById('root')!).render(
-  <App catalog={GML_CATALOG} />,
+  <App catalog={{ ...GML_CATALOG, ...extra }} />,
 )
