@@ -33,7 +33,7 @@ export async function send<T>(action: string, data: File | object): Promise<T> {
   return (await post(action, data)).json()
 }
 
-export type ArtifactKind = 'model' | 'preprocessor'
+export type ArtifactKind = 'model' | 'preprocessor' | 'report'
 export type SaveChoice = { kind: 'data'; table: string; fold?: number } | { kind: ArtifactKind }
 
 async function deliver(response: Response, filename: string) {

@@ -2,11 +2,17 @@
 
 from zipfile import ZipFile
 
+from package.nodes.evaluate.execute import Report
 from package.shared._error import artifacts as checks
 
-from .artifacts import save_data
+from .artifacts import save_data, save_report
 from .artifacts.model.result import model_kind, save_model_result
 from .preview import result_table
+
+
+def artifact_kind(value):
+    """表格按预览中的表名保存，模型与评估使用各自的完整结果。"""
+    return "report" if isinstance(value, Report) else model_kind(value)
 
 
 def _write(value, request, directory):
@@ -15,7 +21,7 @@ def _write(value, request, directory):
             value, table=request.get("table"), fold=request.get("fold")
         )
         return save_data(frame, directory=directory)
-    kind = model_kind(value)
+    kind = artifact_kind(value)
     if (
         not kind
         or request.get("kind") != kind
@@ -23,6 +29,8 @@ def _write(value, request, directory):
         or "fold" in request
     ):
         checks.invalid_selection()
+    if kind == "report":
+        return save_report(value, directory=directory)
     return save_model_result(value, directory=directory)
 
 
