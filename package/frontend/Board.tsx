@@ -4,6 +4,7 @@ import {
   type Edge, type Connection,
 } from '@xyflow/react'
 import { PieceCard, type CardNode } from './PieceCard'
+import type { MenuLocation } from './BoardMenu'
 import { position, slots } from './starter'
 import type { Catalog, Link, Point, Workflow } from './workflow'
 
@@ -17,9 +18,10 @@ type Props = {
   wire: (link: Link, remove?: boolean) => void
   apply: (next: Workflow) => void
   add: (type: string, at: Point) => void
+  openMenu: (menu: MenuLocation) => void
 }
 
-export function Board({ catalog, graph, links, selected, select, apply, wire, add }: Props) {
+export function Board({ catalog, graph, links, selected, select, apply, wire, add, openMenu }: Props) {
   const [nodes, setNodes, onNodesChange] = useNodesState<CardNode>([])
   const [line, setLine] = useState<Link>()
   const { screenToFlowPosition, fitView } = useReactFlow()
@@ -60,7 +62,7 @@ export function Board({ catalog, graph, links, selected, select, apply, wire, ad
   useEffect(() => {
     if (!line) return
     function removeLine(event: KeyboardEvent) {
-      if (event.target instanceof HTMLElement && event.target.closest('input,select,textarea,[contenteditable]')) return
+      if (event.target instanceof Element && event.target.closest('input,select,textarea,[contenteditable],[role=menu]')) return
       if (event.key === 'Escape') setLine(undefined)
       if (event.key === 'Delete' && line && !event.defaultPrevented) {
         event.preventDefault()
@@ -82,6 +84,13 @@ export function Board({ catalog, graph, links, selected, select, apply, wire, ad
       markerEnd: { type: MarkerType.ArrowClosed, color }, interactionWidth: 18,
     }
   }), [links, line, selected])
+
+  function context(event: React.MouseEvent | MouseEvent, target: MenuLocation['target']) {
+    event.preventDefault()
+    event.stopPropagation()
+    setLine(undefined)
+    openMenu({ x: event.clientX, y: event.clientY, target })
+  }
 
   function onConnect({ source, sourceHandle, target, targetHandle }: Connection) {
     if (!sourceHandle || !targetHandle) return
@@ -105,6 +114,12 @@ export function Board({ catalog, graph, links, selected, select, apply, wire, ad
       }}
       onPaneClick={() => { select([]); setLine(undefined) }}
       onEdgeClick={(_, edge) => { select([]); setLine(links[Number(edge.id)]) }}
+      onNodeContextMenu={(event, node) => {
+        if (!selected.includes(node.id)) select([node.id])
+        context(event, 'piece')
+      }}
+      onPaneContextMenu={event => context(event, 'pane')}
+      onEdgeContextMenu={(event, edge) => context(event, links[Number(edge.id)])}
       onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' }}
       onDrop={event => {
         event.preventDefault()

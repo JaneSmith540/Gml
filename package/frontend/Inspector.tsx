@@ -7,6 +7,7 @@ import { RunControls } from './RunControls'
 import type { Block, Catalog, Link, Workflow } from './workflow'
 
 type Props = {
+  rename: React.Ref<HTMLInputElement>
   catalog: Catalog
   graph: Workflow
   id: string
@@ -19,7 +20,7 @@ type Props = {
   run?: (target: string) => void
 }
 
-export function Inspector({ catalog, graph, id, edges, change, wire, close, remove, busy, run }: Props) {
+export function Inspector({ catalog, graph, id, edges, change, wire, close, remove, busy, run, rename }: Props) {
   const block = graph.nodes[id]
   const piece = catalog[block.type]
   const inputs = slots(block, piece)
@@ -27,7 +28,7 @@ export function Inspector({ catalog, graph, id, edges, change, wire, close, remo
     <div className="row"><strong>拼图详情</strong><button onClick={close} aria-label="关闭详情"><X /></button></div>
     <section>
       <div className="piece-head"><PieceIcon type={block.type} />
-        <input className="rename" aria-label="拼图名称" key={block.name ?? ''}
+        <input ref={rename} className="rename" aria-label="拼图名称" key={block.name ?? ''}
           defaultValue={block.name} placeholder={title(block, piece)} maxLength={40}
           onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
           onBlur={e => {

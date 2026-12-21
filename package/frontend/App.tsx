@@ -7,6 +7,7 @@ import { copyPieces, pastePieces } from './selection'
 import { ResultPanel } from './ResultPanel'
 import { useRuntime } from './runtime'
 import { Board } from './Board'
+import { BoardMenu, type MenuLocation } from './BoardMenu'
 import { WorkflowPanel, type Language } from './WorkflowPanel'
 import { Library } from './Library'
 import { Inspector } from './Inspector'
@@ -46,7 +47,9 @@ function Workspace({ catalog, start, switchTo }: Props) {
   const [initial] = useState(() => openDraft(catalog, start))
   const [saved, setSaved] = useState(initial.writable)
   const [editing, setEditing] = useState<Language>()
-  const [library, showLibrary] = useState(false)
+  const [library, showLibrary] = useState<boolean | Point>(false)
+  const [menu, openMenu] = useState<MenuLocation>()
+  const rename = useRef<HTMLInputElement>(null)
   const [notice, warn] = useState('')
   const board = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition, fitView } = useReactFlow()
@@ -112,6 +115,14 @@ function Workspace({ catalog, start, switchTo }: Props) {
       }
       if (editingText(e) || library) return
       const key = (e.ctrlKey || e.metaKey) && e.key.toLowerCase()
+      if (menu) {
+        if (key || e.key === 'Delete') openMenu(undefined)
+        if (e.key === 'Delete' && typeof menu.target === 'object') {
+          e.preventDefault()
+          wire(menu.target, true)
+          return
+        }
+      }
       if (key === 'a') {
         e.preventDefault()
         select(Object.keys(graph.nodes))
@@ -178,7 +189,17 @@ function Workspace({ catalog, start, switchTo }: Props) {
         }} /> : <>
         <div className="board" ref={board}>
           <Board catalog={catalog} graph={graph} links={edges} selected={selected}
+            openMenu={location => { showLibrary(false); openMenu(location) }}
             select={select} wire={wire} apply={apply} add={add} />
+          {menu && <BoardMenu location={menu} close={() => openMenu(undefined)}
+            add={() => showLibrary(screenToFlowPosition(menu))}
+            selectAll={() => select(Object.keys(graph.nodes))}
+            copy={() => void clipboard.copy()} cut={() => void clipboard.copy(true)}
+            paste={() => void clipboard.paste(screenToFlowPosition(menu))}
+            duplicate={duplicate} remove={remove} disconnect={link => wire(link, true)}
+            rename={id ? () => { rename.current?.focus(); rename.current?.select() } : undefined}
+            run={id && runtime.enabled && !runtime.busy ? () => { warn(''); void runtime.run(id) } : undefined}
+            undo={canUndo ? () => move(-1) : undefined} redo={canRedo ? () => move(1) : undefined} />}
           <div className="toolbar">
             <button className="primary" onClick={() => showLibrary(!library)}><Plus />添加拼图</button>
             <button disabled={!canUndo} aria-label="撤销" title="撤销 Ctrl+Z" onClick={() => move(-1)}><Undo2 /></button>
@@ -193,13 +214,14 @@ function Workspace({ catalog, start, switchTo }: Props) {
               : selected.length > 1 && <strong>已选 {selected.length} 块 · </strong>}
             {Object.keys(graph.nodes).length} 块拼图 · {edges.length} 条连线
           </span>
-          {library && <Library catalog={catalog} add={add} close={() => showLibrary(false)} />}
+          {library && <Library catalog={catalog} close={() => showLibrary(false)}
+            add={type => add(type, typeof library === 'object' ? library : undefined)} />}
           {runtime.result && <ResultPanel key={runtime.result.runId} result={runtime.result} name={resultName}
             busy={runtime.busy} onPage={runtime.page} onClose={runtime.close} />}
           {alert && <div role="alert" className="notice">{alert}<button aria-label="关闭提示"
             onClick={() => notice ? warn('') : runtime.close()}><X /></button></div>}
         </div>
-        {id && block && <Inspector key={id} id={id} catalog={catalog} graph={graph} edges={edges}
+        {id && block && <Inspector key={id} id={id} catalog={catalog} graph={graph} edges={edges} rename={rename}
           busy={runtime.busy} run={runtime.enabled ? target => { warn(''); void runtime.run(target) } : undefined}
           change={patch => apply({ ...graph, nodes: { ...graph.nodes, [id]: { ...block, ...patch } } })}
           close={() => select([])} remove={remove} wire={wire} />}
