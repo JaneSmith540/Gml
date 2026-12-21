@@ -228,7 +228,7 @@ function Workspace({ catalog, start, switchTo }: Props) {
           </span>
           {library && <Library catalog={catalog} close={() => showLibrary(false)}
             add={type => add(type, typeof library === 'object' ? library : undefined)} />}
-          {runtime.result && <ResultPanel key={runtime.result.runId} result={runtime.result} name={resultName(runtime.result.target)}
+          {runtime.result && <ResultPanel key={runtime.result.runId} graph={graph} result={runtime.result} name={resultName(runtime.result.target)}
             picker={runtime.result.targets.length > 1 ? <select className="result-picker" aria-label="查看拼图结果"
               value={runtime.result.target} disabled={runtime.busy} onChange={e => void runtime.view(e.target.value)}>
               {runtime.result.targets.map(ref => <option key={ref} value={ref}>{resultName(ref)} · {ref}</option>)}

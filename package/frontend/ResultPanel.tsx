@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, History, Maximize2, Minimize2, Table2, X } from 'lucide-react'
+import { ChartNoAxesColumn, ChevronLeft, ChevronRight, History, Maximize2, Minimize2, Table2, X } from 'lucide-react'
+import { ModelComparison, type Comparison } from './ModelComparison'
+import type { Workflow } from './workflow'
 import './result.css'
 
 type Value = string | number | boolean | null
@@ -15,6 +17,7 @@ type ResultTable = {
 export type RunResult = {
   runId: string
   targets: string[]
+  comparison?: Comparison | null
   target: string
   executed: string[]
   reused: string[]
@@ -32,6 +35,7 @@ export type RunResult = {
 }
 
 type Props = {
+  graph: Workflow
   name: string
   picker?: React.ReactNode
   result: RunResult
@@ -74,18 +78,18 @@ function Names({ label, names }: { label: string; names: string[] }) {
   </section>
 }
 
-export function ResultPanel({ name, picker, result, busy, onPage, onClose }: Props) {
+export function ResultPanel({ name, picker, graph, result, busy, onPage, onClose }: Props) {
   const { target, executed, reused, offset, limit, preview } = result
   const { summary, stats, tables, columns, folds, allowAllFolds } = preview
   const fold = preview.fold ?? undefined
   const [expanded, expand] = useState(false)
-  const [log, showLog] = useState(false)
+  const [tab, switchTo] = useState<'preview' | 'compare' | 'log'>('preview')
   const [selected, select] = useState('')
   const scroll = useRef<HTMLDivElement>(null)
   const table = tables.find(t => t.key === selected) ?? tables[0]
   useEffect(() => {
     select('')
-    showLog(false)
+    switchTo('preview')
   }, [target])
   useEffect(() => {
     // 翻页时回到表头，保留宽表正在查看的列。
@@ -103,8 +107,14 @@ export function ResultPanel({ name, picker, result, busy, onPage, onClose }: Pro
     <div className="result-bar">
       <Table2 size={17} />
       {picker ?? <code title={target}>{name}</code>}
-      <strong title={summary}>{summary}</strong>
-      <button aria-label="运行记录" title={log ? '返回结果' : '查看运行记录'} aria-pressed={log} onClick={() => showLog(!log)}>
+      <strong title={summary}>{tab === 'compare' ? '各模型整体指标' : summary}</strong>
+      {result.comparison && <button aria-label="模型对比" aria-pressed={tab === 'compare'}
+        title={tab === 'compare' ? '返回结果' : '模型对比'}
+        onClick={() => switchTo(tab === 'compare' ? 'preview' : 'compare')}>
+        <ChartNoAxesColumn /><span>模型对比</span>
+      </button>}
+      <button aria-label="运行记录" title={tab === 'log' ? '返回结果' : '查看运行记录'} aria-pressed={tab === 'log'}
+        onClick={() => switchTo(tab === 'log' ? 'preview' : 'log')}>
         <History /><span>执行 {executed.length} · 复用 {reused.length}</span>
       </button>
       <button aria-label={expanded ? '还原结果' : '最大化结果'} onClick={() => expand(!expanded)}>
@@ -112,7 +122,9 @@ export function ResultPanel({ name, picker, result, busy, onPage, onClose }: Pro
       </button>
       <button aria-label="关闭结果" disabled={busy} onClick={onClose}><X /></button>
     </div>
-    {log ? <div className="result-scroll">
+    {tab === 'compare' && result.comparison ? <div className="result-scroll" key="compare">
+      <ModelComparison graph={graph} comparison={result.comparison} />
+    </div> : tab === 'log' ? <div className="result-scroll" key="log">
       <Names label="本次执行" names={executed} />
       <Names label="复用结果" names={reused} />
     </div> : <>

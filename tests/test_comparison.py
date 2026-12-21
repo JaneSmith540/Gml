@@ -1,0 +1,107 @@
+"""对比结果保留不同任务的指标，核对每个模型评估的样本。"""
+
+from importlib.util import find_spec
+import json
+import unittest
+
+import polars as pl
+
+from package.nodes.evaluate.execute import Report
+from package.runtime.comparison import compare_reports
+from package.runtime.engine import WorkflowSession
+
+
+def evaluate(data, **params):
+    return {"type": "table.Evaluate@1", "inputs": {"data": data}, "params": params}
+
+
+class ComparisonTests(unittest.TestCase):
+    def test_separate_tasks_and_missing_r2(self):
+        graph = {
+            "nodes": {
+                "data": {"type": "dataset.File@1"},
+                "a": evaluate("data", actual="价格", predicted="估价"),
+                "b": evaluate("data", actual="种类", predicted="预测类别"),
+            }
+        }
+        results = {
+            "data": pl.DataFrame({"价格": [10], "种类": ["不应出现在对比中的标签"]}),
+            "a": Report(
+                "regression", {"mae": 1.0, "rmse": 1.0, "r2": None}, pl.DataFrame()
+            ),
+        }
+        self.assertIsNone(compare_reports(graph, results))
+        results["b"] = Report("classification", {"accuracy": 1.0}, pl.DataFrame())
+        groups = compare_reports(graph, results)
+        self.assertEqual([g["task"] for g in groups], ["regression", "classification"])
+        self.assertFalse(any(g["comparable"] for g in groups))
+        self.assertEqual(
+            [m["minimize"] for m in groups[0]["metrics"]], [True, True, False]
+        )
+        row = groups[0]["rows"][0]
+        self.assertIsNone(row["metrics"]["r2"])
+        self.assertIsNone(row["model"])
+        self.assertEqual((row["target"], row["predicted"]), ("价格", "估价"))
+        self.assertNotIn(
+            "不应出现在对比中的标签",
+            json.dumps(groups, ensure_ascii=False, allow_nan=False),
+        )
+
+    def test_same_values_from_different_tables_are_not_enough(self):
+        table = pl.DataFrame({"实际值": [0, 1], "甲": [0, 1], "乙": [1, 1]})
+        graph = {
+            "nodes": {
+                "first": {"type": "dataset.File@1"},
+                "second": {"type": "dataset.File@1"},
+                "a": evaluate("first", predicted="甲"),
+                "b": evaluate("second", predicted="乙"),
+            }
+        }
+        values = {
+            "first": table,
+            "second": table.clone(),
+            "a": Report("classification", {"accuracy": 1.0}, pl.DataFrame()),
+            "b": Report("classification", {"accuracy": 0.5}, pl.DataFrame()),
+        }
+        self.assertFalse(compare_reports(graph, values)[0]["comparable"])
+        graph["nodes"]["b"]["inputs"]["data"] = "first"
+        self.assertTrue(compare_reports(graph, values)[0]["comparable"])
+
+
+@unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
+class ModelTests(unittest.TestCase):
+    def test_prediction_ports_and_fold_assignments(self):
+        graph = {
+            "schemaVersion": 1,
+            "nodes": {
+                "source": {
+                    "type": "dataset.Sklearn@1",
+                    "params": {"dataset": "load_iris"},
+                },
+                "a": {"type": "table.Fit@1", "inputs": {"data": "source"}},
+                "b": {
+                    "type": "table.Fit@1",
+                    "inputs": {"data": "source"},
+                    "params": {"algorithm": "tree"},
+                },
+                "spare": {"type": "table.Fit@1", "inputs": {"data": "source"}},
+                "pred": {"type": "table.Predict@1", "inputs": {"data": "b.fitted"}},
+                "report": evaluate("a.predictions"),
+                "other": evaluate("pred"),
+            },
+        }
+        session = WorkflowSession()
+        values = session.run_all(graph)
+        group = compare_reports(graph, values)[0]
+        self.assertTrue(group["comparable"])
+        self.assertNotIn("predictions", vars(values["spare"]))
+        rows = {row["report"]: row for row in group["rows"]}
+        self.assertEqual(rows["report"]["estimator"], "LogisticRegression")
+        self.assertEqual(rows["other"]["model"], "b")
+        self.assertEqual(rows["other"]["count"], 150)
+        self.assertEqual(rows["other"]["folds"], 5)
+        self.assertEqual(rows["other"]["metrics"], values["other"].metrics)
+
+        graph["nodes"]["b"]["params"]["seed"] = 11
+        changed = compare_reports(graph, session.run_all(graph))[0]
+        self.assertFalse(changed["comparable"])
