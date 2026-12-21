@@ -9,6 +9,13 @@
 3. [详情面板](../package/frontend/Inspector.tsx)列出类型匹配的上游出口。[参数表单](../package/frontend/Parameters.tsx)按拼图声明生成控件。改动在失去焦点或选择选项时应用，填写有误的值保留在输入框内。
 4. [工作台](../package/frontend/App.tsx)用浏览器本地存储保存已应用的工作流。每个起点有独立草稿，刷新后恢复拼图、参数、连线和位置。撤销记录只保留在本次编辑中。
 
+## 选择和撤销
+
+- 按住 Ctrl 或 Command 依次点击拼图，再点一次可以取消选中。按 Ctrl+A 或 Command+A 全选。按 Esc 清空选区。
+- 拖动选中的拼图可一起移动。按 Delete 删除选中的拼图和相连的线。
+- 按 Ctrl+Z 撤销一次编辑，同时恢复这一组拼图的选中状态。Ctrl+Shift+Z 或 Ctrl+Y 重做。macOS 可以用 Command 替代 Ctrl。
+- 选择拼图不占用撤销次数。在输入框中编辑时，快捷键交给输入框处理。
+
 ## 运行与查看结果
 
 按[本机服务说明](runtime.md#启动本机服务)启动画布和 Python 内核。只开发前端时，运行 `npm --prefix package/frontend run dev` 可以编辑工作流。Vite 开发服务不提供计算和文件上传。工作流包含文件名和参数，请勿在参数中填写密钥。
