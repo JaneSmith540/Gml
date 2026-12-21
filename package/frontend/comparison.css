@@ -1,0 +1,19 @@
+.comparison-intro {
+  position: sticky;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  padding: 8px 13px;
+}
+.comparison-intro h2 { margin: 0; color: var(--mint) }
+.comparison-warning { color: #edbe82 }
+.gml-result .model-comparison tr th:first-child {
+  max-width: min(260px, 45cqw);
+  text-align: left;
+  color: inherit;
+}
+.model-comparison small { overflow: hidden; text-overflow: ellipsis }
+.model-comparison tr > :nth-child(n+3) { text-align: right }
+.model-comparison tbody td:nth-child(n+3) { color: var(--mint) }

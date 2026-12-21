@@ -8,6 +8,7 @@ from uuid import uuid4
 from package.shared._error import kernel as checks
 from package.shared._error.parameters import check_integer
 
+from .comparison import compare_reports
 from .engine import WorkflowSession
 from .preview import preview_result
 
@@ -40,6 +41,9 @@ class _Workspace:
                 "runId": uuid4().hex,
                 "target": target,
                 "values": values,
+                "comparison": compare_reports(graph, values)
+                if action == "run-all"
+                else None,
                 "executed": list(self.session.executed),
                 "reused": list(self.session.reused),
             }

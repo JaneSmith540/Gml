@@ -1,0 +1,91 @@
+"""只读本次运行的评估结果，将同类任务的整体指标并排展示。"""
+
+import polars as pl
+
+from package.nodes.evaluate.execute import Report
+from package.nodes.evaluate.preview import preview
+from package.nodes.predict.definition import TYPE as PREDICT
+from package.nodes.split.execute import Split
+from package.shared.protocol.workflow import ref_id
+from package.shared.training import TrainingResult
+
+
+def _row(nodes, values, key, report):
+    params = nodes[key].get("params", {})
+    actual = params.get("actual", "实际值")
+    source = nodes[key]["inputs"]["data"]
+    # 「预测验证集」透传预测表，可沿这条线找到训练拼图。自定义表保留原始出口。
+    while nodes[ref_id(source)]["type"] == PREDICT:
+        source = nodes[ref_id(source)]["inputs"]["data"]
+    upstream = ref_id(source)
+    value = values[upstream]
+    model = estimator = None
+    target = actual
+    if isinstance(value, TrainingResult):
+        model = upstream
+        estimator = type(value.model).__name__
+        if actual == "实际值":
+            target = value.prepared.target
+        source = nodes[model]["inputs"]["data"].removesuffix(".prepared")
+        # 不触发延迟预测，也不从模型推算样本数。
+        frame = values.get(f"{model}.predictions", vars(value).get("predictions"))
+    elif isinstance(value, Split):
+        frame = value.first if source.endswith(".first") else value.second
+    else:
+        frame = value
+
+    samples = None
+    if isinstance(frame, pl.DataFrame):
+        names = [name for name in ("原行号", actual, "折号") if name in frame.columns]
+        samples = frame[list(dict.fromkeys(names))]
+    row = {
+        "report": key,
+        "model": model,
+        "estimator": estimator,
+        "source": source,
+        "target": target,
+        "predicted": params.get("predicted", "预测值"),
+        "count": samples.height if samples is not None else None,
+        "folds": report.folds.height,
+        "metrics": report.metrics,
+    }
+    return row, samples
+
+
+def _group(nodes, values, task, reports):
+    first = next(iter(reports.values()))
+    labels = preview(first, limit=1)["stats"]
+    metrics = [
+        {"key": key, "label": item["label"], "minimize": key in {"mae", "rmse"}}
+        for key, item in zip(first.metrics, labels, strict=True)
+    ]
+    rows = []
+    comparable = len(reports) > 1
+    for key, report in reports.items():
+        row, samples = _row(nodes, values, key, report)
+        if not rows:
+            baseline = samples
+        elif comparable:
+            # 样本数和折数相同，仍可能对应不同的行或分折方案。
+            comparable = (
+                row["source"] == rows[0]["source"]
+                and row["target"] == rows[0]["target"]
+                and baseline is not None
+                and samples is not None
+                and baseline.equals(samples)
+            )
+        rows.append(row)
+    return {"task": task, "comparable": comparable, "metrics": metrics, "rows": rows}
+
+
+def compare_reports(graph, results):
+    """至少两份评估才显示对比。响应只含指标及来源，不发送样本值。"""
+    reports = {k: v for k, v in results.items() if isinstance(v, Report)}
+    if len(reports) < 2:
+        return None
+    groups = {}
+    for key, report in reports.items():
+        groups.setdefault(report.task, {})[key] = report
+    return [
+        _group(graph["nodes"], results, task, group) for task, group in groups.items()
+    ]
