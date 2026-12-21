@@ -61,6 +61,13 @@ class WorkflowSession:
 
     def run(self, graph: dict, *, target: str):
         """在执行器完成接线检查后，逐个复用或计算目标所需的拼图。"""
+        return self._execute(graph, target)
+
+    def run_all(self, graph: dict) -> dict:
+        """执行所有分支，按依赖顺序返回每个拼图的结果。"""
+        return self._execute(graph, None, all_nodes=True)
+
+    def _execute(self, graph, target, *, all_nodes=False):
         self.executed = []
         self.reused = []
         staged = {}
@@ -99,7 +106,13 @@ class WorkflowSession:
             return _read_output(key, value, name)
 
         result, order = _run(
-            graph, target, self.directory, self.output_directory, wrap, read_output
+            graph,
+            target,
+            self.directory,
+            self.output_directory,
+            wrap,
+            read_output,
+            all_nodes=all_nodes,
         )
         # 只在所有计算和出口读取都成功后提交。未运行的分支也要丢弃已变化上游的结果。
         changed = set(self.executed)

@@ -64,6 +64,38 @@ class KernelTests(unittest.TestCase):
         with self.assertRaises(GmlError):
             self.execute("export")
 
+    def test_run_all_shares_inputs_and_switches_results_without_writing(self):
+        self.graph["nodes"]["tail"] = {
+            "type": "table.FirstRows@1",
+            "inputs": {"data": "export"},
+        }
+        run = self.kernel.request("run-all", {"graph": self.graph})
+        self.assertCountEqual(run["executed"], self.graph["nodes"])
+        self.assertCountEqual(run["targets"], self.graph["nodes"])
+        self.assertTrue((self.directory / "data.csv").exists())
+        for target in ("data", "export"):
+            page = self.kernel.request(
+                "page", {"runId": run["runId"], "offset": 25, "target": target}
+            )
+            self.assertEqual(page["target"], target)
+            self.assertEqual(page["preview"]["tables"][0]["rows"][0], ["025"])
+        with self.assertRaises(GmlError) as caught:
+            self.kernel.request(
+                "page", {"runId": run["runId"], "offset": 0, "target": "data.bad"}
+            )
+        self.assertEqual(caught.exception.code, "UNKNOWN_RESULT")
+        self.assertEqual(
+            self.execute("head", workspace="empty")["reused"], ["data", "head"]
+        )
+
+    def test_all_checks_every_branch_before_computing(self):
+        self.graph["nodes"]["head"]["inputs"] = {}
+        with self.assertRaises(GmlError) as caught:
+            self.kernel.request("run-all", {"graph": self.graph})
+        self.assertEqual(caught.exception.node_id, "head")
+        self.assertFalse((self.directory / "data.csv").exists())
+        self.assertEqual(self.execute()["target"], "data")
+
     def test_errors_and_restart(self):
         self.execute()
         self.graph["nodes"]["data"]["params"]["file"] = "其他.csv"
