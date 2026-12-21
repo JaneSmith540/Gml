@@ -60,7 +60,9 @@ class _Workspace:
             "targets": list(values),
             "offset": offset,
             "limit": PAGE_SIZE,
-            "preview": preview_result(values[target], offset=offset, limit=PAGE_SIZE),
+            "preview": preview_result(
+                values[target], offset=offset, limit=PAGE_SIZE, fold=request.get("fold")
+            ),
         }
 
 

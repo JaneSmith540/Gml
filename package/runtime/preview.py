@@ -10,7 +10,8 @@ from package.nodes.split.preview import preview as split_preview
 from package.nodes.train.preview import preview as model_preview
 from package.shared import table_preview
 from package.shared._error.parameters import check_integer
-from package.shared._error.preview import unsupported_result
+from package.shared._error.preview import unavailable_fold, unsupported_result
+from package.shared.folds import FoldSource
 from package.shared.preprocessing import Prepared, Preprocessor
 from package.shared.training import Fitted, TrainingResult
 
@@ -23,10 +24,59 @@ def _stat(label, value):
     return {"label": label, "value": table_preview.display_value(value)}
 
 
-def preview_result(value, *, offset=0, limit=25) -> dict:
-    """从第 offset 行开始取每张表的当前页，行号从 0 开始。"""
+def _fold_count(table):
+    # 用户的「折号」列也可能是文本或任意编号。只为从 1 连续编号的多折结果生成选项。
+    if "折号" not in table or table.height < 2:
+        return 0
+    numbers = table["折号"]
+    if not numbers.dtype.is_integer() or numbers.null_count():
+        return 0
+    total = numbers.max()
+    if 2 <= total <= 1000 and numbers.min() == 1 and numbers.n_unique() == total:
+        return total
+    return 0
+
+
+def _fold_view(value, fold):
+    """只切换预览。下游仍使用划分拼图选定的折，整体评分保持不变。"""
+    if isinstance(value, Split) and value.folds > 1:
+        view = value if fold is None else value.for_fold(fold)
+        return view, {"fold": view.fold, "folds": view.folds}
+
+    source = getattr(value, "fold_source", None)
+    if isinstance(source, FoldSource):
+        if fold is None:
+            fold = source.current
+        else:
+            first, second = source.plan.indices(fold)
+            rows = first if value.fold_side == "first" else second
+            value = source.data[value.columns][rows]
+        return value, {"fold": fold, "folds": source.plan.folds}
+
+    total = 0
+    if isinstance(value, Report):
+        total = _fold_count(value.folds)
+    elif isinstance(value, pl.DataFrame) and "预测值" in value:
+        total = _fold_count(value)
+    if not total:
+        if fold is not None:
+            unavailable_fold()
+        return value, {}
+    if fold is not None:
+        check_integer("fold", fold, "预览折", 1, total)
+        selected = pl.col("折号") == fold
+        if isinstance(value, Report):
+            value = Report(value.task, value.metrics, value.folds.filter(selected))
+        else:
+            value = value.filter(selected)
+    return value, {"fold": fold, "folds": total, "allowAllFolds": True}
+
+
+def preview_result(value, *, offset=0, limit=25, fold=None) -> dict:
+    """折号从 1 开始，行号从 0 开始。先选择折，再取该折的当前页。"""
     check_integer("offset", offset, "起始行", 0, 2**31 - 1)
     check_integer("limit", limit, "每页行数", 1, 100)
+    value, selection = _fold_view(value, fold)
     tables, stats = [], []
     if isinstance(value, pl.DataFrame):
         info = table_preview.preview(value, offset, limit)
@@ -48,6 +98,8 @@ def preview_result(value, *, offset=0, limit=25) -> dict:
             tables.append(_table("valid", "按规则处理的数据", info["valid"]))
     elif isinstance(value, Report):
         info = report_preview(value, offset, limit)
+        if selection:
+            info["summary"] = "整体" + info["summary"]
         stats = [_stat(item["label"], item["value"]) for item in info["stats"]]
         if info["folds"]["total"]:
             tables.append(_table("folds", "各折得分", info["folds"]))
@@ -74,4 +126,4 @@ def preview_result(value, *, offset=0, limit=25) -> dict:
         }
     else:
         unsupported_result()
-    return {"summary": info["summary"], "stats": stats, "tables": tables}
+    return {"summary": info["summary"], "stats": stats, "tables": tables, **selection}

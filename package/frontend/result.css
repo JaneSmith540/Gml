@@ -47,6 +47,7 @@
 .result-bar strong { margin-right: auto; font-weight: 500 }
 .gml-result button { padding: 5px; border: 0; background: transparent; color: #bcc4cc; flex-shrink: 0 }
 .gml-result button[aria-pressed=true] { color: var(--mint); background: #233630 }
+.result-pages select { flex: none; width: auto; padding: 3px 6px; color: var(--mint) }
 .result-pages > div { display: flex; overflow-x: auto; gap: 4px }
 .result-pages strong { padding-inline: 5px; color: var(--mint) }
 .result-pages > div button { padding: 3px 8px }
@@ -78,4 +79,8 @@
   .result-bar code { max-width: 27% }
   .result-pages > div button { padding-inline: 5px; font-size: 12px }
   .gml-result dl { gap: 4px 16px; padding: 6px 10px }
+}
+@container (max-width: 410px) {
+  .result-pages:has(select) { flex-wrap: wrap }
+  .result-pages:has(select) > div { order: 1; width: 100% }
 }

@@ -25,6 +25,9 @@ export type RunResult = {
     stats: { label: string; value: Value }[]
     tables: ResultTable[]
     columns?: string[]
+    folds?: number
+    fold?: number | null
+    allowAllFolds?: boolean
   }
 }
 
@@ -33,7 +36,7 @@ type Props = {
   picker?: React.ReactNode
   result: RunResult
   busy: boolean
-  onPage: (offset: number) => void
+  onPage: (offset: number, fold?: number) => void
   onClose: () => void
 }
 
@@ -73,7 +76,8 @@ function Names({ label, names }: { label: string; names: string[] }) {
 
 export function ResultPanel({ name, picker, result, busy, onPage, onClose }: Props) {
   const { target, executed, reused, offset, limit, preview } = result
-  const { summary, stats, tables, columns } = preview
+  const { summary, stats, tables, columns, folds, allowAllFolds } = preview
+  const fold = preview.fold ?? undefined
   const [expanded, expand] = useState(false)
   const [log, showLog] = useState(false)
   const [selected, select] = useState('')
@@ -86,13 +90,13 @@ export function ResultPanel({ name, picker, result, busy, onPage, onClose }: Pro
   useEffect(() => {
     // 翻页时回到表头，保留宽表正在查看的列。
     if (scroll.current) scroll.current.scrollTop = 0
-  }, [offset])
+  }, [offset, fold])
 
   function switchTable(key: string) {
     if (key === table.key) return
     select(key)
     // 两张切片可以不同长，切换时从第一行显示。
-    if (offset) onPage(0)
+    if (offset) onPage(0, fold)
   }
 
   return <section className={'gml-result' + (expanded ? ' expanded' : '')} aria-label="运行结果" aria-busy={busy}>
@@ -113,21 +117,28 @@ export function ResultPanel({ name, picker, result, busy, onPage, onClose }: Pro
       <Names label="复用结果" names={reused} />
     </div> : <>
       {table && <div className="result-pages">
+        {folds && folds > 1 && <select aria-label="预览折" title="仅切换预览，不修改划分参数"
+          value={fold ?? ''} disabled={busy}
+          onChange={event => onPage(0, event.target.value ? Number(event.target.value) : undefined)}>
+          {allowAllFolds && <option value="">全部 {folds} 折</option>}
+          {Array.from({ length: folds }, (_, i) =>
+            <option key={i} value={i + 1}>第 {i + 1} 折</option>)}
+        </select>}
         <div>
           {tables.length === 1 ? <strong>{table.label}</strong> : tables.map(item => <button key={item.key} aria-pressed={table.key === item.key}
             disabled={busy} onClick={() => switchTable(item.key)}>{item.label}</button>)}
         </div>
         <span aria-live="polite">{table.rows.length ? `${offset + 1}–${offset + table.rows.length}` : '0'} / {table.total} 行</span>
-        <button aria-label="上一页" disabled={busy || offset === 0} onClick={() => onPage(Math.max(0, offset - limit))}>
+        <button aria-label="上一页" disabled={busy || offset === 0} onClick={() => onPage(Math.max(0, offset - limit), fold)}>
           <ChevronLeft />
         </button>
-        <button aria-label="下一页" disabled={busy || offset + limit >= table.total} onClick={() => onPage(offset + limit)}>
+        <button aria-label="下一页" disabled={busy || offset + limit >= table.total} onClick={() => onPage(offset + limit, fold)}>
           <ChevronRight />
         </button>
       </div>}
       <div className="result-scroll" ref={scroll} key={`${target}.${table?.key}`}>
         {stats.length > 0 && <dl>{stats.map(({ label, value }) =>
-          <div key={label}><dt>{label}</dt><dd title={valueText(value)}>
+          <div key={label}><dt>{table?.key === 'folds' && fold ? '整体' : ''}{label}</dt><dd title={valueText(value)}>
             {typeof value === 'number' && !Number.isInteger(value) ? Number(value.toPrecision(6)) : valueText(value)}
           </dd></div>)}</dl>}
         {columns && <Names label="特征列" names={columns} />}

@@ -39,6 +39,47 @@ class ResultPreviewTests(unittest.TestCase):
         self.assertEqual(first["rows"], [[2]])
         self.assertEqual(second["rows"], [])
         self.assertEqual(second["total"], 1)
+        self.assertNotIn("folds", result)
+
+    @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
+    def test_switch_fold_only_changes_the_preview_of_split_and_outputs(self):
+        frame = pl.DataFrame({"x": range(16), "隐藏列": range(16)})
+        cut = split_table(
+            frame, method="time_rolling_window", folds=3, fold=2, exclude="隐藏列"
+        )
+        for item, expected in [(cut.first, [9, 10]), (cut.second, [13, 14])]:
+            with self.subTest(side=item.fold_side):
+                result = preview(item, fold=3, offset=1, limit=2)
+                self.assertEqual(result["fold"], 3)
+                self.assertEqual(result["folds"], 3)
+                self.assertEqual(result["tables"][0]["rows"], [[x] for x in expected])
+                self.assertEqual(preview(item)["fold"], 2)
+        view = preview(cut, fold=1)
+        self.assertEqual(view["fold"], 1)
+        self.assertEqual(view["tables"][1]["rows"], [[4], [5], [6], [7]])
+        self.assertEqual(cut.fold, 2)
+        self.assertEqual(cut.second["x"].to_list(), [8, 9, 10, 11])
+
+    def test_predictions_are_filtered_before_paging(self):
+        rows = pl.DataFrame({"预测值": [1, 2, 3, 4], "折号": [2, 1, 1, 2]})
+        page = preview(rows, fold=2, offset=1, limit=1)
+        self.assertTrue(page["allowAllFolds"])
+        self.assertEqual(page["tables"][0]["rows"], [[4, 2]])
+        self.assertEqual(page["tables"][0]["total"], 2)
+        self.assertEqual(preview(rows)["tables"][0]["total"], 4)
+        for invalid in [True, 0, 3, 1.5]:
+            with self.subTest(invalid=invalid), self.assertRaises(GmlError) as caught:
+                preview(rows, fold=invalid)
+            self.assertEqual(caught.exception.field, "fold")
+
+    def test_nonstandard_fold_labels_are_still_visible_as_table_data(self):
+        for labels in [[1, 1], [2, 4], [1, None], ["前", "后"]]:
+            with self.subTest(labels=labels):
+                data = pl.DataFrame({"预测值": [1, 2], "折号": labels})
+                self.assertNotIn("folds", preview(data))
+                with self.assertRaises(GmlError) as caught:
+                    preview(data, fold=1)
+                self.assertEqual(caught.exception.code, "FOLD_UNAVAILABLE")
 
     def test_overall_metrics_do_not_change_with_fold_page(self):
         report = Report(
@@ -52,6 +93,11 @@ class ResultPreviewTests(unittest.TestCase):
         self.assertEqual(table["key"], "folds")
         self.assertEqual(table["columns"], ["折号", "准确率"])
         self.assertEqual(table["rows"], [[2, 0.5]])
+        second = preview(report, fold=2)
+        self.assertEqual(second["stats"], result["stats"])
+        self.assertEqual(second["tables"][0]["rows"], [[2, 0.5]])
+        self.assertEqual(second["tables"][0]["total"], 1)
+        self.assertEqual(report.folds.height, 2)
 
     def test_report_without_folds_or_defined_r2(self):
         report = Report("regression", {"rmse": 1.0, "r2": None}, pl.DataFrame())
