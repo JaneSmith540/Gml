@@ -1,6 +1,7 @@
 """在本机启动 GML 画布和 Python 内核。"""
 
 from argparse import ArgumentParser
+import webbrowser
 
 from package.shared._error.http import launching
 
@@ -9,6 +10,7 @@ from .server import create_server
 
 def main():
     parser = ArgumentParser(description="启动 GML 本机工作台")
+    parser.add_argument("--open", action="store_true", help="启动后打开浏览器")
     parser.add_argument(
         "--port", type=int, default=8769, help="本机端口，0 表示自动选择"
     )
@@ -29,11 +31,14 @@ def main():
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("计算时限必须大于 0 秒。")
+    open_browser = vars(args).pop("open")
     with launching(parser), create_server(**vars(args)) as server:
         print(
             f"GML 已启动，请打开 http://{server.address}/ ，按 Ctrl+C 停止。",
             flush=True,
         )
+        if open_browser and not webbrowser.open(f"http://{server.address}/"):
+            print("请复制上方地址到浏览器。", flush=True)
         server.serve_forever()
 
 
