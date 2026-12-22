@@ -67,7 +67,7 @@ print(page["tables"][0]["rows"])
 按 [安装说明](../README.md) 配置 Python 环境。在仓库根目录构建画布，然后启动服务。
 
 ```sh
-npm --prefix package/frontend ci
+npm --prefix package/frontend ci --ignore-scripts
 npm --prefix package/frontend run build
 python -m package.runtime --port 8769
 ```
@@ -76,9 +76,14 @@ python -m package.runtime --port 8769
 
 - 默认情况下，选中的 CSV、TSV、Parquet 和 JSONL 文件会复制到本机临时目录。每个文件最多 128 MB。同名文件独立存放。重启内核会保留文件，停止服务会删除临时副本。
 - 需要直接读取已有文件时，启动时加上 `--data-dir 数据目录`，在拼图中填写该目录下的文件名。此时不接受上传。
-- 要运行「导出文件」，启动时加上 `--output-dir 导出目录`。两个目录都需要提前创建。用 `--timeout 秒数` 调整计算时限。
+- 要运行「导出文件」，启动时加上 `--output-dir 导出目录`。数据目录和导出目录都需要提前创建。用 `--timeout 秒数` 调整计算时限。
+- 使用自定义拼图时，启动前把审查过的 Python 文件放入单独的目录，启动时指定 `--pieces-dir 拼图目录`。省略此参数时可通过 `GML_PIECES_DIR` 指定。加载目录和[执行自定义代码](custom-pieces.md)使用当前用户权限。
 
-服务只监听 `127.0.0.1`。画布用 POST 请求访问 `/api/run`、`/api/page`、`/api/reset`，请求体为上表中的 JSON 对象，最大 1 MB。`/api/file` 接收二进制内容，文件名经 URL 编码后放入 `X-GML-File`，响应中的 `file` 用作读表参数。服务检查请求的来源地址和页面提供的 `X-GML-Token`。请只在本机使用，并只运行可信的工作流。
+服务只监听 `127.0.0.1`。画布用 POST 请求访问 `/api/请求名`，例如 `/api/run`、`/api/run-all` 和 `/api/page`，请求体为上表中的 JSON 对象，最大 1 MB。`/api/file` 接收二进制内容，文件名经 URL 编码后放入 `X-GML-File`，响应中的 `file` 用作读表参数。服务检查请求的来源地址和页面提供的 `X-GML-Token`。请只在本机使用，并只运行可信的工作流。
+
+## 导出运行包
+
+向 `/api/bundle` 提交只含 `graph` 的 JSON 对象。服务先检查连线和参数，返回 [ZIP 运行包](bundle.md)。打包无需启动内核，也不会执行拼图或写入导出目录。压缩包包含工作流参数、注释和引用的自定义拼图源码，分享前请检查这些内容。
 
 ## 转换 Python 草稿
 

@@ -79,7 +79,7 @@ print(catalog["table.Merge@1"]["multipleInputs"])
 
 ## 编辑工作流草稿
 
-[工作流编辑函数](../package/frontend/workflow.ts)使用目录中的端口声明检查连线。`parseWorkflow` 允许入口暂时留空。已有的连线必须能找到上游出口，类型需要匹配，且不能形成循环。
+[工作流编辑函数](../package/frontend/workflow.ts)使用目录中的端口声明检查连线。`parseWorkflow` 允许入口暂时留空。已有的连线必须能找到上游出口，且不能形成循环。内置拼图之间的端口类型需要匹配。连接[自定义拼图](custom-pieces.md)时，如果声明的类型有差异，输入旁会显示提示，仍可运行。声明为 `Any` 的端口接受任意类型。
 
 - `links` 把输入引用展开成连线。单出口写成拼图 ID，例如 `source`。指定出口时使用 `split.second` 这样的引用。
 - `connect` 接入或替换一条连线。「合并列」按数组顺序接收多张表。指定下标可替换其中一张，省略下标则追加。
