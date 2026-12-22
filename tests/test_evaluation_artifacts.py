@@ -33,7 +33,7 @@ class EvaluationFilesTests(unittest.TestCase):
     def setUp(self):
         root = TemporaryDirectory()
         self.addCleanup(root.cleanup)
-        self.root = Path(root.name)
+        self.root = Path(root.name).resolve()
         self.raw = pl.DataFrame({"x": range(20), "target": [0, 1] * 10})
 
     def test_original_table_keeps_its_types_and_can_be_saved_without_sklearn(self):

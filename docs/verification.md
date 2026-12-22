@@ -16,7 +16,7 @@ Linux 和 Windows 都运行带有 sklearn 的完整测试。要复现 Linux 的�
 
 ## 检查画布和浏览器
 
-使用带有 sklearn 的虚拟环境和 Node.js 24。在项目根目录运行以下命令。Linux 中需要一并安装浏览器系统依赖时，将安装浏览器的命令换成 `python -m playwright install --with-deps chromium`。
+浏览器任务使用 Ubuntu 24.04。请准备带有 sklearn 的虚拟环境和 Node.js 24。在项目根目录运行以下命令。Linux 中需要一并安装浏览器系统依赖时，将安装浏览器的命令换成 `python -m playwright install --with-deps chromium`。
 
 ```sh
 node --test .github/scripts/*.test.cjs
