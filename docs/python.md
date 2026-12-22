@@ -20,6 +20,10 @@ report = ml.evaluate_table(fit.predictions)
 
 要执行 `ml.export_table(data=source, filename="结果.csv")`，先把环境变量 `GML_OUTPUT_DIR` 设为已有的导出目录。已有的同名文件会保留，导出时会提示更换文件名。
 
+## 调用自定义拼图
+
+先按[自定义拼图](custom-pieces.md)加载「添加行号」，然后调用 `ml.custom("custom.AddRowIndex@1", data=source, start=1)`。第一个参数指定拼图标识和版本，后续输入和参数遵循该版本的声明。画布只会查找服务启动时加载的拼图。
+
 ## 从工作流生成脚本
 
 [generate_python](../package/runtime/python_view/generate.py) 按依赖顺序为每块拼图生成一条赋值语句。生成时不读数据，也不运行拼图。

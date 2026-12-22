@@ -4,9 +4,9 @@
 
 ## 从拼图目录到连线
 
-1. Vite 启动或构建时运行 `python -m package.nodes.editor`。需要指定解释器时，把 `GML_PYTHON` 设为该解释器的绝对路径。安装或修改拼图后重新启动开发服务。
+1. Vite 启动或构建时运行 `python -m package.nodes.editor`。需要指定解释器时，把 `GML_PYTHON` 设为该解释器的绝对路径。修改内置拼图声明后重新启动开发服务。自定义拼图由本机服务从可信目录单独加载。
 2. [工作流编辑函数](../package/frontend/workflow.ts)用[端口声明](ports.md)校验草稿。[画布](../package/frontend/Board.tsx)把输入引用画成连线。移动拼图更新 `layout`，接线更新 `inputs`。
-3. [详情面板](../package/frontend/Inspector.tsx)列出类型匹配的上游出口。[参数表单](../package/frontend/Parameters.tsx)按拼图声明生成控件。改动在失去焦点或选择选项时应用，填写有误的值保留在输入框内。
+3. [详情面板](../package/frontend/Inspector.tsx)列出可以连接的上游出口。涉及自定义拼图时，类型差异会显示在输入下方。[参数表单](../package/frontend/Parameters.tsx)按拼图声明生成控件。改动在失去焦点或选择选项时应用，填写有误的值保留在输入框内。
 4. [工作台](../package/frontend/App.tsx)用浏览器本地存储保存已应用的工作流。每个起点有独立草稿，刷新后恢复拼图、参数、连线和位置。撤销记录只保留在本次编辑中。
 
 ## 选择和撤销
@@ -119,6 +119,12 @@
 ```
 
 使用「本地表格」起点时，将表格放进项目根目录下的 `data` 文件夹。在导出的 JSON 里把读表拼图的 `params.file` 设成该目录下的文件名，例如 `样本.csv`。读入后，调用 `run(graph, target="profile", directory="data")` 查看列概览。自定义工作流可以把 `target` 换成详情面板「输出」下列出的引用。
+
+## 自定义拼图与运行包
+
+「添加拼图」中的「自定义拼图」可以编辑端口、参数和 Python 函数体。点击「下载 .py」保存源码。按[自定义拼图说明](custom-pieces.md)安装后，可以在「我的拼图」中选择版本。点击「全部运行」后，可在结果列表中分别查看每个命名出口。
+
+点击「导出运行包」下载已应用的工作流。正在编辑 Python 或 JSON 时，请先应用草稿或返回画布。要在其他电脑运行，见[独立运行说明](bundle.md)。
 
 ## 本地验证
 
