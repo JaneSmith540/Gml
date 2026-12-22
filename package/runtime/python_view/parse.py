@@ -69,14 +69,21 @@ def _node(call, nodes):
         and isinstance(call.func, ast.Attribute)
         and isinstance(call.func.value, ast.Name)
         and call.func.value.id == "ml"
-        and call.func.attr in KINDS
+        and (call.func.attr in KINDS or call.func.attr == "custom")
     ):
         checks.invalid("请调用已登记的拼图函数，例如 ml.first_rows(source, count=3)。")
-    kind = KINDS[call.func.attr]
+    positional = call.args
+    if call.func.attr == "custom":
+        kind = _literal(positional[0]) if positional else None
+        if not isinstance(kind, str) or not kind.startswith("custom."):
+            checks.invalid("请在第一个参数中指定自定义拼图类型和版本。")
+        positional = positional[1:]
+    else:
+        kind = KINDS[call.func.attr]
     spec, _ = bind(kind)
-    if len(call.args) > len(spec["inputs"]):
+    if len(positional) > len(spec["inputs"]):
         checks.invalid("只有上游输入可以省略参数名，其他参数请写成 名称=值。")
-    args = dict(zip(spec["inputs"], call.args))
+    args = dict(zip(spec["inputs"], positional))
     for arg in call.keywords:
         if arg.arg is None or arg.arg in args:
             checks.invalid("请写明每个参数名，并且只填写一次。")

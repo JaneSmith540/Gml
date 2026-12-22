@@ -4,6 +4,7 @@ import keyword
 from unicodedata import normalize
 
 from package.nodes.catalog import bind, resolve_inputs
+from package.nodes.custom.definition import check_values
 from package.shared._error.node import at_node, check_connection, check_output
 from package.shared._error.parameters import check_parameters
 from package.shared._error.python_view import check_literal, check_port
@@ -38,7 +39,13 @@ def _reference(ref, sources, receiver, port):
     spec, ports = sources[key]
     if dot or "defaultOutput" not in spec:
         check_output(ref, spec.get("outputs", {}), port)
-    check_connection(receiver, port, ports.outputs[name or ports.default], ref)
+    check_connection(
+        receiver,
+        port,
+        ports.outputs[name or ports.default],
+        ref,
+        advisory=ports.advisory,
+    )
     return variable(key) + dot + name
 
 
@@ -60,11 +67,17 @@ def generate_python(graph: dict) -> str:
                 check_port(spec, name, refs)
                 args.append(f"{name}={_reference(refs, sources, ports, name)}")
             params = node.get("params", {})
-            check_parameters(params, spec["params"])
+            custom = node["type"].startswith("custom.")
+            validate = check_values if custom else check_parameters
+            validate(params, spec["params"])
             for name, value in params.items():
                 check_literal(value)
                 args.append(f"{name}={value!r}")
-            call = NAMES[node["type"]]
+            if custom:
+                call = "custom"
+                args.insert(0, repr(node["type"]))
+            else:
+                call = NAMES[node["type"]]
             lines.extend(
                 with_comments(f"{variable(key)} = ml.{call}({', '.join(args)})", node)
             )

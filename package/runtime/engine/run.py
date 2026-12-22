@@ -74,7 +74,14 @@ def _output(ref, tasks, plan, read_output, port=None, receiver=None):
         ref = f"{parent}.{name}"
     check_output(ref, step.outputs, port)
     if receiver is not None:
-        check_connection(receiver, port, step.ports.outputs[name or "output"], ref)
+        check_connection(
+            receiver,
+            port,
+            step.ports.outputs[name or "output"],
+            ref,
+            advisory=step.ports.advisory,
+            warn=True,
+        )
     result = tasks[parent]
     return delayed(read_output)(parent, result, name) if name else result
 

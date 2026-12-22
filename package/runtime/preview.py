@@ -2,6 +2,7 @@
 
 import polars as pl
 
+from package.nodes.custom.preview import preview as custom_preview
 from package.nodes.evaluate.execute import Report
 from package.nodes.evaluate.preview import folds_table
 from package.nodes.evaluate.preview import preview as report_preview
@@ -108,10 +109,17 @@ def result_table(value, *, table: str, fold=None) -> pl.DataFrame:
     unavailable_table()
 
 
-def preview_result(value, *, offset=0, limit=25, fold=None) -> dict:
+def preview_result(value, *, offset=0, limit=25, fold=None, custom=False) -> dict:
     """折号从 1 开始，行号从 0 开始。先选择折，再取该折的当前页。"""
     check_integer("offset", offset, "起始行", 0, 2**31 - 1)
     check_integer("limit", limit, "每页行数", 1, 100)
+    if custom and not isinstance(
+        value,
+        (pl.DataFrame, Split, Prepared, Report, TrainingResult, Fitted, Preprocessor),
+    ):
+        if fold is not None:
+            unavailable_fold()
+        return custom_preview(value)
     value, selection = _fold_view(value, fold)
     tables, stats = [], []
     if isinstance(value, pl.DataFrame):

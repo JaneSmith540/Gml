@@ -5,6 +5,7 @@ from multiprocessing import get_context
 from threading import Lock
 from uuid import uuid4
 
+from package.nodes.custom.execute import Outputs
 from package.shared._error import kernel as checks
 from package.shared._error.parameters import check_integer
 
@@ -39,12 +40,26 @@ class _Workspace:
             else:
                 values = self.session.run_all(graph)
                 target = next(reversed(values))
+                # 自定义拼图的命名输出已全部计算，可以单独查看。
+                for key, result in list(values.items()):
+                    if isinstance(result, Outputs):
+                        values.update(
+                            {
+                                f"{key}.{name}": item
+                                for name, item in vars(result).items()
+                            }
+                        )
                 # 只列出实际用过的延迟出口，查看结果不会顺便训练或生成预测。
                 for ref in self.session.executed + self.session.reused:
                     key, dot, name = ref.partition(".")
                     if dot:
                         values[ref] = vars(values[key])[name]
             self.latest = {
+                "custom": {
+                    key
+                    for key, node in graph["nodes"].items()
+                    if node["type"].startswith("custom.")
+                },
                 "runId": uuid4().hex,
                 "target": target,
                 "values": values,
@@ -80,6 +95,7 @@ class _Workspace:
 
         info = self.latest.copy()
         values = info.pop("values")
+        custom = target.partition(".")[0] in info.pop("custom")
         return {
             **info,
             "target": target,
@@ -88,7 +104,11 @@ class _Workspace:
             "offset": offset,
             "limit": PAGE_SIZE,
             "preview": preview_result(
-                values[target], offset=offset, limit=PAGE_SIZE, fold=request.get("fold")
+                values[target],
+                offset=offset,
+                limit=PAGE_SIZE,
+                fold=request.get("fold"),
+                custom=custom,
             ),
         }
 
