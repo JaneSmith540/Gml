@@ -1,1 +1,2 @@
-script/start.bat text eol=crlf
+# 源码 ZIP 直接使用仓库中的换行符。保留 CRLF，避免 cmd 跳过命令。
+script/start.bat -text whitespace=cr-at-eol

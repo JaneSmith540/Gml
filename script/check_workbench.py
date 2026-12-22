@@ -11,8 +11,11 @@ from playwright.sync_api import expect, sync_playwright
 
 
 def check(root):
-    if not (root / "script/start.bat").is_file():
+    launcher = root / "script/start.bat"
+    if not launcher.is_file():
         raise RuntimeError("工作台缺少 Windows 启动脚本 script/start.bat。")
+    if b"\n" in launcher.read_bytes().replace(b"\r\n", b""):
+        raise RuntimeError("请将 script/start.bat 的换行符改为 CRLF。")
     # 确保当前进程和内核子进程优先导入压缩包中的代码。
     sys.path.insert(0, str(root))
     os.environ.pop("GML_PIECES_DIR", None)
