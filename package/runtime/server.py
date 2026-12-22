@@ -48,6 +48,8 @@ def _assets(root, token, upload, output, pieces):
 
 
 class _Server(ThreadingHTTPServer):
+    # Windows 允许两个服务复用同一监听端口，浏览器可能连到另一个工作台。
+    allow_reuse_address = os.name != "nt"
     kernel = None
     uploads = None
 

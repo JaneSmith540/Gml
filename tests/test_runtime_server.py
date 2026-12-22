@@ -1,5 +1,6 @@
 """用临时工作流验证本机服务的访问边界、分页和内核重置。"""
 
+import errno
 from http.client import HTTPConnection
 import json
 from pathlib import Path
@@ -7,9 +8,51 @@ import re
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
+from unittest.mock import patch
 from urllib.parse import quote
 
+from package.runtime import __main__ as cli
 from package.runtime.server import create_server
+
+
+class LaunchTests(unittest.TestCase):
+    def setUp(self):
+        self.create = self.enterContext(patch.object(cli, "create_server"))
+        self.open = self.enterContext(patch.object(cli.webbrowser, "open"))
+        self.enterContext(patch("sys.stdout"))
+
+    def test_default_launch_keeps_the_browser_closed(self):
+        with patch("sys.argv", ["gml"]):
+            cli.main()
+        self.assertEqual(self.create.call_args.kwargs["port"], 8769)
+        self.open.assert_not_called()
+
+    def test_open_uses_bound_address_and_keeps_serving_without_browser(self):
+        server = self.create.return_value.__enter__.return_value
+        server.address = "127.0.0.1:54321"
+        self.create.side_effect = [
+            OSError(errno.EADDRINUSE, "端口已占用"),
+            self.create.return_value,
+        ]
+        self.open.return_value = False
+        with patch("sys.argv", ["gml", "--open"]):
+            cli.main()
+        self.assertEqual(
+            [c.kwargs["port"] for c in self.create.call_args_list], [8769, 0]
+        )
+        self.open.assert_called_once_with("http://127.0.0.1:54321/")
+        server.serve_forever.assert_called_once()
+
+    def test_busy_explicit_port_does_not_open_another_service(self):
+        self.create.side_effect = OSError(errno.EADDRINUSE, "端口已占用")
+        with (
+            patch("sys.argv", ["gml", "--open", "--port", "8769"]),
+            patch("sys.stderr"),
+            self.assertRaises(SystemExit),
+        ):
+            cli.main()
+        self.create.assert_called_once()
+        self.open.assert_not_called()
 
 
 class ServerCase(unittest.TestCase):
@@ -69,6 +112,11 @@ class ServerCase(unittest.TestCase):
 
 
 class RuntimeServerTests(ServerCase):
+    def test_second_server_cannot_share_the_same_port(self):
+        with self.assertRaises(OSError):
+            with create_server(port=self.address[1], static=self.static):
+                self.fail("两个工作台不能使用同一地址。")
+
     def test_only_public_assets_are_served(self):
         self.assertEqual(self.request("/assets/demo.js"), (200, b"export {}"))
         self.assertEqual(self.request("/mark.svg"), (200, b"<svg/>"))

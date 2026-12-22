@@ -61,6 +61,7 @@ def main():
         Path("pyproject.toml"): "pyproject.toml",
         Path("docs/bundle.md"): "docs/bundle.md",
         Path("docs/workbench.md"): "README.md",
+        Path("script/start.bat"): "script/start.bat",
     }
     for path in (*runtime_files(), *web_files()):
         entries[path] = path.as_posix()
