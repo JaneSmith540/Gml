@@ -10,7 +10,9 @@ GML 用拼图表示读取数据、处理特征、训练和预测等步骤。连�
 
 ## 打开工作流画布
 
-准备 Python 3.11 虚拟环境和 Node.js 24。在项目根目录激活虚拟环境，再运行以下命令。
+**直接试用**　打开 [GitHub Actions 的工作台检查](https://github.com/JaneSmith540/Gml/actions/workflows/checks.yml)，选择对应分支的一次成功运行，从页面底部的 Artifacts 下载 `gml-workbench.zip`，按[解压说明](docs/workbench.md)安装依赖并启动。画布已构建好，使用 Python 3.11 即可。
+
+**从源码启动**　准备 Python 3.11 虚拟环境和 Node.js 24。在项目根目录激活虚拟环境，再运行以下命令。
 
 ```sh
 python -m pip install -e ".[sklearn]"

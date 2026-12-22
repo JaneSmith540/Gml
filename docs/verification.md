@@ -8,7 +8,7 @@
 
 ```sh
 python -m pip install -e ".[sklearn]" ruff==0.12.0
-python -m ruff check package tests
+python -m ruff check package tests script
 python -B -m unittest discover -v
 ```
 
@@ -23,12 +23,27 @@ node --test .github/scripts/*.test.cjs
 python -m pip install playwright==1.58.0
 npm --prefix package/frontend ci --ignore-scripts
 npm --prefix package/frontend test
-npm --prefix package/frontend run build
+npm --prefix package/frontend run build -- --manifest
 python -m playwright install chromium
 python -B -m unittest discover -s package/frontend/e2e -p "check_*.py" -v
 ```
 
 浏览器测试使用构建好的画布和独立的临时服务。修改内置拼图声明或前端代码后，请重新构建。
+
+## 生成工作台压缩包
+
+使用 Git 检出的项目。完成上方构建和浏览器测试后，在仓库根目录运行以下命令。
+
+```sh
+python -B script/build_workbench.py
+python -B script/check_workbench.py
+```
+
+[打包脚本](../script/build_workbench.py)读取 Git 登记的运行代码和 Vite 构建清单，生成 `dist/gml-workbench.zip`。请先用 `--manifest` 重新构建，确保清单和运行代码对应同一次修改。压缩包包含 Python 运行代码、画布、依赖声明、使用说明和许可证。
+
+[解压检查](../script/check_workbench.py)在临时目录启动工作台，读取鸢尾花，导出单个工作流并打开自定义拼图编辑器。请只对自己构建的工作台执行此检查。
+
+在 GitHub Actions 中，所有 Python 任务通过后，画布任务依次完成构建、浏览器验证、打包和解压检查。检查成功后提供工作台 ZIP，保留 14 天。下载前请确认工作流对应的分支和提交。工作台启动步骤见[解压说明](workbench.md)。
 
 ## 只复查验收流程
 
