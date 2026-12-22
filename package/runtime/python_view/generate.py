@@ -11,6 +11,7 @@ from package.shared.protocol.ports import Ports
 from package.shared.protocol.workflow import check_graph_size, validate_graph
 
 from ..steps import NAMES
+from .comments import with_comments
 
 HEADER = "from package.runtime import steps as ml"
 ESCAPE = "gml_id_"
@@ -47,7 +48,7 @@ def generate_python(graph: dict) -> str:
     order = validate_graph(graph, draft=True)
     nodes = graph["nodes"]
     sources = {}
-    lines = [HEADER, ""]
+    lines = [*with_comments(HEADER, graph), ""]
     for key in order:
         with at_node(key):
             node = nodes[key]
@@ -64,5 +65,8 @@ def generate_python(graph: dict) -> str:
                 check_literal(value)
                 args.append(f"{name}={value!r}")
             call = NAMES[node["type"]]
-            lines.append(f"{variable(key)} = ml.{call}({', '.join(args)})")
+            lines.extend(
+                with_comments(f"{variable(key)} = ml.{call}({', '.join(args)})", node)
+            )
+    lines.extend(graph.get("comments", {}).get("after", []))
     return "\n".join(lines) + "\n"

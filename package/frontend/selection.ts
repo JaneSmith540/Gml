@@ -9,7 +9,9 @@ function positions(graph: Workflow): Record<string, Point> {
 export function copyPieces(graph: Workflow, ids: string[]): Workflow {
   const selected = new Set(ids)
   const outside = Object.keys(graph.nodes).filter(id => !selected.has(id))
-  return structuredClone(removeBlocks({ ...graph, layout: positions(graph) }, outside))
+  const fragment = removeBlocks({ ...graph, layout: positions(graph) }, outside)
+  delete fragment.comments
+  return structuredClone(fragment)
 }
 
 function nextId(id: string, taken: Set<string>) {

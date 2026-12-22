@@ -10,6 +10,26 @@ function record(value: unknown, path: string, keys?: string[]): asserts value is
   }
 }
 
+function validateComments(value: unknown, id?: string) {
+  const path = id ? id + '.comments' : 'comments'
+  record(value, path, id ? ['before', 'inline'] : ['before', 'inline', 'after'])
+  for (const [key, item] of Object.entries(value)) {
+    const lines = key === 'inline' ? [item] : item
+    if (!Array.isArray(lines) || lines.some(line =>
+      typeof line !== 'string' || !line.startsWith('#') || /[\r\n\0]/.test(line))) {
+      throw Error(path + '.' + key + ' 的每条注释须以 # 开头且只占一行，inline 使用文本，其余使用列表。')
+    }
+    if (!id && key === 'before') {
+      for (const line of lines.slice(0, 2)) {
+        const codec = /coding[:=][ \t]*([-_.a-zA-Z0-9]+)/.exec(line)?.[1]
+        if (codec && !['utf8', 'utf-8', 'utf-8-sig'].includes(codec.toLowerCase().replaceAll('_', '-'))) {
+          throw Error('请使用 UTF-8 编码声明。')
+        }
+      }
+    }
+  }
+}
+
 function validateNodes(nodes: unknown, catalog: Catalog) {
   record(nodes, 'nodes')
   if (Object.keys(nodes).length > 256) throw Error('工作流最多包含 256 块拼图。')
@@ -17,7 +37,8 @@ function validateNodes(nodes: unknown, catalog: Catalog) {
     if (!/^[\p{L}\p{N}_-]{1,64}$/u.test(id) || ['__proto__', 'prototype', 'constructor'].includes(id)) {
       throw Error('拼图 ID「' + id + '」无效，请使用 1 到 64 个字母、汉字、数字、下划线或短横线。')
     }
-    record(node, id, ['type', 'name', 'inputs', 'params', 'inputCount'])
+    record(node, id, ['type', 'name', 'inputs', 'params', 'inputCount', 'comments'])
+    if ('comments' in node) validateComments(node.comments, id)
     if (typeof node.type !== 'string' || !Object.hasOwn(catalog, node.type)) {
       throw Error('拼图「' + id + '」的 type 不在拼图库中，请检查名称和已安装的依赖。')
     }
@@ -75,7 +96,8 @@ export function readDraft(text: string, catalog: Catalog): Workflow {
     throw Error('无法读取工作流 JSON，请检查括号、引号、逗号和数字。')
   }
   checkUniqueKeys(text)
-  record(graph, '工作流', ['schemaVersion', 'nodes', 'layout'])
+  record(graph, '工作流', ['schemaVersion', 'nodes', 'layout', 'comments'])
+  if ('comments' in graph) validateComments(graph.comments)
   if (graph.schemaVersion !== 1) throw Error('工作流需要 schemaVersion 为 1。')
   validateNodes(graph.nodes, catalog)
   if ('layout' in graph) validateLayout(graph.layout, graph.nodes as object)
