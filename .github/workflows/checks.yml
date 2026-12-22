@@ -49,12 +49,13 @@ jobs:
         if: matrix.profile == '基础依赖'
         run: |
           python -m pip install ruff==0.12.0
-          python -m ruff check package tests
+          python -m ruff check package tests script
       - name: 运行拼图和工作流测试
         run: python -B -m unittest discover -v
 
   canvas:
     name: 画布与浏览器
+    needs: python
     # 浏览器依赖使用 Playwright 支持的系统镜像。
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -81,8 +82,19 @@ jobs:
       - name: 测试工作流编辑并构建画布
         run: |
           npm --prefix package/frontend test
-          npm --prefix package/frontend run build
+          npm --prefix package/frontend run build -- --manifest
       - name: 检查浏览器交互
         run: |
           python -m playwright install --with-deps chromium
           python -B -m unittest discover -s package/frontend/e2e -p "check_*.py" -v
+      - name: 打包并从解压目录启动工作台
+        run: |
+          python -B script/build_workbench.py
+          python -B script/check_workbench.py
+      - name: 提供工作台下载
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/gml-workbench.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
