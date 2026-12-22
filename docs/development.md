@@ -47,4 +47,4 @@
 | 前端工作流编辑 | `package/frontend/*.test.mjs` | `npm --prefix package/frontend test` |
 | 浏览器交互 | [frontend/e2e](../package/frontend/e2e/) | `python -B -m unittest discover -s package/frontend/e2e -p "check_run.py" -v` |
 
-浏览器测试需要先构建前端并安装 Playwright 和 Chromium，见[画布说明](canvas.md)。提交前请核对[贡献指南](../CONTRIBUTING.md)中的分支名称、提交说明和测试要求。
+浏览器测试需要先构建前端并安装 Playwright 和 Chromium，见[本机验证步骤](verification.md)。提交前请核对[贡献指南](../CONTRIBUTING.md)中的分支名称、提交说明和测试要求。

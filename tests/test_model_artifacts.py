@@ -22,7 +22,7 @@ class SaveTests(unittest.TestCase):
     def setUp(self):
         root = TemporaryDirectory()
         self.addCleanup(root.cleanup)
-        self.root = Path(root.name)
+        self.root = Path(root.name).resolve()
 
     def test_unknown_result_does_not_create_files(self):
         for save in (save_data, save_model, save_report):

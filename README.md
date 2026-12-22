@@ -59,7 +59,7 @@ python -m package.runtime
 python -B -m unittest discover -v
 ```
 
-查看[分模块测试](docs/development.md#验证改动)和[浏览器验证](docs/canvas.md#本地验证)。
+查看[分模块测试](docs/development.md#验证改动)或[在本机复现自动检查](docs/verification.md)。
 
 ## 许可证
 
