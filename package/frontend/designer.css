@@ -1,0 +1,66 @@
+.piece-designer {
+  color: inherit; background: var(--panel); width: min(1140px, 95vw); height: min(805px, 94dvh);
+  padding: 0; border: 1px solid #464b51; border-radius: 12px; box-shadow: 0 22px 88px #0008;
+}
+.piece-designer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto }
+.piece-designer::backdrop { background: #090b0ebd }
+.piece-designer header, .piece-designer h3 { display: flex; align-items: center; gap: 9px }
+.piece-designer header { padding: 13px 20px; border-bottom: 1px solid var(--line) }
+.piece-designer header > svg, .piece-designer h3 > svg { color: var(--mint); width: 19px }
+.piece-designer h2 { color: inherit; font-size: 16px; margin: 0 auto 0 0 }
+.piece-designer button { font-size: 13px; white-space: nowrap }
+.piece-designer .pd-download { background: var(--mint); border-color: transparent; font-weight: 650; color: #102b21 }
+.piece-designer .pd-download:not(:disabled):hover { background: #a7e6c7 }
+.piece-designer .pd-close, .pd-form button { border: 0; background: transparent; padding: 6px; color: var(--muted) }
+.piece-designer fieldset {
+  margin: 0; border: 0; padding: 0; min-width: 0; min-height: 0;
+  display: grid; grid-template-columns: 49% 51%; grid-template-rows: minmax(0, 1fr);
+}
+.pd-form, .pd-code { min-width: 0; overflow: auto; padding: 17px 21px; overscroll-behavior: contain }
+.piece-designer h3 { font-size: 14px; margin: 0; font-weight: 600 }
+.piece-designer h3 small { font-weight: 400 }
+.pd-form h3 button { margin-left: auto; color: var(--mint); gap: 4px; padding: 4px 7px }
+.pd-form button svg { width: 15px; height: 15px }
+.pd-form section + section, .pd-form datalist + section, .pd-form small + section {
+  border-top: 1px solid var(--line); padding-top: 10px; margin-top: 15px;
+}
+.pd-fields { display: grid; grid-template-columns: 1fr 1fr 1.12fr auto; align-items: end; gap: 9px; margin-top: 6px }
+.pd-fields > button { align-self: end; margin-bottom: 2px }
+.pd-fields > button:not(:disabled):hover { color: #efad9e }
+.pd-identity { grid-template-columns: 1fr 1fr 72px; margin-top: 0 }
+.pd-param { grid-template-columns: 1fr 1.1fr 72px .8fr .7fr auto }
+.pd-form label { display: block; font-size: 12px; min-width: 0; color: #b8c0c8 }
+.pd-form section > label, .pd-form > label { margin-top: 12px }
+.pd-form input, .pd-form select { display: block; font-size: 13px; color: #e4e7eb; height: 34px; margin-top: 4px; padding: 5px 8px }
+.pd-form input:disabled { opacity: .45 }
+.pd-form small { margin-top: 6px }
+.pd-form h3 small { margin-top: 0 }
+.pd-code {
+  display: grid; grid-template-rows: auto auto minmax(112px, .54fr) auto auto minmax(180px, 1fr);
+  grid-template-columns: minmax(0, 1fr); border-left: 1px solid var(--line); background: #191b1e;
+}
+.pd-code code, .pd-code pre, .pd-code textarea {
+  margin: 0; font: 13px/1.6 Consolas, monospace; color: #d4dbe2; background: #121416;
+  border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; tab-size: 4;
+}
+.pd-code code { margin-top: 10px; border-radius: 6px 6px 0 0; border-bottom: 0; padding-bottom: 2px; color: var(--mint); overflow-wrap: anywhere }
+.pd-code textarea { border-radius: 0 0 6px 6px; padding: 0 12px 10px 33px; resize: none; border-top: 0 }
+.pd-code > small { margin: 7px 0 20px; overflow-wrap: anywhere }
+.pd-code h3 small { margin-left: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 63% }
+.pd-code pre { margin-top: 9px; overflow: auto; color: #becbd5 }
+.piece-designer footer { padding: 11px 20px; color: var(--muted); border-top: 1px solid var(--line); font-size: 12px; overflow-wrap: anywhere }
+.piece-designer footer [role=alert] { color: #ffb399 }
+@media (max-width: 980px) {
+  .piece-designer fieldset { display: block; overflow-y: auto }
+  .pd-form, .pd-code { overflow: visible; padding: 13px }
+  .pd-code { border: 0; grid-template-rows: auto auto 150px auto auto 300px }
+}
+@media (max-width: 540px) {
+  .piece-designer header { gap: 6px; padding: 10px }
+  .piece-designer header > svg { display: none }
+  .piece-designer header button { padding: 6px }
+  .piece-designer h2 { font-size: 14px }
+  .pd-fields { gap: 5px }
+  .pd-fields input { padding-inline: 4px }
+  .pd-param { grid-template-columns: 1fr 1fr 76px }
+}
