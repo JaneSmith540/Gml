@@ -23,8 +23,9 @@ async function post(action: string, data: File | object) {
     throw Error('无法连接到本机服务，请检查终端中的启动地址并刷新画布。')
   }
   if (!response.ok) {
-    const { nodeId, message } = (await response.json()).error
-    throw Error(nodeId ? '拼图 ' + nodeId + ' · ' + message : message)
+    const failure = (await response.json().catch(() => null))?.error
+    if (!failure?.message) throw Error('本机服务未能完成请求，请检查服务状态后重试。')
+    throw Error(failure.nodeId ? '拼图 ' + failure.nodeId + ' · ' + failure.message : failure.message)
   }
   return response
 }
@@ -48,6 +49,14 @@ async function deliver(response: Response, filename: string) {
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 30000)
   return '已请求下载 ' + filename
+}
+
+export async function downloadBundle(graph: Workflow) {
+  const response = await post('bundle', { graph })
+  if (!response.headers.get('Content-Type')?.startsWith('application/zip')) {
+    throw Error('没有收到 ZIP 运行包，请检查本机服务后重试。')
+  }
+  await deliver(response, 'gml-workflow.zip')
 }
 
 type State = { signature: string; result?: RunResult; error?: string }
