@@ -1,7 +1,6 @@
 """将本机服务的请求、目录和端口错误转成可供画布显示的提示。"""
 
 from contextlib import contextmanager
-import errno
 from pathlib import Path
 from secrets import compare_digest
 
@@ -92,16 +91,6 @@ def responding(send):
                 }
             },
         )
-
-
-@contextmanager
-def allow_port_fallback(enabled):
-    """只有默认端口被占用时才允许调用方重试。"""
-    try:
-        yield
-    except OSError as exc:
-        if not enabled or exc.errno != errno.EADDRINUSE:
-            raise
 
 
 @contextmanager

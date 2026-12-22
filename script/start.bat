@@ -50,7 +50,12 @@ call npm.cmd --prefix package/frontend run build -- --manifest || goto failed
 
 :start
 echo 正在启动 GML，请保留此窗口。
-"%GML_PYTHON%" -m package.runtime --open || goto failed
+set "PORT=8769"
+"%GML_PYTHON%" -c "import socket; socket.socket().bind(('127.0.0.1', %PORT%))" 2>nul || (
+    echo 端口 8769 不可用，将使用其他端口。要查看原来的草稿，请回到原地址。
+    set "PORT=0"
+)
+"%GML_PYTHON%" -m package.runtime --open --port %PORT% || goto failed
 popd
 exit /b 0
 

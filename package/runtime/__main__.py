@@ -3,23 +3,16 @@
 from argparse import ArgumentParser
 import webbrowser
 
-from package.shared._error.http import allow_port_fallback, launching
+from package.shared._error.http import launching
 
 from .server import create_server
 
 
-def _start_server(port, open_browser, **settings):
-    with allow_port_fallback(open_browser and port is None):
-        return create_server(port=8769 if port is None else port, **settings)
-    print("端口 8769 已被占用，将使用其他端口。要查看原来的草稿，请回到原地址。")
-    return create_server(port=0, **settings)
-
-
 def main():
     parser = ArgumentParser(description="启动 GML 本机工作台")
-    parser.add_argument("--port", type=int, help="本机端口，默认 8769，0 表示自动选择")
+    parser.add_argument("--open", action="store_true", help="启动后打开浏览器")
     parser.add_argument(
-        "--open", dest="open_browser", action="store_true", help="自动打开工作流画布"
+        "--port", type=int, default=8769, help="本机端口，0 表示自动选择"
     )
     parser.add_argument(
         "--data-dir", dest="directory", help="读取已有目录中的文件，停用临时上传"
@@ -38,11 +31,14 @@ def main():
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("计算时限必须大于 0 秒。")
-    with launching(parser), _start_server(**vars(args)) as server:
-        url = f"http://{server.address}/"
-        print(f"GML 已启动，请打开 {url} ，按 Ctrl+C 停止。", flush=True)
-        if args.open_browser and not webbrowser.open(url):
-            print("无法自动打开浏览器，请复制上方地址到浏览器。", flush=True)
+    open_browser = vars(args).pop("open")
+    with launching(parser), create_server(**vars(args)) as server:
+        print(
+            f"GML 已启动，请打开 http://{server.address}/ ，按 Ctrl+C 停止。",
+            flush=True,
+        )
+        if open_browser and not webbrowser.open(f"http://{server.address}/"):
+            print("请复制上方地址到浏览器。", flush=True)
         server.serve_forever()
 
 

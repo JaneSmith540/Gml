@@ -61,8 +61,10 @@ def main():
         Path("pyproject.toml"): "pyproject.toml",
         Path("docs/bundle.md"): "docs/bundle.md",
         Path("docs/workbench.md"): "README.md",
-        Path("script/start.bat"): "script/start.bat",
     }
+    launcher = Path("script/start.bat")
+    if (ROOT / launcher).is_file():
+        entries[launcher] = launcher.as_posix()
     for path in (*runtime_files(), *web_files()):
         entries[path] = path.as_posix()
 
