@@ -16,6 +16,11 @@ def main():
         "--data-dir", dest="directory", help="读取已有目录中的文件，停用临时上传"
     )
     parser.add_argument(
+        "--pieces-dir",
+        dest="pieces_directory",
+        help="从指定目录加载受信任的自定义 Python 拼图",
+    )
+    parser.add_argument(
         "--output-dir", dest="output_directory", help="保存工件和「导出文件」使用的目录"
     )
     parser.add_argument(

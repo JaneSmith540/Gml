@@ -7,9 +7,9 @@ type Props = { id: string; piece: Piece; busy: boolean; run: (target: string) =>
 export function RunControls({ id, piece, busy, run }: Props) {
   const [target, choose] = useState(id)
   const outputs = Object.entries(piece.outputLabels)
-  const multiple = outputs.length > 1
+  const named = outputs.length > 1 || (outputs.length === 1 && outputs[0][0] !== 'output')
   return <div className="run-controls">
-    {multiple && <select aria-label="运行目标" title="选择要查看的输出" value={target}
+    {named && <select aria-label="运行目标" title="选择要查看的输出" value={target}
       disabled={busy} onChange={e => choose(e.target.value)}>
       <option value={id}>拼图概览</option>
       {outputs.map(([name, label]) =>

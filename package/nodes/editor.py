@@ -20,10 +20,10 @@ def _labels(spec, ports, direction, fallback):
     }
 
 
-def editor_catalog() -> dict:
+def editor_catalog(entries=None) -> dict:
     """只导出画布所需的声明，编辑参数时不改变拼图的默认值。"""
     catalog = {}
-    for key, spec in specifications():
+    for key, spec in specifications() if entries is None else entries:
         ports = Ports.from_spec(spec)
         catalog[key] = {
             "label": spec["label"],

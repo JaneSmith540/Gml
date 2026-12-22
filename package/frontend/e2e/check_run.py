@@ -18,11 +18,13 @@ from package.runtime.server import create_server
 class ServiceCase(CanvasCase):
     use_directory = False
     use_output = False
+    pieces_directory = None
 
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         server = create_server(
             port=0,
+            pieces_directory=self.pieces_directory,
             directory=self.root if self.use_directory else None,
             output_directory=self.root if self.use_output else None,
         )

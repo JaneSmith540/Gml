@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { canConnect } from './ports.ts'
+import { canConnect, connectionWarning } from './ports.ts'
 
 test('读取后端声明，训练结果的两个出口分别连接模型和数据', () => {
   const file = process.env.GML_PORTS_JSON
@@ -50,4 +50,15 @@ test('数据结构要匹配，未知的端口不能连线', () => {
   assert.ok(!canConnect(source, 'first', target, 'data'))
   assert.ok(!canConnect(source, 'missing', target, 'data'))
   assert.ok(!canConnect(source, 'second', target, 'constructor'))
+})
+
+test('自定义类型不一致会提示，缺失端口不能连线，Any 接收任意对象', () => {
+  const source = { outputs: { output: { kind: 'Data', format: 'RowIds' } } }
+  const to = format => ({ advisory: true, inputs: { items: [{ kind: 'Data', format }] } })
+  assert.ok(canConnect(source, 'output', to('Table'), 'items'))
+  assert.match(connectionWarning(source, 'output', to('Table'), 'items'), /RowIds.*Table/)
+  assert.equal(connectionWarning(source, 'output', to('Any'), 'items'), undefined)
+  assert.equal(connectionWarning(source, 'output', to('RowIds'), 'items'), undefined)
+  assert.equal(canConnect(source, 'missing', to('Any'), 'items'), false)
+  assert.equal(canConnect(source, 'output', to('Any'), 'missing'), false)
 })

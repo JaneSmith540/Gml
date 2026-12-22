@@ -1,0 +1,56 @@
+"""从服务启动时指定的目录加载声明，实际运行使用同一份代码。"""
+
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import expect
+
+from check_run import ServiceCase
+
+
+class LibraryTests(ServiceCase):
+    def setUp(self):
+        self.pieces_directory = Path(self.enterContext(TemporaryDirectory()))
+        self.file = self.pieces_directory / "sample.py"
+        self.file.write_text(
+            """PIECE = {
+    "id": "Sample",
+    "version": 3,
+    "label": "抽取样本",
+    "description": "保留开头几行 <示例>",
+    "inputs": {"data": {"label": "对象", "type": "SampleData"}},
+    "outputs": {"rows": {"label": "抽样结果", "type": "Table"}},
+    "params": {"count": {"kind": "int", "label": "取几行", "default": 2}},
+}
+def execute(data, count):
+    return {"rows": data.head(count)}
+""",
+            encoding="utf-8",
+        )
+        super().setUp()
+
+    def test_load_and_run_snapshot(self):
+        self.assertNotIn("data.head(count)", self.page.content())
+        self.file.unlink()
+        self.click("添加拼图")
+        self.page.get_by_role("button", name=re.compile("抽取样本 · v3")).click()
+        expect(self.page.get_by_text("保留开头几行 <示例>", exact=True)).to_be_visible()
+        self.page.get_by_label("对象", exact=True).select_option("source.output")
+        expect(
+            self.page.get_by_text(re.compile("上游声明为 Table.*仍可运行"))
+        ).to_be_visible()
+        field = self.page.get_by_label("取几行", exact=True)
+        field.fill("4")
+        field.blur()
+        self.page.get_by_label("运行目标").select_option("sample.rows")
+        self.click("运行至此")
+        expect(self.result).to_contain_text("1–4 / 4 行", timeout=60_000)
+        self.click("Python")
+        draft = self.page.get_by_label("工作流 Python 草稿")
+        expect(draft).to_have_value(
+            re.compile(r"ml\.custom\('custom\.Sample@3', data=source, count=4\)")
+        )
+        draft.press("Control+Enter")
+        self.page.reload()
+        expect(self.node("sample")).to_contain_text("抽取样本")
