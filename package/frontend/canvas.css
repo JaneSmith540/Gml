@@ -88,7 +88,7 @@ main { position: relative; display: flex; overflow: hidden }
 .piece .react-flow__handle:hover, .piece .connectingto { background: var(--mint); box-shadow: 0 0 0 5px #8ed6b440 }
 .more { font-size: 12px; padding: 3px 8px; margin-top: 6px; color: var(--mint) }
 aside { background: var(--panel); overflow-y: auto; overscroll-behavior: contain }
-.inspector { width: clamp(305px, 24vw, 380px); border-left: 1px solid var(--line) }
+.inspector { --inspector-width: clamp(305px, 24vw, 380px); width: var(--inspector-width); border-left: 1px solid var(--line) }
 .row { border-bottom: 1px solid var(--line); padding: 13px 17px; font-size: 15px }
 .inspector section { margin: 0 19px; padding: 19px 0; border-bottom: 1px solid var(--line) }
 .rename { font-weight: 650; background: transparent; border-color: transparent; font-size: 17px; padding: 3px }

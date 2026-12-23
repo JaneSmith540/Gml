@@ -40,6 +40,79 @@ class CanvasCase(unittest.TestCase):
 
 
 class CanvasTests(CanvasCase):
+    def test_algorithm_search_and_task_change(self):
+        page = self.page
+        self.node("fit").click()
+        task = page.get_by_label("预测任务", exact=True)
+        algorithm = page.get_by_label("算法", exact=True)
+        dialog = page.get_by_role("dialog", name="选择算法")
+        search = dialog.get_by_label("搜索算法", exact=True)
+        forest = dialog.get_by_role("option", name="RandomForestClassifier")
+        depth = page.get_by_label("树的最大深度")
+        task.select_option("classification")
+        algorithm.click()
+        expect(search).to_be_focused()
+        self.click("集成学习")
+        expect(forest).to_be_visible()
+        expect(dialog.get_by_role("option", name="RandomForestRegressor")).to_have_count(0)
+        self.click("线性模型")
+        expect(forest).to_have_count(0)
+        search.fill("random forest")
+        expect(forest).to_be_visible()
+        search.fill("rf")
+        forest.click()
+        expect(dialog).to_be_hidden()
+        expect(depth).to_be_visible()
+        task.select_option("regression")
+        expect(algorithm).to_contain_text("随机森林分类")
+        expect(page.get_by_text("当前算法仅适用于分类任务", exact=False)).to_be_visible()
+        algorithm.click()
+        search.fill("岭回归")
+        expect(dialog.get_by_role("option", name="BayesianRidge")).to_be_visible()
+        search.fill("LinearRegression")
+        search.press("Enter")
+        expect(dialog).to_be_hidden()
+        expect(algorithm).to_contain_text("线性回归")
+        expect(depth).to_have_count(0)
+        algorithm.click()
+        expect(dialog.get_by_text("最近使用", exact=True)).to_be_visible()
+        search.press("ArrowDown")
+        search.press("Escape")
+        expect(dialog).to_be_hidden()
+        expect(algorithm).to_contain_text("线性回归")
+
+    def test_dismiss_algorithm_picker_without_changing_selection(self):
+        page = self.page
+        self.node("fit").click()
+        algorithm = page.get_by_label("算法", exact=True)
+        dialog = page.get_by_role("dialog", name="选择算法")
+        close = dialog.get_by_role("button", name="关闭算法选择")
+        for target in (algorithm, close, page.get_by_text("GML", exact=True)):
+            algorithm.click()
+            dialog.get_by_label("搜索算法", exact=True).fill("rf")
+            target.click()
+            expect(dialog).to_be_hidden()
+            expect(algorithm).to_contain_text("线性模型")
+
+    def test_algorithm_filters_do_not_change_automatic_task(self):
+        page = self.page
+        self.node("fit").click()
+        page.get_by_label("算法", exact=True).click()
+        dialog = page.get_by_role("dialog", name="选择算法")
+        search = dialog.get_by_label("搜索算法")
+        search.fill("rf")
+        expect(dialog.get_by_role("option")).to_have_count(2)
+        self.click("回归")
+        expect(dialog.get_by_role("option")).to_have_count(1)
+        search.fill("LinearSVC")
+        expect(dialog.get_by_role("status")).to_contain_text("没有匹配的算法")
+        self.click("重置筛选")
+        expect(search).to_have_value("")
+        search.fill("knn 分类")
+        search.press("Enter")
+        expect(page.get_by_label("算法", exact=True)).to_contain_text("K 近邻分类")
+        expect(page.get_by_label("预测任务", exact=True)).to_have_value("auto")
+
     def test_move_and_connect_then_refresh(self):
         page = self.page
         expect(self.node("prep")).to_be_in_viewport()

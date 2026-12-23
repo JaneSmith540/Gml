@@ -35,7 +35,7 @@ def _sources():
         "runtime/engine": "__init__ run session",
         "nodes": "__init__ catalog",
         "shared": (
-            "__init__ expressions folds prediction preprocessing rows submission "
+            "__init__ estimators expressions folds prediction preprocessing rows submission "
             "table_preview tasks training validation"
         ),
         "shared/protocol": "__init__ data model ports workflow",

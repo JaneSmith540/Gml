@@ -8,10 +8,10 @@ from .tasks import check_task
 
 
 def check_options(algorithm, seed, max_depth, task, target, kwargs):
-    if algorithm not in ("linear", "tree", "forest"):
+    if not isinstance(algorithm, str) or not algorithm:
         raise GmlError(
             "INVALID_ALGORITHM",
-            "算法请选择 linear、tree 或 forest。",
+            "请从「训练模型」的算法列表中选择一个模型。",
             field="algorithm",
         )
     check_integer("seed", seed, "随机种子", 0, 2**32 - 1)
@@ -24,6 +24,22 @@ def check_options(algorithm, seed, max_depth, task, target, kwargs):
     ):
         raise GmlError(
             "INVALID_MODEL_OPTIONS", "请将模型参数写成 JSON 对象。", field="kwargs"
+        )
+
+
+def check_algorithm(name, spec, task):
+    if spec is None:
+        raise GmlError(
+            "INVALID_ALGORITHM",
+            f"当前 sklearn 环境不支持「{name}」。请从算法列表中重新选择。",
+            field="algorithm",
+        )
+    if spec.task != task:
+        label = "分类" if task == "classification" else "回归"
+        raise GmlError(
+            "ALGORITHM_TASK_MISMATCH",
+            f"「{name}」不适用于{label}。请选择{label}算法，或检查「预测任务」。",
+            field="algorithm",
         )
 
 
@@ -62,6 +78,12 @@ def check_classes(y, task):
 def check_kwargs(model, kwargs):
     supported = model.get_params(deep=False)
     for key in kwargs:
+        if key in {"estimator", "regressor", "transformer", "solver_options"}:
+            raise GmlError(
+                "UNSUPPORTED_MODEL_ARGUMENT",
+                f"「额外模型参数」不支持指定「{key}」。请移除该参数。",
+                field=f"kwargs.{key}",
+            )
         if key not in supported:
             raise GmlError(
                 "UNKNOWN_MODEL_ARGUMENT",

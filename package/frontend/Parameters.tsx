@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { AlgorithmPicker, type Estimator } from './AlgorithmPicker'
 import { ColumnPicker, columnMode, useColumns, type ColumnInput } from './ColumnPicker'
 import { FilePicker } from './FilePicker'
 import { canUpload } from './runtime'
@@ -14,7 +15,7 @@ type Props = {
   change: (patch: Partial<Block>) => void
 }
 
-type Field = Param & { min?: number; max?: number }
+type Field = Param & { min?: number; max?: number; estimators?: Record<string, Estimator> }
 
 function readValue(text: string, field: Field) {
   if (field.kind === 'kwargs') {
@@ -41,9 +42,9 @@ function readValue(text: string, field: Field) {
   return { value: text }
 }
 
-type FieldProps = { id: string; field: Field; value: unknown; save: (value: unknown) => void; picker?: ColumnInput }
+type FieldProps = { id: string; field: Field; value: unknown; save: (value: unknown) => void; picker?: ColumnInput; task: string }
 
-function Parameter({ id, field, value, save, picker }: FieldProps) {
+function Parameter({ id, field, value, save, picker, task }: FieldProps) {
   const { kind, options, optionLabels } = field
   const text = kind === 'kwargs' ? JSON.stringify(value ?? {}, null, 2) : String(value ?? '')
   const [draft, setDraft] = useState<string>()
@@ -68,6 +69,8 @@ function Parameter({ id, field, value, save, picker }: FieldProps) {
   let control
   if (kind === 'file' && canUpload) {
     control = <FilePicker key={text} id={id} name={text} save={save} />
+  } else if (field.estimators) {
+    control = <AlgorithmPicker {...field} estimators={field.estimators} id={id} value={text} task={task} save={save} />
   } else if (kind === 'choice') {
     control = <select id={id} value={text} onChange={event => save(event.target.value)}>
       {options?.map(key => <option key={key} value={key}>{optionLabels?.[key] ?? key}</option>)}
@@ -97,14 +100,19 @@ function Parameter({ id, field, value, save, picker }: FieldProps) {
 export function Parameters({ id, graph, workspace, busy, piece, change }: Props) {
   const block = graph.nodes[id]
   const method = block.params?.method ?? piece.params.method?.default
-  const algorithm = block.params?.algorithm ?? piece.params.algorithm?.default
+  const task = String(block.params?.task ?? piece.params.task?.default ?? 'auto')
+  const algorithmField: Field | undefined = piece.params.algorithm
+  const algorithm = String(block.params?.algorithm ?? algorithmField?.default)
   const fields = Object.entries(piece.params).filter(([name]) => {
     if (block.type === 'table.Split@1') {
       if (name === 'test_size') return method === 'holdout'
       if (name === 'folds' || name === 'fold') return method !== 'holdout'
       if (name === 'seed') return method !== 'time_rolling_window'
     }
-    return !(block.type === 'table.Fit@1' && name === 'max_depth' && algorithm === 'linear')
+    if (block.type === 'table.Fit@1' && name === 'max_depth') {
+      return algorithm === 'tree' || algorithm === 'forest' || algorithmField?.estimators?.[algorithm]?.maxDepth
+    }
+    return true
   }).map(([name, field]) => ({ name, field, mode: columnMode(block, name, field) }))
   const hasColumns = fields.some(({ mode }) => mode)
   const { trigger, columns } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
@@ -112,7 +120,7 @@ export function Parameters({ id, graph, workspace, busy, piece, change }: Props)
     {trigger}
     {fields.map(({ name, field, mode }) => (
       <Parameter key={`${id}:${block.type}:${name}`} id={`param-${id}-${name}`} field={field}
-        value={block.params?.[name] ?? field.default}
+        value={block.params?.[name] ?? field.default} task={task}
         picker={mode && columns ? { mode, source: columns, pieceType: block.type } : undefined}
         save={value => change({ params: { ...block.params, [name]: value } })} />
     ))}

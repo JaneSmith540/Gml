@@ -5,6 +5,7 @@ from functools import cached_property
 
 from ._error import prediction, train as checks
 from ._error.node import importing_sklearn
+from .estimators import estimators
 from .validation import predictions
 from .preprocessing import Prepared, Preprocessor, prepare
 from .tasks import task_for
@@ -58,24 +59,33 @@ class TrainingResult:
         return TrainingResult(prepared, model, self.task, self.seed, self.oof_folds)
 
 
-def _estimator(algorithm, task, max_depth, seed):
-    with importing_sklearn():
-        from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
-        from sklearn.linear_model import LinearRegression, LogisticRegression
-        from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
+# 保留已有工作流中随任务选择模型的三个名称。
+_ALIASES = {
+    "classification": {
+        "linear": "LogisticRegression",
+        "tree": "DecisionTreeClassifier",
+        "forest": "RandomForestClassifier",
+    },
+    "regression": {
+        "linear": "LinearRegression",
+        "tree": "DecisionTreeRegressor",
+        "forest": "RandomForestRegressor",
+    },
+}
 
-    classification = task == "classification"
-    if algorithm == "linear":
-        return (
-            LogisticRegression(max_iter=1000, random_state=seed)
-            if classification
-            else LinearRegression()
-        )
-    if algorithm == "tree":
-        estimator = DecisionTreeClassifier if classification else DecisionTreeRegressor
-    else:
-        estimator = RandomForestClassifier if classification else RandomForestRegressor
-    return estimator(max_depth=max_depth, random_state=seed)
+
+def _estimator(algorithm, task, max_depth, seed):
+    name = _ALIASES[task].get(algorithm, algorithm)
+    spec = estimators().get(name)
+    checks.check_algorithm(name, spec, task)
+    options = {}
+    if "random_state" in spec.parameters:
+        options["random_state"] = seed
+    if "max_depth" in spec.parameters:
+        options["max_depth"] = max_depth
+    if algorithm == "linear" and task == "classification":
+        options["max_iter"] = 1000
+    return spec.cls(**options)
 
 
 def train(

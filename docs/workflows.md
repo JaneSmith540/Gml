@@ -245,7 +245,13 @@ result = run(graph, target="fit")
 print(type(result.fitted.model).__name__, result.prepared.train.shape)
 ```
 
-输出为 `DecisionTreeClassifier (120, 4)`。`algorithm` 可选 `tree`（决策树）、`forest`（随机森林）或 `linear`（分类用逻辑回归，回归用线性回归）。在 `kwargs` 中可以填写对应 sklearn 模型的参数，例如随机森林的 `n_estimators`。同名设置以 `kwargs` 为准。
+输出为 `DecisionTreeClassifier (120, 4)`。原有的 `tree`（决策树）、`forest`（随机森林）和 `linear`（分类用逻辑回归，回归用线性回归）会根据任务选择模型。
+
+点击「训练模型」中的「算法」。可以先选「集成学习」等类别，也可以直接输入中文名、sklearn 类名或缩写，例如「随机森林」、`LinearSVC` 或 `knn`。按方向键移动，按回车键选中。再点一次「算法」框或按 Esc 键可以收起面板，保留原选择。
+
+「预测任务」设为「分类」或「回归」时，面板只列出适用的算法。设为「自动判断」时，可以在面板顶部临时筛选分类器或回归器。筛选不会更改预测任务，运行时仍会检查所选模型是否适合数据。
+
+也可以直接用类名指定 `algorithm`。例如，将上例中训练节点的 `params` 换成 `{"algorithm": "KNeighborsClassifier", "kwargs": {"n_neighbors": 3}}`，即可使用 3 个最近邻分类。模型参数写在 `kwargs` 中，同名设置以 `kwargs` 为准。
 
 直接接入原表时，在训练拼图指定 `target`，通过 `exclude` 忽略编号等列。接入「处理特征」时，在处理特征之前选好目标和要忽略的列。
 
@@ -273,7 +279,7 @@ orders = pl.DataFrame({"编号": ["0003", "0001"], "数量": [6, 4]})
 print(infer_table(orders, model, id_column="编号").rows())
 ```
 
-预测结果按原顺序保留编号，金额分别约为 30 和 20。未指定 `id_column` 时输出原行号。分类任务还会输出每个类别的概率。
+预测结果按原顺序保留编号，金额分别约为 30 和 20。未指定 `id_column` 时输出原行号。支持 `predict_proba` 的分类器还会输出每个类别的概率。`LinearSVC` 等分类器只输出预测类别。
 
 ## 评估模型
 
@@ -407,7 +413,7 @@ with TemporaryDirectory() as folder:
 
 只需要表格文件时，点击「下载 CSV」。当前切片和预览折决定保存范围，翻页不会改变行数。详见[保存结果](canvas.md#保存结果)。
 
-一次训练可以产生多份结果。只想把模型用到新数据时，保存 `result.fitted` 即可。保存模型不会计算预测，也不会写出数据表。需要检查每一行预测时，单独保存 `result.predictions`。
+一次训练可以产生多份结果。只想把模型用到新数据时，保存 `result.fitted` 即可。保存模型不会计算预测，也不会单独写出数据表。近邻模型等算法会在模型内部保留训练样本，分享模型前请确认这些数据可以共享。需要检查每一行预测时，单独保存 `result.predictions`。
 
 | 要保留的内容 | 保存函数 | 读取函数 | 目录里的文件 |
 |---|---|---|---|

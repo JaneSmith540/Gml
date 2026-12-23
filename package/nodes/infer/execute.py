@@ -6,5 +6,5 @@ from package.shared.prediction import predict_rows
 
 
 def infer_table(data: pl.DataFrame, model, *, id_column="") -> pl.DataFrame:
-    """按输入行序输出编号、预测值和各类别的概率。"""
+    """按输入行序输出编号、预测值，模型支持时一并输出各类别的概率。"""
     return predict_rows(data, model, id_column=id_column)
