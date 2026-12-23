@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
+import { starter } from './starter.ts'
 import { connect, disconnect, links, parseWorkflow, removeBlocks } from './workflow.ts'
 
 const catalog = JSON.parse(execFileSync(process.env.GML_PYTHON ?? 'python', [
@@ -11,6 +12,13 @@ const draft = nodes => ({ schemaVersion: 1, nodes })
 const file = { type: 'dataset.File@1', params: { file: '样本.csv' } }
 const first = { type: 'table.FirstRows@1' }
 const fit = { type: 'table.Fit@1' }
+
+test('默认工作流的每条连线都从左向右', () => {
+  const graph = starter('sklearn')
+  for (const { source, target } of links(graph, catalog)) {
+    assert.ok(graph.layout[source].x < graph.layout[target].x, `${source} → ${target}`)
+  }
+})
 
 test('允许空草稿和未接线拼图，保留中文 ID、布局、名称和参数', () => {
   assert.deepEqual(parse(draft({})), draft({}))
