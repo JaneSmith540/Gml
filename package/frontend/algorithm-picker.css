@@ -1,0 +1,47 @@
+.algorithm-trigger { justify-content: space-between; background: #141618; text-align: left }
+.algorithm-trigger[aria-expanded=true] { border-color: var(--mint) }
+.algorithm-trigger[aria-expanded=true] svg { transform: rotate(180deg) }
+.algorithm-menu {
+  position: fixed; inset: 0 calc(var(--inspector-width) + 12px) 0 auto; margin: auto 0; padding: 0;
+  width: min(586px, 100vw - var(--inspector-width) - 24px); height: min(610px, 100dvh - 32px);
+  color: inherit; background: var(--panel); border: 1px solid #484d53; border-radius: 12px;
+  box-shadow: 0 16px 50px #0009; overflow: hidden;
+}
+.algorithm-menu:popover-open { display: flex; flex-direction: column }
+.algorithm-menu button { background: transparent; border: 0; padding: 6px }
+.algorithm-menu button[aria-pressed=true] { background: #263d34; color: var(--mint) }
+.algorithm-header, .algorithm-tasks, .algorithm-search, .algorithm-list [role=option] { display: flex; align-items: center; gap: 10px }
+.algorithm-header { padding: 13px 16px 0; font-size: 16px }
+.algorithm-header > button { margin-left: auto; color: var(--muted) }
+.algorithm-tasks { margin-left: 6px; border: 1px solid var(--line); border-radius: 7px; padding: 2px; gap: 1px }
+.algorithm-tasks button { font-size: 13px; padding: 3px 12px }
+.algorithm-search { margin: 13px 16px 16px; position: relative }
+.algorithm-search > svg, .algorithm-search button { position: absolute; color: var(--muted) }
+.algorithm-search > svg { width: 17px; left: 12px; pointer-events: none }
+.algorithm-search button { right: 6px }
+.algorithm-search input { padding: 9px 38px }
+.algorithm-body { min-height: 0; display: flex; flex: 1; border-top: 1px solid var(--line) }
+.algorithm-body nav, .algorithm-list { overflow: auto; overscroll-behavior: contain; padding: 8px }
+.algorithm-body nav { width: 152px; flex: none; background: #191b1e; border-right: 1px solid var(--line) }
+.algorithm-body nav button { justify-content: space-between; width: 100%; padding: 6px 10px; font-size: 13px }
+.algorithm-body nav small { font-variant-numeric: tabular-nums }
+.algorithm-list { flex: 1 }
+.algorithm-group { padding: 7px 10px; font-size: 12px; color: var(--muted) }
+.algorithm-list [role=group] + [role=group] { border-top: 1px solid var(--line); margin-top: 6px }
+.algorithm-list [role=option] { padding: 8px 10px; cursor: pointer; border-radius: 6px }
+.algorithm-list [role=option] > div { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.algorithm-list [aria-selected=true], .algorithm-list .classification { color: var(--mint) }
+.algorithm-list .regression { color: #9abfea }
+.algorithm-list svg { width: 16px }
+.algorithm-list .active, .algorithm-list [role=option]:hover { background: #2c3135 }
+.algorithm-list [role=status] { text-align: center; padding: 36px 8px; color: var(--muted) }
+.algorithm-list [role=status] button { color: var(--mint) }
+@media (max-width: 800px) {
+  .algorithm-menu { inset: 8px 0 auto; margin: 0 auto; width: min(586px, 100vw - 16px); height: 60dvh }
+}
+@media (max-width: 520px) {
+  .algorithm-body { flex-direction: column }
+  .algorithm-body nav { display: flex; width: 100%; border: 0 }
+  .algorithm-body nav button { width: auto; white-space: nowrap }
+  .algorithm-tasks button { padding-inline: 6px }
+}

@@ -178,6 +178,6 @@ def with_estimators():
         "options": [*field["options"], *models],
         "optionLabels": labels,
         "estimators": models,
-        "help": "前三项随预测任务选择模型。也可以按中文名、类名或缩写搜索。支持概率预测的分类器会输出概率列。",
+        "help": "「常用」中的算法随预测任务切换模型。支持概率预测的分类器会输出概率列。",
     }
     return {**SPEC, "params": {**params, "algorithm": algorithm}}
