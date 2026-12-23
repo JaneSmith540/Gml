@@ -22,7 +22,8 @@ export function starter(start: Start): Workflow {
     },
     layout: {
       source: { x: 0, y: 0 }, split: { x: 350, y: 0 }, prep: { x: 700, y: 0 },
-      profile: { x: 0, y: 245 }, report: { x: 350, y: 245 }, fit: { x: 700, y: 245 },
+      fit: { x: 1050, y: 0 }, report: { x: 1400, y: 0 },
+      profile: { x: 350, y: 245 },
     },
   }
 }
