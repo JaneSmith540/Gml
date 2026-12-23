@@ -1,0 +1,71 @@
+import type { Estimator } from './AlgorithmPicker'
+
+export type ModelField = {
+  default: unknown
+  choices?: (string | boolean | null)[]
+  number?: 'int' | 'float' | 'both'
+  min?: number
+  max?: number
+  minOpen?: boolean
+  maxOpen?: boolean
+  defaultFraction?: boolean
+  list?: boolean
+}
+
+export type ModelCatalog = {
+  estimators?: Record<string, Estimator>
+  shortcuts?: Record<string, Record<string, string>>
+  linearIterations?: number
+}
+
+export type Fields = Record<string, ModelField>
+
+export function modelFields(catalog: ModelCatalog, algorithm: string, task: string): Fields {
+  const { estimators, shortcuts, linearIterations } = catalog
+  if (!estimators) return {}
+  if (Object.hasOwn(estimators, algorithm)) return estimators[algorithm].fields
+  function shortcut(kind: string): Fields {
+    const name = shortcuts?.[kind]?.[algorithm]
+    const fields = name && estimators?.[name]?.fields
+    if (!fields) return {}
+    // 常用的线性模型沿用 GML 已有的迭代次数设置。
+    if (algorithm === 'linear' && kind === 'classification' && fields.max_iter) {
+      return { ...fields, max_iter: { ...fields.max_iter, default: linearIterations } }
+    }
+    return fields
+  }
+  if (task !== 'auto') return shortcut(task)
+  // 任务尚未确定时，只展示两种任务的取值范围和默认值都相同的参数。
+  const regression = shortcut('regression')
+  return Object.fromEntries(Object.entries(shortcut('classification')).filter(([key, field]) =>
+    JSON.stringify(field) === JSON.stringify(regression[key])))
+}
+
+export function relevant(name: string, kernel: unknown) {
+  if (name === 'degree') return kernel === 'poly' || kernel === 'polynomial'
+  if (name === 'coef0') return kernel === 'poly' || kernel === 'polynomial' || kernel === 'sigmoid'
+  if (name === 'gamma') return kernel !== 'linear' && kernel !== 'cosine'
+  return true
+}
+
+export function parseNumbers(text: string, field: ModelField) {
+  const parts = field.list ? text.split(/[,，]/) : [text]
+  const values = parts.map(Number)
+  if (parts.some(part => !part.trim()) || !values.every(Number.isFinite)) {
+    return { error: field.list ? '请用逗号分隔数字。' : '请填写数字。' }
+  }
+  const { min, max, minOpen, maxOpen, number } = field
+  for (const n of values) {
+    if (number === 'both' && n > 0 && n < 1) continue
+    if (number !== 'float' && !Number.isSafeInteger(n)) {
+      return { error: number === 'both' ? '请填写整数或 0 到 1 之间的小数。' : '请填写整数。' }
+    }
+    if (min !== undefined && (minOpen ? n <= min : n < min)) {
+      return { error: `数值须${minOpen ? '大于' : '不小于'} ${min}。` }
+    }
+    if (max !== undefined && (maxOpen ? n >= max : n > max)) {
+      return { error: `数值须${maxOpen ? '小于' : '不大于'} ${max}。` }
+    }
+  }
+  return { value: field.list ? values : values[0] }
+}

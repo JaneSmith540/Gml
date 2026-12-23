@@ -60,6 +60,47 @@ class EditorCatalogTests(unittest.TestCase):
             self.assertNotIn(name, models)
 
     @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
+    def test_model_fields_follow_installed_defaults_and_constraints(self):
+        from package.shared.estimators import estimators
+
+        field = editor_catalog()["table.Fit@1"]["params"]["algorithm"]
+        models = field["estimators"]
+        self.assertEqual(
+            field["shortcuts"]["classification"]["linear"], "LogisticRegression"
+        )
+        self.assertEqual(field["linearIterations"], 1000)
+        for name, spec in estimators().items():
+            defaults = spec.cls().get_params(deep=False)
+            fields = models[name]["fields"]
+            with self.subTest(model=name):
+                self.assertTrue(fields)
+                self.assertFalse(
+                    {"random_state", "max_depth", "estimator"} & fields.keys()
+                )
+                for key, control in fields.items():
+                    self.assertEqual(
+                        control["default"], json.loads(json.dumps(defaults[key]))
+                    )
+                    self.assertNotIn("precomputed", control.get("choices", []))
+
+        svc = models["NuSVC"]["fields"]
+        self.assertEqual(svc["kernel"]["choices"], ["linear", "poly", "rbf", "sigmoid"])
+        self.assertEqual(svc["gamma"]["choices"], ["auto", "scale"])
+        self.assertEqual(svc["gamma"]["number"], "float")
+        self.assertEqual(svc["probability"]["choices"], [False, True])
+        self.assertTrue(svc["nu"]["minOpen"])
+        self.assertEqual((svc["nu"]["min"], svc["nu"]["max"]), (0, 1))
+        self.assertEqual(svc["max_iter"]["min"], -1)
+        self.assertNotIn("kernel", models["GaussianProcessRegressor"]["fields"])
+        self.assertTrue(models["MLPClassifier"]["fields"]["hidden_layer_sizes"]["list"])
+        self.assertTrue(
+            models["RandomForestRegressor"]["fields"]["max_features"]["defaultFraction"]
+        )
+        self.assertNotIn(
+            "choices", models["KNeighborsClassifier"]["fields"]["n_neighbors"]
+        )
+
+    @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
     def test_dataset_options_follow_installed_functions_without_running_them(self):
         from package.nodes.sklearn.definition import DATASETS
 

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
-import { AlgorithmPicker, type Estimator } from './AlgorithmPicker'
+import { AlgorithmPicker } from './AlgorithmPicker'
 import { ColumnPicker, columnMode, useColumns, type ColumnInput } from './ColumnPicker'
 import { FilePicker } from './FilePicker'
+import { ModelParameters } from './ModelParameters'
+import { modelFields, type ModelCatalog } from './modelFields'
 import { canUpload } from './runtime'
 import type { Start } from './starter'
 import type { Block, Param, Piece, Workflow } from './workflow.ts'
@@ -15,7 +17,7 @@ type Props = {
   change: (patch: Partial<Block>) => void
 }
 
-type Field = Param & { min?: number; max?: number; estimators?: Record<string, Estimator> }
+type Field = Param & ModelCatalog & { min?: number; max?: number }
 
 function readValue(text: string, field: Field) {
   if (field.kind === 'kwargs') {
@@ -103,6 +105,24 @@ export function Parameters({ id, graph, workspace, busy, piece, change }: Props)
   const task = String(block.params?.task ?? piece.params.task?.default ?? 'auto')
   const algorithmField: Field | undefined = piece.params.algorithm
   const algorithm = String(block.params?.algorithm ?? algorithmField?.default)
+  const train = block.type === 'table.Fit@1' && algorithmField?.estimators
+  const settings = train ? modelFields(algorithmField, algorithm, task) : {}
+  const shortcut = train && !Object.hasOwn(train, algorithm)
+  const options = block.params?.kwargs ?? {}
+  const structured = Object.keys(settings).length && typeof options === 'object' && !Array.isArray(options)
+  function save(name: string, value: unknown) {
+    const params = { ...block.params, [name]: value }
+    // 不把上个算法的专用选项传给新模型，整次切换可一次撤销。
+    if (train && name === 'algorithm' && value !== algorithm) delete params.kwargs
+    if (name === 'task' && shortcut && task !== 'auto' && structured && params.kwargs) {
+      // 常用选项随任务更换模型，保留两种模型通用的设置。
+      const common = modelFields(algorithmField, algorithm, 'auto')
+      params.kwargs = Object.fromEntries(Object.entries(options).filter(([key]) =>
+        !Object.hasOwn(settings, key) || Object.hasOwn(common, key)))
+    }
+    if (train && params.kwargs && !Object.keys(params.kwargs).length) delete params.kwargs
+    change({ params })
+  }
   const fields = Object.entries(piece.params).filter(([name]) => {
     if (block.type === 'table.Split@1') {
       if (name === 'test_size') return method === 'holdout'
@@ -118,11 +138,24 @@ export function Parameters({ id, graph, workspace, busy, piece, change }: Props)
   const { trigger, columns } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
   return <>
     {trigger}
-    {fields.map(({ name, field, mode }) => (
-      <Parameter key={`${id}:${block.type}:${name}`} id={`param-${id}-${name}`} field={field}
+    {fields.map(({ name, field, mode }) => {
+      const key = `${id}:${block.type}:${name}`
+      const control = <Parameter key={key} id={`param-${id}-${name}`} field={field}
         value={block.params?.[name] ?? field.default} task={task}
         picker={mode && columns ? { mode, source: columns, pieceType: block.type } : undefined}
-        save={value => change({ params: { ...block.params, [name]: value } })} />
-    ))}
+        save={value => save(name, value)} />
+      if (!structured) return control
+      if (name === 'kwargs') return <details key={key + algorithm} className="model-json">
+        <summary>编辑模型参数 JSON</summary>{control}
+      </details>
+      if (name !== 'algorithm') return control
+      return <div key={key}>
+        {control}
+        {shortcut && task === 'auto' && <small>当前显示分类和回归共有的参数。指定「预测任务」后可调节专用参数。</small>}
+        <ModelParameters key={algorithm + ':' + task} fields={settings}
+          options={options as Record<string, unknown>}
+          save={options => save('kwargs', options)} />
+      </div>
+    })}
   </>
 }
