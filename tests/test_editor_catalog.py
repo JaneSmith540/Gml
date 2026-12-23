@@ -41,7 +41,23 @@ class EditorCatalogTests(unittest.TestCase):
             catalog = editor_catalog()
         read.assert_not_called()
         self.assertNotIn("dataset.Sklearn@1", catalog)
+        self.assertNotIn("estimators", catalog["table.Fit@1"]["params"]["algorithm"])
         self.assertEqual(catalog["dataset.File@1"]["params"]["file"]["kind"], "file")
+
+    @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
+    def test_algorithms_keep_shortcuts_and_filter_by_table_support(self):
+        field = editor_catalog()["table.Fit@1"]["params"]["algorithm"]
+        models = field["estimators"]
+        self.assertEqual(field["options"], ["linear", "tree", "forest", *models])
+        forest = models["RandomForestClassifier"]
+        self.assertEqual(forest["task"], "classification")
+        self.assertIn("rf", forest["aliases"])
+        self.assertTrue(forest["maxDepth"])
+        self.assertEqual(models["Ridge"]["task"], "regression")
+        self.assertEqual(field["optionLabels"]["Ridge"], "岭回归")
+        self.assertFalse(models["Ridge"]["maxDepth"])
+        for name in ("MultiTaskLasso", "CategoricalNB", "VotingClassifier"):
+            self.assertNotIn(name, models)
 
     @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
     def test_dataset_options_follow_installed_functions_without_running_them(self):

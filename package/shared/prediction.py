@@ -8,7 +8,11 @@ from ._error import prediction as checks
 def predict_rows(data: pl.DataFrame, model, *, id_column="") -> pl.DataFrame:
     model = checks.check_inputs(data, model, id_column)
     estimator = model.model
-    labels = estimator.classes_ if model.task == "classification" else ()
+    # 部分分类器只给出类别，SVC 等模型还会随参数改变概率预测能力。
+    proba = getattr(estimator, "predict_proba", None)
+    labels = (
+        estimator.classes_ if model.task == "classification" and callable(proba) else ()
+    )
     checks.check_output(data.height, labels, id_column)
 
     if id_column:
@@ -22,7 +26,7 @@ def predict_rows(data: pl.DataFrame, model, *, id_column="") -> pl.DataFrame:
         x = model.preprocessor.transform(data).to_numpy()
         columns = {id_column or "原行号": ids, "预测值": estimator.predict(x)}
         if len(labels):
-            probabilities = estimator.predict_proba(x)
+            probabilities = proba(x)
             for index, label in enumerate(labels):
                 columns[f"概率_{label}"] = probabilities[:, index]
         return pl.DataFrame(columns)

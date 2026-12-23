@@ -40,6 +40,32 @@ class CanvasCase(unittest.TestCase):
 
 
 class CanvasTests(CanvasCase):
+    def test_algorithm_search_and_task_change(self):
+        page = self.page
+        self.node("fit").click()
+        task = page.get_by_label("预测任务", exact=True)
+        algorithm = page.get_by_label("算法", exact=True)
+        depth = page.get_by_label("树的最大深度")
+        task.select_option("classification")
+        algorithm.fill("RF")
+        expect(page.get_by_role("option", name="RandomForestRegressor")).to_have_count(0)
+        page.get_by_role("option", name="RandomForestClassifier").click()
+        expect(depth).to_be_visible()
+        task.select_option("regression")
+        expect(algorithm).to_have_value("随机森林分类")
+        expect(page.get_by_text("当前算法仅适用于分类任务", exact=False)).to_be_visible()
+        algorithm.fill("岭回归")
+        expect(page.get_by_role("group", name="线性模型")).to_be_visible()
+        algorithm.fill("LinearRegression")
+        algorithm.press("Enter")
+        expect(algorithm).to_have_value("线性回归")
+        expect(depth).to_have_count(0)
+        algorithm.click()
+        expect(page.get_by_role("group", name="最近使用")).to_contain_text("LinearRegression")
+        algorithm.press("ArrowDown")
+        algorithm.press("Escape")
+        expect(algorithm).to_have_value("线性回归")
+
     def test_move_and_connect_then_refresh(self):
         page = self.page
         expect(self.node("prep")).to_be_in_viewport()

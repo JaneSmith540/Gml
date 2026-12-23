@@ -25,6 +25,11 @@ class TrainTests(unittest.TestCase):
             ("linear", "LogisticRegression", {"C": 0.25}),
             ("tree", "DecisionTreeClassifier", {"min_samples_leaf": 2}),
             ("forest", "RandomForestClassifier", {"n_estimators": 5}),
+            (
+                "ExtraTreesClassifier",
+                "ExtraTreesClassifier",
+                {"n_estimators": 5, "max_depth": 2},
+            ),
         ):
             with self.subTest(algorithm=algorithm):
                 result = fit_table(
@@ -36,6 +41,7 @@ class TrainTests(unittest.TestCase):
                 )
                 self.assertEqual(result.model.classes_.tolist(), ["乙", "甲"])
                 self.assertEqual(result.model.n_features_in_, 1)
+                self.assertEqual(result.model.random_state, 42)
                 self.assertEqual(preview(result)["model"], name)
                 json.dumps(preview(result), allow_nan=False)
                 for key, value in options.items():
@@ -60,6 +66,10 @@ class TrainTests(unittest.TestCase):
             ({"target": ""}, "target"),
             ({"kwargs": {"n_estimators": 3}}, "kwargs.n_estimators"),
             ({"kwargs": {"C": -1}}, "kwargs"),
+            (
+                {"algorithm": "BaggingClassifier", "kwargs": {"estimator": "tree"}},
+                "kwargs.estimator",
+            ),
             ({"task": "invalid"}, "task"),
         ):
             with self.subTest(changes=changes), self.assertRaises(GmlError) as caught:

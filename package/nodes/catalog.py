@@ -60,11 +60,14 @@ def _builtins(directory=None, output_directory=None):
 
 def specifications():
     """只列出已安装的拼图。读取声明不运行数据源。"""
+    has_sklearn = find_spec("sklearn") is not None
     for key, (spec, _) in _builtins().items():
+        if key == train.TYPE and has_sklearn:
+            spec = train.with_estimators()
         yield key, spec
     for key, piece in current_pieces().items():
         yield key, piece.spec
-    if find_spec("sklearn") is not None:
+    if has_sklearn:
         yield "dataset.Sklearn@1", bind("dataset.Sklearn@1")[0]
 
 

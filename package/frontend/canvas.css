@@ -103,6 +103,15 @@ aside { background: var(--panel); overflow-y: auto; overscroll-behavior: contain
 .field small { grid-column: 1 / -1; overflow-wrap: anywhere }
 .field [role=alert] { color: #ffb399 }
 .field textarea { resize: vertical }
+.algorithm-input { position: relative }
+.algorithm-input input { padding-right: 30px }
+.algorithm-input svg { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 16px; pointer-events: none }
+.algorithm-list { max-height: min(240px, 26dvh); overflow: auto; background: #141618; border: 1px solid var(--line); border-radius: 6px }
+.algorithm-list small { display: block; padding: 5px 9px }
+.algorithm-list [role=option] { padding: 5px 9px; cursor: pointer }
+.algorithm-list [role=option] small { padding: 0 }
+.algorithm-list [aria-selected=true] { color: var(--mint) }
+.algorithm-list .active, .algorithm-list [role=option]:hover { background: #31353a }
 .out { justify-content: space-between; font-size: 13px; margin: 8px 0; overflow-wrap: anywhere }
 .out code { color: var(--mint); max-width: 60% }
 .delete { margin: 20px; color: #efad9e }
