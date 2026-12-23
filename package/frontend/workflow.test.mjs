@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
+import { addPiece } from './selection.ts'
 import { starter } from './starter.ts'
 import { connect, disconnect, links, parseWorkflow, removeBlocks } from './workflow.ts'
 
@@ -12,6 +13,30 @@ const draft = nodes => ({ schemaVersion: 1, nodes })
 const file = { type: 'dataset.File@1', params: { file: '样本.csv' } }
 const first = { type: 'table.FirstRows@1' }
 const fit = { type: 'table.Fit@1' }
+
+test('在训练模型右侧追加评估分支，保留已有拼图和连线', () => {
+  const original = starter('sklearn')
+  const { graph, id } = addPiece(original, catalog, 'table.Evaluate@1', { x: 0, y: 0 }, 'fit')
+  assert.equal(graph.layout[id].x, original.layout.report.x)
+  assert.ok(graph.layout[id].y > original.layout.report.y)
+  assert.deepEqual(graph.nodes[id].inputs, { data: 'fit.predictions' })
+  assert.deepEqual(graph.nodes.report, original.nodes.report)
+  assert.deepEqual(graph.layout.report, original.layout.report)
+  assert.equal(links(graph, catalog).length, 7)
+})
+
+test('接法不唯一、端口不匹配、多输入或指定落点时不自动接线', () => {
+  const graph = starter('sklearn')
+  const center = { x: 300, y: 400 }
+  const evaluate = 'table.Evaluate@1'
+  for (const [source, type] of [['split', evaluate], ['report', evaluate], ['fit', 'table.Merge@1'], [undefined, evaluate]]) {
+    const added = addPiece(graph, catalog, type, center, source)
+    assert.equal(added.graph.nodes[added.id].inputs, undefined)
+  }
+  const placed = addPiece(graph, catalog, evaluate, center, 'fit', { x: 134, y: 575 })
+  assert.deepEqual(placed.graph.layout[placed.id], { x: 0, y: 500 })
+  assert.equal(placed.graph.nodes[placed.id].inputs, undefined)
+})
 
 test('默认工作流的每条连线都从左向右', () => {
   const graph = starter('sklearn')

@@ -40,6 +40,25 @@ class CanvasCase(unittest.TestCase):
 
 
 class CanvasTests(CanvasCase):
+    def test_add_evaluation_after_training(self):
+        self.node("report").click()
+        self.page.keyboard.press("Delete")
+        self.node("fit").click()
+        self.click("添加拼图")
+        self.page.get_by_role("button", name="评估模型").click()
+        added = self.node("evaluate")
+        expect(added).to_be_visible()
+        expect(self.page.get_by_label("含实际值和预测值的表格", exact=True)).to_have_value(
+            "fit.predictions"
+        )
+        fit = self.node("fit").bounding_box()
+        self.assertGreater(added.bounding_box()["x"], fit["x"] + fit["width"])
+        self.assertAlmostEqual(added.bounding_box()["y"], fit["y"], delta=1)
+        self.click("撤销")
+        expect(added).to_have_count(0)
+        self.click("重做")
+        expect(self.page.locator(".react-flow__edge")).to_have_count(6)
+
     def test_algorithm_search_and_task_change(self):
         page = self.page
         self.node("fit").click()
