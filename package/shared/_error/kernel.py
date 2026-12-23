@@ -10,6 +10,7 @@ def check_request(action, request):
     fields = {
         "run": {"graph", "target", "workspace"},
         "run-all": {"graph", "workspace"},
+        "column-hints": {"graph", "workspace", "target"},
         "columns": {"graph", "workspace", "target"},
         "page": {"runId", "offset", "workspace", "target", "fold"},
         "save": {"runId", "workspace", "target", "kind", "table", "fold"},

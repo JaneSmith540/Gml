@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import { ArrowUpRight } from 'lucide-react'
 import { AlgorithmPicker } from './AlgorithmPicker'
-import { ColumnPicker, ColumnSelect, columnMode, inheritedTarget, useColumns, type ColumnInput } from './ColumnPicker'
+import { ColumnPicker, ColumnSelect, columnMode, targetContext, useColumns, type ColumnInput } from './ColumnPicker'
 import { FilePicker } from './FilePicker'
 import { ModelParameters } from './ModelParameters'
 import { modelFields, type ModelCatalog } from './modelFields'
@@ -13,6 +14,7 @@ type Props = {
   graph: Workflow
   workspace?: Start
   busy: boolean
+  select: (id: string) => void
   piece: Piece
   change: (patch: Partial<Block>) => void
 }
@@ -99,7 +101,7 @@ function Parameter({ id, field, value, save, picker, multi, task }: FieldProps) 
   </div>
 }
 
-export function Parameters({ id, graph, workspace, busy, piece, change }: Props) {
+export function Parameters({ id, graph, workspace, busy, piece, change, select }: Props) {
   const block = graph.nodes[id]
   const method = block.params?.method ?? piece.params.method?.default
   const task = String(block.params?.task ?? piece.params.task?.default ?? 'auto')
@@ -134,8 +136,9 @@ export function Parameters({ id, graph, workspace, busy, piece, change }: Props)
     }
     return true
   }).map(([name, field]) => ({ name, field, mode: columnMode(block, name, field) }))
+  const { upstream, inherited } = targetContext(graph, id)
   const hasColumns = fields.some(({ mode, field }) => mode || field.kind === 'column')
-  const { trigger, columns } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
+  const { trigger, columns, pending } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
   return <>
     {trigger}
     {fields.map(({ name, field, mode }) => {
@@ -143,13 +146,25 @@ export function Parameters({ id, graph, workspace, busy, piece, change }: Props)
       const inputId = `param-${id}-${name}`
       if (field.kind === 'column') return <div key={key} className="field">
         <label htmlFor={inputId}>{field.label}</label>
-        <ColumnSelect id={inputId} field={field} source={columns}
-          inherited={name === 'target' && !columns ? inheritedTarget(graph, id) : undefined}
-          value={String(block.params?.[name] ?? field.default ?? '')} save={value => save(name, value)} />
+        <div className="column-select">
+          <ColumnSelect id={inputId} field={field} source={columns} locked={!!upstream} pending={pending}
+            inherited={name === 'target' ? inherited : undefined}
+            value={String(block.params?.[name] ?? field.default ?? '')} save={value => save(name, value)} />
+          {upstream && <button title="在处理特征中修改目标列" aria-label="在处理特征中修改目标列"
+            onClick={() => select(upstream)}><ArrowUpRight /></button>}
+        </div>
+      </div>
+      if (upstream && block.type === 'table.Fit@1' && name === 'exclude' && !block.params?.exclude) return null
+      if (pending && mode === 'multiple') return <div key={key} className="field">
+        <label>{field.label}</label><input disabled placeholder="正在读取列名…" />
+      </div>
+      if (mode === 'multiple' && columns && columns.target === undefined) return <div key={key} className="field">
+        <label title={field.help}>{field.label}</label>
+        <ColumnPicker label={field.label} mode={mode} source={columns} value={block.params?.[name]} save={value => save(name, value)} />
       </div>
       const control = <Parameter key={key} id={inputId} field={field} multi={mode === 'multiple'}
         value={block.params?.[name] ?? field.default} task={task}
-        picker={mode && columns ? { mode, source: columns, pieceType: block.type } : undefined}
+        picker={mode === 'pairs' && columns ? { mode, source: columns } : undefined}
         save={value => save(name, value)} />
       if (!structured) return control
       if (name === 'kwargs') return <details key={key + algorithm} className="model-json">

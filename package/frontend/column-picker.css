@@ -13,3 +13,9 @@
 .column-option input { flex: 1; padding: 4px 6px; margin: 1px }
 .column-option :focus-visible { outline-offset: -2px }
 .column-options small { padding: 6px }
+
+.column-select { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px }
+.column-select input, .column-select small { grid-column: 1 / -1 }
+.column-multi summary { cursor: pointer; background: #141618; padding: 7px 9px; border: 1px solid var(--line);
+  border-radius: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.column-multi[open] summary { margin-bottom: 5px }

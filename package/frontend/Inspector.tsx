@@ -7,6 +7,7 @@ import { RunControls } from './RunControls'
 import type { Block, Catalog, Link, Workflow } from './workflow'
 
 type Props = {
+  select: (id: string) => void
   workspace: Start
   rename: React.Ref<HTMLInputElement>
   catalog: Catalog
@@ -21,7 +22,7 @@ type Props = {
   run?: (target: string) => void
 }
 
-export function Inspector({ workspace, catalog, graph, id, edges, change, wire, close, remove, busy, run, rename }: Props) {
+export function Inspector({ select, workspace, catalog, graph, id, edges, change, wire, close, remove, busy, run, rename }: Props) {
   const block = graph.nodes[id]
   const piece = catalog[block.type]
   const inputs = slots(block, piece)
@@ -68,7 +69,7 @@ export function Inspector({ workspace, catalog, graph, id, edges, change, wire, 
       })}
     </section>}
     {Object.keys(piece.params).length > 0 && <section><h2>参数设置</h2>
-      <Parameters id={id} graph={graph} piece={piece} change={change}
+      <Parameters select={select} id={id} graph={graph} piece={piece} change={change}
         workspace={run ? workspace : undefined} busy={busy} />
     </section>}
     <section><h2>输出</h2>

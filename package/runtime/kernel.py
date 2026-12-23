@@ -27,6 +27,8 @@ class _Workspace:
         self.latest = None
 
     def handle(self, action, request, transfer=None):
+        if action == "column-hints":
+            return self.session.cached_columns(request["graph"], request["target"])
         if action == "columns":
             # 配置参数时可查询上游列名，同时保留结果面板正在翻阅的那次运行。
             return self.session.columns(
@@ -175,7 +177,12 @@ class LocalKernel:
 
     def request(self, action, payload, *, transfer=None):
         checks.check_request(action, payload)
+        # 打开参数面板不应启动内核或打断正在进行的计算。
         with checks.exclusive(self._lock):
+            if action == "column-hints" and (
+                self._process is None or not self._process.is_alive()
+            ):
+                return None
             if action == "reset":
                 self._stop()
                 return {}
