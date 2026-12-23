@@ -109,6 +109,20 @@ export function links(graph: Workflow, catalog: Catalog): Link[] {
   return edges
 }
 
+/** 只在接法唯一时自动接线。自定义拼图的类型仅供参考，多输入的顺序由用户决定。 */
+export function uniqueConnection(from: Piece, to: Piece) {
+  if (from.contract.advisory || to.contract.advisory) return
+  let match: { output: string; input: string } | undefined
+  for (const input of Object.keys(to.contract.inputs)) {
+    for (const output of Object.keys(from.contract.outputs)) {
+      if (!canConnect(from.contract, output, to.contract, input)) continue
+      if (match || Object.hasOwn(to.multipleInputs, input)) return
+      match = { output, input }
+    }
+  }
+  return match
+}
+
 function withInputs(graph: Workflow, id: string, inputs: Inputs): Workflow {
   const node = { ...graph.nodes[id], inputs }
   return { ...graph, nodes: { ...graph.nodes, [id]: node } }

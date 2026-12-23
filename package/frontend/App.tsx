@@ -3,7 +3,7 @@ import { editingText, useCanvasClipboard } from './useCanvasClipboard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import { Braces, Check, Code2, CopyPlus, FileArchive, Folder, Play, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
-import { copyPieces, pastePieces } from './selection'
+import { addPiece, copyPieces, pastePieces } from './selection'
 import { ResultPanel } from './ResultPanel'
 import { downloadBundle, useRuntime } from './runtime'
 import { Board } from './Board'
@@ -11,7 +11,7 @@ import { BoardMenu, type MenuLocation } from './BoardMenu'
 import { WorkflowPanel, type Language } from './WorkflowPanel'
 import { Library } from './Library'
 import { Inspector } from './Inspector'
-import { position, starter, title, type Start } from './starter'
+import { starter, title, type Start } from './starter'
 import { connect, disconnect, links, parseWorkflow, removeBlocks,
   type Catalog, type Link, type Point, type Workflow } from './workflow'
 
@@ -164,20 +164,13 @@ function Workspace({ catalog, start, switchTo }: Props) {
   })
 
   function add(type: string, at?: Point) {
-    if (Object.keys(graph.nodes).length >= 256) { warn('工作流最多包含 256 块拼图。'); return }
-    const stem = type.split('.')[1].split('@')[0].toLowerCase()
-    let name = stem
-    for (let n = 2; Object.hasOwn(graph.nodes, name); n++) name = stem + n
     const rect = board.current!.getBoundingClientRect()
-    const point = at ?? screenToFlowPosition({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 })
-    point.x -= 134
-    point.y -= 75
-    if (!at) {
-      const used = Object.keys(graph.nodes).map((k, i) => position(graph, k, i))
-      while (used.some(p => Math.abs(p.x - point.x) < 270 && Math.abs(p.y - point.y) < 180)) point.y += 212
-    }
-    apply({ ...graph, layout: { ...graph.layout, [name]: point }, nodes: { ...graph.nodes, [name]: { type } } }, [name])
-    showLibrary(false)
+    const center = screenToFlowPosition({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 })
+    try {
+      const next = addPiece(graph, catalog, type, center, id, at)
+      apply(next.graph, [next.id])
+      showLibrary(false)
+    } catch (e) { warn((e as Error).message) }
   }
   function wire(edge: Link, remove = false) {
     try { apply(remove ? disconnect(graph, edge) : connect(graph, catalog, edge)) }

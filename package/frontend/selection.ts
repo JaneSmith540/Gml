@@ -1,5 +1,5 @@
 import { position } from './starter.ts'
-import { removeBlocks, type Block, type Point, type Workflow } from './workflow.ts'
+import { connect, removeBlocks, uniqueConnection, type Block, type Catalog, type Point, type Workflow } from './workflow.ts'
 
 // 数字 ID 会改变对象枚举顺序。删减或加入拼图前先固定画布上的默认位置。
 function positions(graph: Workflow): Record<string, Point> {
@@ -73,6 +73,28 @@ function offsetFor(group: Box[], existing: Box[], point?: Point) {
   throw Error('画布边界附近空间不足，请移动拼图或缩小选区。')
 }
 
+function boxes(points: Record<string, Point>, blocks: Workflow['nodes']) {
+  return Object.entries(points).map(([id, at]) => ({ ...at, height: height(blocks[id]) }))
+}
+
+export function addPiece(graph: Workflow, catalog: Catalog, type: string, center: Point, source?: string, at?: Point) {
+  const taken = new Set(Object.keys(graph.nodes))
+  if (taken.size >= 256) throw Error('工作流最多包含 256 块拼图。')
+  const stem = type.split('.')[1].split('@')[0].toLowerCase()
+  let id = stem
+  for (let n = 2; taken.has(id); n++) id = stem + n
+  const ports = !at && source ? uniqueConnection(catalog[graph.nodes[source].type], catalog[type]) : undefined
+  const point = at ?? center
+  let origin = { x: point.x - 134, y: point.y - 75 }
+  if (!at) {
+    const points = positions(graph)
+    if (ports && source) origin = { x: points[source].x + 350, y: points[source].y }
+    origin = offsetFor([{ x: 0, y: 0, height: height({ type }) }], boxes(points, graph.nodes), origin)
+  }
+  const next = { ...graph, nodes: { ...graph.nodes, [id]: { type } }, layout: { ...graph.layout, [id]: origin } }
+  return { id, graph: ports && source ? connect(next, catalog, { source, target: id, ...ports }) : next }
+}
+
 export function pastePieces(graph: Workflow, fragment: Workflow, point?: Point) {
   const ids = Object.keys(fragment.nodes)
   if (!ids.length) return { graph, ids: [] }
@@ -95,8 +117,6 @@ export function pastePieces(graph: Workflow, fragment: Workflow, point?: Point) 
   const nodes = { ...graph.nodes }
   const layout = positions(graph)
   const from = positions(fragment)
-  const boxes = (points: Record<string, Point>, blocks: Workflow['nodes']) =>
-    Object.entries(points).map(([id, at]) => ({ ...at, height: height(blocks[id]) }))
   const offset = offsetFor(boxes(from, fragment.nodes), boxes(layout, nodes), point)
   for (const [id, key] of mapping) {
     const block = structuredClone(fragment.nodes[id])
