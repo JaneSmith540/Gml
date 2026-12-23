@@ -14,7 +14,7 @@ SPEC = {
             "kind": "column",
             "default": "",
             "label": "保留的编号列",
-            "help": "选择新表中的编号列。留空时保留原行号，首行从 1 开始。",
+            "optionLabels": {"": "使用原行号"},
         }
     },
     "cache": True,

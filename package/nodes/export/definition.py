@@ -21,7 +21,7 @@ SPEC = {
             "kind": "column",
             "label": "编号列（可选）",
             "default": "",
-            "help": "检查编号是否唯一。接入模板后按编号排列，留空时保留原行序。",
+            "optionLabels": {"": "保留原行序"},
         },
         "probability_columns": {
             "kind": "text",

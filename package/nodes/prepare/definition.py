@@ -19,7 +19,6 @@ SPEC = {
             "kind": "column",
             "label": "目标列",
             "default": "",
-            "help": "目标列不参与特征处理。留空时沿用切片的目标列，或使用名为 target 的列。",
         },
         "exclude": {
             "kind": "text",

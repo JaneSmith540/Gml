@@ -5,13 +5,12 @@ import type { Start } from './starter'
 import type { Block, Param, Workflow } from './workflow'
 import './column-picker.css'
 
-type ColumnResult = { columns: string[]; target?: string }
+type ColumnResult = { columns: string[]; target?: string; defaultTarget?: string }
 type Request = { key: string; data?: ColumnResult; error?: string }
-type Mode = 'single' | 'multiple' | 'pairs'
+type Mode = 'multiple' | 'pairs'
 export type ColumnInput = { mode: Mode; source: ColumnResult; pieceType: string }
 
 export function columnMode(block: Block, name: string, field: Param): Mode | undefined {
-  if (field.kind === 'column') return 'single'
   if (field.kind === 'text' && ['exclude', 'probability_columns', 'text_columns'].includes(name)) return 'multiple'
   if (block.type === 'table.SelectColumns@1' && name === 'columns') return 'pairs'
 }
@@ -58,6 +57,59 @@ export function useColumns(graph: Workflow, id: string, workspace: Start | undef
   }
 }
 
+// 读取列名前只沿用明确配置的目标列，不为显示默认值执行上游。
+export function inheritedTarget(graph: Workflow, id: string): string | undefined {
+  let ref = graph.nodes[id].inputs?.data
+  while (typeof ref === 'string') {
+    const node = graph.nodes[ref.split('.')[0]]
+    if (node.type !== 'table.Prepare@1' && node.type !== 'table.Split@1') return
+    if (node.params?.target) return String(node.params.target)
+    if (node.type === 'table.Split@1') return
+    ref = node.inputs?.data
+  }
+}
+
+type SelectProps = {
+  id: string; field: Param; value: string; save: (value: string) => void
+  source?: ColumnResult; inherited?: string
+}
+
+export function ColumnSelect({ id, field, value, save, source, inherited }: SelectProps) {
+  const [manual, setManual] = useState(false)
+  const fixed = source?.target
+  const names = fixed === undefined ? source?.columns ?? [] : fixed ? [fixed] : []
+  const target = source ? fixed ?? source.defaultTarget ?? (names.includes('target') ? 'target' : '') : inherited
+  const fallback = field.optionLabels?.[''] ?? (target ? target + '（自动）' : source ? '无目标列' : '自动')
+  const initial = String(field.default ?? '')
+  const options = new Set([initial, ...names])
+  if (value) options.add(value)
+  const missing = source && value && !names.includes(value)
+  // 手填入口用位置识别，避免与用户的真实列名冲突。
+  return <>
+    <select id={id} value={value} onChange={e => {
+      const select = e.currentTarget
+      if (select.selectedIndex === options.size) setManual(true)
+      else { setManual(false); save(select.value) }
+    }}>
+      {[...options].map(name => <option key={name} value={name}>{name || fallback}</option>)}
+      <option>手填列名…</option>
+    </select>
+    {manual && <input autoFocus aria-label={'手填' + field.label} defaultValue={value}
+      onKeyDown={e => {
+        if (e.nativeEvent.isComposing) return
+        if (e.key === 'Enter') e.currentTarget.blur()
+        if (e.key === 'Escape') setManual(false)
+      }}
+      onBlur={e => {
+        const name = e.currentTarget.value || initial
+        setManual(false)
+        if (name !== value) save(name)
+      }} />}
+    {fixed === '' ? <small role="alert">请先在上游「处理特征」中设置目标列。</small>
+      : missing && <small role="alert">输入中没有「{value}」，请检查已填列名。</small>}
+  </>
+}
+
 type Pair = [string, string]
 
 function pairsOf(value: unknown, names: string[]): Pair[] | undefined {
@@ -74,20 +126,18 @@ type Props = ColumnInput & { value: unknown; save: (value: unknown) => void }
 export function ColumnPicker({ mode, source, pieceType, value, save }: Props) {
   const [query, search] = useState('')
   const [limit, show] = useState(50)
-  const single = mode === 'single'
   const rename = mode === 'pairs'
-  if (source.target !== undefined && !single && pieceType === 'table.Fit@1') {
+  if (source.target !== undefined && pieceType === 'table.Fit@1') {
     return <small>请在上游「处理特征」中设置要忽略的列。</small>
   }
-  if (single && source.target === '') return <small>请先在上游「处理特征」中设置目标列。</small>
-  const names = single && source.target !== undefined ? [source.target] : source.columns
+  const names = source.columns
   const pairs = rename ? pairsOf(value, names) : []
   if (!pairs) return <small role="alert">请检查列名对的格式。填写 {'{}'} 可还原全部列。</small>
 
   // 同一原列可以导出多次，选列与改名按列名对的位置逐项编辑。
   const text = String(value ?? '')
   const selected = new Set(rename ? pairs.map(([name]) => name) :
-    single ? [text] : text.split(/[,，]/).map(name => name.trim()).filter(Boolean))
+    text.split(/[,，]/).map(name => name.trim()).filter(Boolean))
   const available = new Set(names)
   const missing = [...selected].filter(name => name && !available.has(name))
   const duplicate = new Set(pairs.map(([, output]) => output)).size !== pairs.length
@@ -98,7 +148,6 @@ export function ColumnPicker({ mode, source, pieceType, value, save }: Props) {
     .filter(({ name, output }) => name.toLowerCase().includes(needle) || output.toLowerCase().includes(needle))
 
   const toggle = (name: string, index: number) => {
-    if (single) return save(selected.has(name) ? '' : name)
     if (rename) {
       const next = pairs.slice()
       if (index < next.length) next.splice(index, 1)

@@ -1,4 +1,4 @@
-"""按用户点击从真实上游读取列名，保持输入框可编辑。"""
+"""按用户点击从真实上游读取列名，检查默认选项、手填和多选。"""
 
 from playwright.sync_api import expect
 
@@ -33,10 +33,10 @@ class ColumnTests(ServiceCase):
         )
         self.node("prep").click()
         target = page.get_by_label("目标列", exact=True)
-        expect(target).to_be_visible()
+        expect(target.locator("option:checked")).to_have_text("target（自动）")
         self.assertEqual(targets, [])
         self.read(5)
-        self.column("目标列", "target").click()
+        target.select_option("target")
         expect(target).to_have_value("target")
         ignore = page.get_by_label("忽略的列", exact=True)
         first, second = "sepal width (cm)", "petal width (cm)"
@@ -47,7 +47,7 @@ class ColumnTests(ServiceCase):
         expect(ignore).to_have_value(second)
         self.assertEqual(targets, ["split.first"])
         page.get_by_label("学习规则的数据", exact=True).select_option("split.second")
-        expect(self.column("目标列", "target")).to_have_count(0)
+        expect(target.get_by_role("option", name=first, exact=True)).to_have_count(0)
         self.read(5)
         self.assertEqual(targets, ["split.first", "split.second"])
         expect(self.result).not_to_be_visible()
@@ -62,15 +62,50 @@ class ColumnTests(ServiceCase):
     def test_prepared_target_and_manual_input(self):
         self.node("fit").click()
         self.read(4)
-        expect(self.field("目标列").get_by_role("button")).to_have_count(1)
-        self.column("目标列", "target").click()
-        expect(self.field("忽略的列")).to_contain_text("请在上游")
         target = self.page.get_by_label("目标列", exact=True)
-        target.fill("手填列名")
-        target.blur()
+        expect(target.locator("option:checked")).to_have_text("target（自动）")
+        expect(self.field("忽略的列")).to_contain_text("请在上游")
+        target.select_option(label="手填列名…")
+        manual = self.page.get_by_label("手填目标列")
+        manual.fill("手填列名")
+        manual.blur()
         expect(target).to_have_value("手填列名")
+        expect(self.field("目标列").get_by_role("alert")).to_be_visible()
         self.click("撤销")
+        expect(target.locator("option:checked")).to_have_text("target（自动）")
+
+    def test_column_defaults_follow_split(self):
+        page = self.page
+        self.node("split").click()
+        target = page.get_by_label("目标列", exact=True)
         expect(target).to_have_value("target")
+        self.read(5)
+        target.select_option("")
+        expect(target.locator("option:checked")).to_have_text("不指定目标列")
+        page.get_by_label("预测任务", exact=True).select_option("regression")
+        name = "sepal width (cm)"
+        target.select_option(name)
+        self.node("prep").click()
+        expect(target.locator("option:checked")).to_have_text(name + "（自动）")
+        self.read(5)
+        expect(target.locator("option:checked")).to_have_text(name + "（自动）")
+        target.select_option("target")
+        target.select_option("")
+        self.node("fit").click()
+        expect(target.locator("option:checked")).to_have_text(name + "（自动）")
+        self.node("report").click()
+        for label in ("实际值", "预测值"):
+            expect(page.get_by_role("combobox", name=label + "列")).to_have_value(label)
+
+    def test_id_column_defaults(self):
+        for piece, label, default in [
+            ("预测新数据", "保留的编号列", "使用原行号"),
+            ("导出文件", "编号列（可选）", "保留原行序"),
+        ]:
+            self.click("添加拼图")
+            self.page.get_by_role("button", name=piece).first.click()
+            field = self.page.get_by_role("combobox", name=label, exact=True)
+            expect(field.locator("option:checked")).to_have_text(default)
 
     def test_local_file_and_rename(self):
         page = self.page
