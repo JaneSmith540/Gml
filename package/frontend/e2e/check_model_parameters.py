@@ -28,6 +28,24 @@ def saved_params(case):
 
 
 class ModelParameterTests(CanvasCase):
+    def test_more_parameters_collapse_below_fields_and_keep_changes(self):
+        page = self.page
+        self.node("fit").click()
+        choose(page, "NuSVC")
+        more = page.get_by_role("button", name="更多参数（7）", exact=True)
+        cache = page.get_by_label("核缓存大小", exact=True)
+        expect(more).to_have_attribute("aria-expanded", "false")
+        more.click()
+        enter(page, "核缓存大小", "256")
+        collapse = page.get_by_role("button", name="收回", exact=True)
+        expect(collapse).to_have_attribute("aria-expanded", "true")
+        last = page.locator(".model-setting").last.bounding_box()
+        self.assertGreaterEqual(collapse.bounding_box()["y"], last["y"] + last["height"])
+        collapse.click()
+        expect(cache).to_be_hidden()
+        more.click()
+        expect(cache).to_have_value("256")
+
     def test_kernel_fields_and_nu_validation(self):
         page = self.page
         self.node("fit").click()
