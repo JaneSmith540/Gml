@@ -53,6 +53,7 @@ python -m package.runtime
 | 用自己的数据训练和预测 | [Python 示例](docs/workflows.md) · [逐折训练与评分](docs/workflows.md#逐折训练和评分) · [提交文件自检](docs/workflows.md#导出前核对提交文件) |
 | 在画布里使用自己的函数 | [自定义拼图](docs/custom-pieces.md) · [端口类型](docs/ports.md) · [Python 互转](docs/python.md) |
 | 理解代码、贡献拼图 | [架构图](docs/architecture.md) · [开发指南](docs/development.md) · [友好报错](docs/errors.md) |
+| 设计和评审工作台界面 | [界面与交互设计原则](docs/ui-design.md) |
 | 提交改动 | [贡献指南](CONTRIBUTING.md) · [中文写作约定](docs/writing-guide.md) |
 
 ## 运行测试
