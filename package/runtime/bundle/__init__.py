@@ -57,6 +57,7 @@ def _sources():
             yield f"package/nodes/{node}/{module}.py"
     yield "package/nodes/sklearn/table.py"
     yield "package/nodes/split/folds.py"
+    yield "package/nodes/train/parameters.py"
 
 
 def _check_graph(graph):

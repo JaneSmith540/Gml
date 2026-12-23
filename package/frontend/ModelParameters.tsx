@@ -1,0 +1,131 @@
+import { useState } from 'react'
+import { RotateCcw } from 'lucide-react'
+import { choiceLabels, modelLabels } from './modelLabels'
+import { parseNumbers, relevant, type Fields, type ModelField } from './modelFields'
+import './model-parameters.css'
+
+type Options = Record<string, unknown>
+type SettingProps = {
+  name: string
+  field: ModelField
+  value: unknown
+  changed: boolean
+  save: (value: unknown) => void
+}
+
+// 首屏突出影响模型行为的参数，其余按 sklearn 参数名排列。
+const primary = [
+  'kernel', 'nu', 'C', 'epsilon', 'gamma', 'degree', 'coef0', 'probability',
+  'n_estimators', 'n_neighbors', 'weights', 'metric', 'hidden_layer_sizes', 'activation',
+  'strategy', 'criterion', 'alpha', 'alphas', 'learning_rate', 'loss', 'solver', 'penalty',
+  'min_samples_split', 'min_samples_leaf', 'max_features', 'fit_intercept', 'max_iter',
+]
+
+function choice(value: string | boolean | null) {
+  if (value === null) return '不指定'
+  if (typeof value === 'boolean') return value ? '开启' : '关闭'
+  const label = choiceLabels[value]
+  if (!label) return value
+  return value.length > 7 ? label : label + '（' + value + '）'
+}
+
+function Setting({ name, field, value, changed, save }: SettingProps) {
+  const label = modelLabels[name] ?? name
+  const [draft, edit] = useState<string>()
+  const { number, choices = [], list, defaultFraction } = field
+  const preset = choices.some(item => item === value)
+  const numeric = number && (typeof value === 'number' || (list && Array.isArray(value)))
+  const toggle = !number && choices.length === 2 && choices.every(v => typeof v === 'boolean')
+  const all = defaultFraction && !changed && draft === undefined
+  const custom = !all && (draft !== undefined || numeric)
+  const parsed = draft === undefined ? undefined : parseNumbers(draft, field)
+  const text = Array.isArray(value) ? value.join(', ') : String(value)
+  const select = choices.length > 0 || defaultFraction
+
+  return <div className="model-setting">
+    <div className="model-name" title={name}>
+      <span>{label}</span><code>{name}</code>
+      {changed && <button type="button" aria-label={'重置' + label} title="恢复默认值" onClick={() => save(undefined)}>
+        <RotateCcw aria-hidden="true" />
+      </button>}
+    </div>
+    {!numeric && !preset ? <small>已在 JSON 中设置</small> :
+      toggle ? <input type="checkbox" aria-label={label} checked={value === true} onChange={e => save(e.target.checked)} /> :
+      <div className="model-input">
+        {select && <select aria-label={label}
+          value={all ? 'all' : custom ? 'custom' : String(value)}
+          onChange={e => {
+            const key = e.target.value
+            if (key === 'custom') edit('')
+            else {
+              edit(undefined)
+              save(choices.find(item => String(item) === key))
+            }
+          }}>
+          {defaultFraction && <option value="all">全部（默认）</option>}
+          {choices.map(item => <option key={String(item)} title={String(item)} value={String(item)}>{choice(item)}</option>)}
+          {number && <option value="custom">自定义</option>}
+        </select>}
+        {custom && <input
+          aria-label={(select ? '自定义' : '') + label} type={list ? 'text' : 'number'}
+          autoFocus={select && draft === ''} step={number === 'int' ? 1 : 'any'}
+          min={number === 'both' ? undefined : field.min} max={field.max}
+          title={number === 'both' ? '整数表示数量，0 到 1 之间的小数表示比例。' : undefined}
+          value={draft ?? text} aria-invalid={!!parsed?.error}
+          onChange={e => edit(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
+            if (e.key === 'Escape') { e.stopPropagation(); edit(undefined) }
+          }}
+          onBlur={() => {
+            if (!parsed || parsed.error) return
+            edit(undefined)
+            save(parsed.value)
+          }} />}
+      </div>}
+    {parsed?.error ? <small role="alert">{parsed.error} 此项尚未应用。</small> :
+      list && <small>多个数值用逗号分隔。</small>}
+  </div>
+}
+
+type Props = { fields: Fields; options: Options; save: (options: Options) => void }
+
+export function ModelParameters({ fields, options, save }: Props) {
+  const kernel = options.kernel ?? fields.kernel?.default
+  const keys = Object.keys(fields).filter(key => relevant(key, kernel))
+  const common = primary.filter(key => keys.includes(key)).slice(0, fields.kernel ? 7 : 5)
+  if (!common.length) common.push(...keys.slice(0, 3))
+  const more = keys.filter(key => !common.includes(key))
+  const edited = Object.keys(options).length
+
+  function change(key: string, value: unknown) {
+    const next = { ...options, [key]: value }
+    // 只保存改动。部分模型的默认比例 1.0 与用户指定的整数 1 含义不同。
+    if (value === undefined || (!fields[key].defaultFraction && JSON.stringify(value) === JSON.stringify(fields[key].default))) {
+      delete next[key]
+    }
+    if (key === 'kernel') {
+      for (const name of Object.keys(next)) {
+        if (!relevant(name, next.kernel ?? fields.kernel.default)) delete next[name]
+      }
+    }
+    save(next)
+  }
+
+  function render(key: string) {
+    const field = fields[key]
+    const changed = Object.hasOwn(options, key)
+    const value = changed ? options[key] : field.default
+    return <Setting key={key + ':' + JSON.stringify(options[key])} name={key} field={field}
+      changed={changed} value={value} save={value => change(key, value)} />
+  }
+
+  return <div className="model-parameters">
+    <div className="model-heading">模型参数
+      {!!edited && <button type="button" onClick={() => save({})}>恢复默认值</button>}
+    </div>
+    {common.map(render)}
+    {!!more.length && <details><summary>更多参数（{more.length}）</summary>{more.map(render)}</details>}
+    {!!edited && <small>切换算法会重置模型参数，可用「撤销」恢复。</small>}
+  </div>
+}

@@ -60,7 +60,8 @@ class TrainingResult:
 
 
 # 保留已有工作流中随任务选择模型的三个名称。
-_ALIASES = {
+LINEAR_ITERATIONS = 1000
+ALIASES = {
     "classification": {
         "linear": "LogisticRegression",
         "tree": "DecisionTreeClassifier",
@@ -75,7 +76,7 @@ _ALIASES = {
 
 
 def _estimator(algorithm, task, max_depth, seed):
-    name = _ALIASES[task].get(algorithm, algorithm)
+    name = ALIASES[task].get(algorithm, algorithm)
     spec = estimators().get(name)
     checks.check_algorithm(name, spec, task)
     options = {}
@@ -84,7 +85,7 @@ def _estimator(algorithm, task, max_depth, seed):
     if "max_depth" in spec.parameters:
         options["max_depth"] = max_depth
     if algorithm == "linear" and task == "classification":
-        options["max_iter"] = 1000
+        options["max_iter"] = LINEAR_ITERATIONS
     return spec.cls(**options)
 
 

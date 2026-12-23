@@ -1,6 +1,7 @@
 import { Check, ChevronDown, Search, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Param } from './workflow.ts'
+import type { Fields } from './modelFields'
 import './algorithm-picker.css'
 
 export type Estimator = {
@@ -8,6 +9,7 @@ export type Estimator = {
   group: string
   aliases: string[]
   maxDepth: boolean
+  fields: Fields
 }
 
 type Props = Param & {

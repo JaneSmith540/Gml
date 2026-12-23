@@ -160,6 +160,9 @@ def _label(name):
 def with_estimators():
     """按需生成画布目录，保留按任务自动选型的三个原有选项。"""
     from package.shared.estimators import estimators
+    from package.shared.training import ALIASES, LINEAR_ITERATIONS
+
+    from .parameters import parameter_fields
 
     params = SPEC["params"]
     field = params["algorithm"]
@@ -172,12 +175,15 @@ def with_estimators():
             "group": _GROUPS.get(model.cls.__module__.split(".")[1], "其他"),
             "aliases": aliases,
             "maxDepth": "max_depth" in model.parameters,
+            "fields": parameter_fields(model.cls),
         }
     algorithm = {
         **field,
         "options": [*field["options"], *models],
         "optionLabels": labels,
         "estimators": models,
+        "shortcuts": ALIASES,
+        "linearIterations": LINEAR_ITERATIONS,
         "help": "「常用」中的算法随预测任务切换模型。支持概率预测的分类器会输出概率列。",
     }
     return {**SPEC, "params": {**params, "algorithm": algorithm}}
