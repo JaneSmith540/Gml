@@ -79,8 +79,8 @@ export function Board({ catalog, graph, links, selected, select, apply, wire, ad
     return {
       id: String(i), source, target, sourceHandle: output,
       targetHandle: index === undefined ? input : input + ':' + index,
-      type: 'smoothstep', pathOptions: { offset: 32, borderRadius: 8 },
-      style: { stroke: color, strokeWidth: focus ? 2.4 : 1.7 },
+      type: 'smoothstep', pathOptions: { offset: 24, borderRadius: 14 },
+      style: { stroke: color, strokeWidth: focus ? 2.1 : 1.6 },
       markerEnd: { type: MarkerType.ArrowClosed, color }, interactionWidth: 18,
     }
   }), [links, line, selected])

@@ -1,4 +1,4 @@
-import { position } from './starter.ts'
+import { position, cardWidth, cardHeight, columnStep, pieceHeight } from './starter.ts'
 import { connect, removeBlocks, uniqueConnection, type Block, type Catalog, type Point, type Workflow } from './workflow.ts'
 
 // 数字 ID 会改变对象枚举顺序。删减或加入拼图前先固定画布上的默认位置。
@@ -25,10 +25,10 @@ function nextId(id: string, taken: Set<string>) {
 
 // 普通卡片留出拖动间距。合并列还需要容纳「添加输入」和额外的端口行。
 function height(block: Block) {
-  if (block.type !== 'table.Merge@1') return 180
+  if (block.type !== 'table.Merge@1') return cardHeight + 26
   const connected = block.inputs?.tables?.length ?? 0
   const count = Math.max(2, connected, Math.min(connected + 256, block.inputCount ?? 0))
-  return 210 + (count - 2) * 23
+  return pieceHeight(count) + 58
 }
 
 type Box = Point & { height: number }
@@ -58,12 +58,13 @@ function offsetFor(group: Box[], existing: Box[], point?: Point) {
     return { initial, min, max }
   }
   const x = bounds('x'), y = bounds('y')
+  const clearance = cardWidth + 22
   const vertical: Interval[] = [], horizontal: Interval[] = []
   for (const box of group) {
     for (const other of existing) {
       const dx = other.x - box.x, dy = other.y - box.y
-      if (Math.abs(dx - x.initial) < 290) vertical.push([dy - box.height, dy + other.height])
-      if (dy - box.height < y.initial && y.initial < dy + other.height) horizontal.push([dx - 290, dx + 290])
+      if (Math.abs(dx - x.initial) < clearance) vertical.push([dy - box.height, dy + other.height])
+      if (dy - box.height < y.initial && y.initial < dy + other.height) horizontal.push([dx - clearance, dx + clearance])
     }
   }
   const dy = freeOffset(y.initial, y.min, y.max, vertical)
@@ -85,10 +86,10 @@ export function addPiece(graph: Workflow, catalog: Catalog, type: string, center
   for (let n = 2; taken.has(id); n++) id = stem + n
   const ports = !at && source ? uniqueConnection(catalog[graph.nodes[source].type], catalog[type]) : undefined
   const point = at ?? center
-  let origin = { x: point.x - 134, y: point.y - 75 }
+  let origin = { x: point.x - cardWidth / 2, y: point.y - cardHeight / 2 }
   if (!at) {
     const points = positions(graph)
-    if (ports && source) origin = { x: points[source].x + 350, y: points[source].y }
+    if (ports && source) origin = { x: points[source].x + columnStep, y: points[source].y }
     origin = offsetFor([{ x: 0, y: 0, height: height({ type }) }], boxes(points, graph.nodes), origin)
   }
   const next = { ...graph, nodes: { ...graph.nodes, [id]: { type } }, layout: { ...graph.layout, [id]: origin } }
