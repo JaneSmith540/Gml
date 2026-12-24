@@ -75,7 +75,7 @@ export function Board({ catalog, graph, links, selected, select, apply, wire, ad
   const edges = useMemo<Edge[]>(() => links.map((item, i) => {
     const { source, target, output, input, index } = item
     const focus = line === item || selected.includes(source) || selected.includes(target)
-    const color = focus ? '#8ed6b4' : '#89949a'
+    const color = focus ? 'var(--accent)' : 'var(--wire)'
     return {
       id: String(i), source, target, sourceHandle: output,
       targetHandle: index === undefined ? input : input + ':' + index,
@@ -130,7 +130,7 @@ export function Board({ catalog, graph, links, selected, select, apply, wire, ad
       ariaLabelConfig={{ 'controls.ariaLabel': '画布视图', 'controls.zoomIn.ariaLabel': '放大',
         'controls.zoomOut.ariaLabel': '缩小', 'controls.fitView.ariaLabel': '显示全部拼图' }}
       minZoom={0.12} maxZoom={2} colorMode="dark">
-      <Background gap={22} size={1.1} color="#394044" />
+      <Background gap={22} size={1.1} color="var(--rim)" />
       <Controls showInteractive={false} fitViewOptions={{ padding: 0.18, maxZoom: 1.15 }} />
     </ReactFlow>
     {line && <button className="unlink" onClick={() => wire(line, true)}>断开 {line.source} → {line.target}</button>}

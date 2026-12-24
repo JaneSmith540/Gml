@@ -19,7 +19,7 @@ export function Library({ catalog, add, close }: {
     <label className="search"><Search size={16} />
       <input autoFocus placeholder="搜索拼图或功能" value={query} onChange={e => search(e.target.value)} />
     </label>
-    <button style={{ margin: '0 14px 10px', width: 'calc(100% - 28px)', color: 'var(--mint)' }}
+    <button style={{ margin: '0 14px 10px', width: 'calc(100% - 28px)', color: 'var(--accent)' }}
       onClick={() => setDesign(true)}><Puzzle size={16} />自定义拼图</button>
     {design && <Suspense fallback={<p>正在打开拼图编辑器…</p>}>
       <PieceDesigner onClose={() => setDesign(false)} />

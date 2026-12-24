@@ -6,13 +6,13 @@ import { canUpload } from './runtime'
 import type { Block, Piece } from './workflow'
 
 export function PieceIcon({ type }: { type: string }) {
-  const [Icon, color] = type.startsWith('dataset.') ? [Database, 'mint'] as const
+  const [Icon, color] = type.startsWith('dataset.') ? [Database, 'accent'] as const
     : type.includes('Split') ? [GitFork, 'blue'] as const
     : type.includes('Fit') ? [BrainCircuit, 'red'] as const
     : type.includes('Prepare') ? [SlidersHorizontal, 'gold'] as const
     : type.includes('Profile') ? [BarChart3, 'gold'] as const
     : /Predict|Infer/.test(type) ? [ScanLine, 'blue'] as const
-    : [Table2, 'mint'] as const
+    : [Table2, 'accent'] as const
   return <span className={'symbol ' + color}><Icon size={18} /></span>
 }
 

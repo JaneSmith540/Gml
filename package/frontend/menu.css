@@ -7,7 +7,7 @@
   overscroll-behavior: contain;
   padding: 5px;
   background: var(--panel);
-  border: 1px solid #464b51;
+  border: 1px solid var(--rim);
   border-radius: 9px;
   box-shadow: 0 10px 32px #0006;
   font-size: 13px;
@@ -22,7 +22,7 @@
   background: transparent;
 }
 .canvas-menu button svg { width: 16px; height: 16px; flex: none }
-.canvas-menu button:focus-visible { outline: 1px solid var(--mint); outline-offset: -1px; background: #25332f }
+.canvas-menu button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; background: var(--accent-soft) }
 .canvas-menu kbd { margin-left: auto; color: var(--muted); font: 12px 'Segoe UI', sans-serif }
 .canvas-menu .danger { color: #ffb399 }
 .canvas-menu [role=separator] { height: 1px; margin: 4px 7px; background: var(--line) }
