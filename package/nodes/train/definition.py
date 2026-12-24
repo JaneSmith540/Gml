@@ -18,7 +18,6 @@ SPEC = {
             "kind": "column",
             "label": "目标列",
             "default": "",
-            "help": "留空时沿用上游选择的目标列，或使用名为 target 的列。",
         },
         "exclude": {
             "kind": "text",

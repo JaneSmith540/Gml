@@ -76,7 +76,10 @@ class WorkflowSession:
         """运行到所选上游，仅返回可选列名与已指定的目标列。"""
         value = self._execute(graph, target, reading_columns=True)
         if isinstance(value, pl.DataFrame):
-            return {"columns": value.columns}
+            result = {"columns": value.columns}
+            if target_name := getattr(value, "target", ""):
+                result["defaultTarget"] = target_name
+            return result
         if isinstance(value, Prepared):
             return {"columns": value.train.columns, "target": value.target}
         columns_unavailable(ref_id(target))

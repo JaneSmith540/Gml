@@ -57,7 +57,7 @@ SPEC = {
             "label": "目标列",
             "kind": "column",
             "default": "",
-            "help": "按比例或 K 折划分时，选择分类目标可保留类别比例。留空时不分层。时间窗口始终按行序划分。",
+            "optionLabels": {"": "不指定目标列"},
         },
         "task": {
             "label": "预测任务",

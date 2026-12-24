@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AlgorithmPicker } from './AlgorithmPicker'
-import { ColumnPicker, columnMode, useColumns, type ColumnInput } from './ColumnPicker'
+import { ColumnPicker, ColumnSelect, columnMode, inheritedTarget, useColumns, type ColumnInput } from './ColumnPicker'
 import { FilePicker } from './FilePicker'
 import { ModelParameters } from './ModelParameters'
 import { modelFields, type ModelCatalog } from './modelFields'
@@ -44,9 +44,9 @@ function readValue(text: string, field: Field) {
   return { value: text }
 }
 
-type FieldProps = { id: string; field: Field; value: unknown; save: (value: unknown) => void; picker?: ColumnInput; task: string }
+type FieldProps = { id: string; field: Field; value: unknown; save: (value: unknown) => void; picker?: ColumnInput; multi: boolean; task: string }
 
-function Parameter({ id, field, value, save, picker, task }: FieldProps) {
+function Parameter({ id, field, value, save, picker, multi, task }: FieldProps) {
   const { kind, options, optionLabels } = field
   const text = kind === 'kwargs' ? JSON.stringify(value ?? {}, null, 2) : String(value ?? '')
   const [draft, setDraft] = useState<string>()
@@ -90,12 +90,12 @@ function Parameter({ id, field, value, save, picker, task }: FieldProps) {
   }
 
   return <div className="field">
-    <label htmlFor={id}>{field.label}</label>
+    <label htmlFor={id} title={multi ? field.help : undefined}>{field.label}</label>
     {control}
     {picker && !parsed?.error && <ColumnPicker {...picker} value={value} save={save} />}
     {parsed?.error && <small role="alert">{parsed.error} 此项尚未应用。</small>}
     {kind === 'file' && !canUpload && <small>只填数据目录中的文件名。运行时用 --data-dir 指定目录。</small>}
-    {field.help && <small>{field.help}</small>}
+    {field.help && !multi && <small>{field.help}</small>}
   </div>
 }
 
@@ -134,13 +134,20 @@ export function Parameters({ id, graph, workspace, busy, piece, change }: Props)
     }
     return true
   }).map(([name, field]) => ({ name, field, mode: columnMode(block, name, field) }))
-  const hasColumns = fields.some(({ mode }) => mode)
+  const hasColumns = fields.some(({ mode, field }) => mode || field.kind === 'column')
   const { trigger, columns } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
   return <>
     {trigger}
     {fields.map(({ name, field, mode }) => {
       const key = `${id}:${block.type}:${name}`
-      const control = <Parameter key={key} id={`param-${id}-${name}`} field={field}
+      const inputId = `param-${id}-${name}`
+      if (field.kind === 'column') return <div key={key} className="field">
+        <label htmlFor={inputId}>{field.label}</label>
+        <ColumnSelect id={inputId} field={field} source={columns}
+          inherited={name === 'target' && !columns ? inheritedTarget(graph, id) : undefined}
+          value={String(block.params?.[name] ?? field.default ?? '')} save={value => save(name, value)} />
+      </div>
+      const control = <Parameter key={key} id={inputId} field={field} multi={mode === 'multiple'}
         value={block.params?.[name] ?? field.default} task={task}
         picker={mode && columns ? { mode, source: columns, pieceType: block.type } : undefined}
         save={value => save(name, value)} />
