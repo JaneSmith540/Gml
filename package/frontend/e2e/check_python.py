@@ -12,6 +12,10 @@ from check_run import ServiceCase
 class PythonTests(ServiceCase):
     use_directory = True
 
+    def expect_source_summary(self, summary):
+        head = self.node("source").locator(".piece-head")
+        expect(head).to_have_attribute("title", re.compile(r"\n" + re.escape(summary) + "$"))
+
     def open_editor(self, expected):
         self.click("Python")
         draft = self.page.get_by_label("工作流 Python 草稿")
@@ -22,11 +26,11 @@ class PythonTests(ServiceCase):
         draft = self.open_editor("load_iris")
         draft.fill(draft.input_value().replace("load_iris", "load_wine"))
         draft.press("Control+Enter")
-        expect(self.node("source")).to_contain_text("load_wine()")
+        self.expect_source_summary("load_wine()")
         self.click("运行至此")
         expect(self.result).to_contain_text("1–25 / 178 行", timeout=60_000)
         self.click("撤销")
-        expect(self.node("source")).to_contain_text("load_iris()")
+        self.expect_source_summary("load_iris()")
         expect(self.result).not_to_be_visible()
 
     def test_import_apply_and_export(self):
@@ -41,7 +45,7 @@ class PythonTests(ServiceCase):
         )
         expect(draft).to_have_value(source)
         self.click("应用到画布")
-        expect(self.node("source")).to_contain_text("样本.csv")
+        self.expect_source_summary("样本.csv")
         expect(self.node("profile")).to_have_count(0)
         self.click("运行至此")
         expect(self.result.get_by_role("cell", name="186", exact=True)).to_be_visible(
@@ -67,7 +71,7 @@ class PythonTests(ServiceCase):
         self.assertFalse(marker.exists())
         self.page.once("dialog", lambda dialog: dialog.accept())
         self.click("关闭 Python 编辑器")
-        expect(self.node("source")).to_contain_text("load_iris()")
+        self.expect_source_summary("load_iris()")
 
 
 if __name__ == "__main__":
