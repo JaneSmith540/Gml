@@ -11,7 +11,8 @@ from package.nodes.export.definition import TYPE as EXPORT
 from package.shared._error.files import open_table
 from package.shared._error.preview import columns_unavailable, export_in_path
 from package.shared.preprocessing import Prepared
-from package.shared.protocol.workflow import ref_id
+from package.shared.protocol.workflow import check_graph_size, ref_id, validate_graph
+from package.shared._error.node import require_target
 
 from .run import _read_output, _run
 
@@ -75,6 +76,10 @@ class WorkflowSession:
     def columns(self, graph: dict, *, target: str) -> dict:
         """运行到所选上游，仅返回可选列名与已指定的目标列。"""
         value = self._execute(graph, target, reading_columns=True)
+        return self._column_info(value) or columns_unavailable(ref_id(target))
+
+    @staticmethod
+    def _column_info(value):
         if isinstance(value, pl.DataFrame):
             result = {"columns": value.columns}
             if target_name := getattr(value, "target", ""):
@@ -82,7 +87,34 @@ class WorkflowSession:
             return result
         if isinstance(value, Prepared):
             return {"columns": value.train.columns, "target": value.target}
-        columns_unavailable(ref_id(target))
+
+    def cached_columns(self, graph, target):
+        """只查看依赖仍有效的缓存。不能访问尚未计算的延迟出口。"""
+        check_graph_size(graph)
+        require_target(target)
+        end, _, output = target.partition(".")
+        order = validate_graph(graph, target=end)
+        nodes = graph["nodes"]
+        needed = {end}
+        for key in reversed(order):
+            if key not in needed:
+                continue
+            node = nodes[key]
+            entry = self._cache.get(key)
+            if (
+                entry is None
+                or entry.config != _config(node)
+                or entry.stamp != _file_stamp(self.directory, node)
+            ):
+                return None
+            for value in node.get("inputs", {}).values():
+                needed.update(
+                    ref_id(v) for v in (value if isinstance(value, list) else [value])
+                )
+        value = self._cache[end].value
+        if output and not (isinstance(value, Prepared) and output == "prepared"):
+            value = vars(value).get(output) if hasattr(value, "__dict__") else None
+        return self._column_info(value)
 
     def _execute(self, graph, target, *, all_nodes=False, reading_columns=False):
         self.executed = []

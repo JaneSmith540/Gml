@@ -30,6 +30,37 @@ class SessionTests(unittest.TestCase):
         }
         self.graph = {"schemaVersion": 1, "nodes": self.nodes}
 
+    def test_column_hints_do_not_run_or_reuse_stale_data(self):
+        from package.runtime.column_hints import infer_columns
+
+        def hints(target):
+            return infer_columns(self.graph, target, self.root)
+
+        self.assertEqual(hints("head")["columns"], ["score"])
+        self.session.run(self.graph, target="head")
+        self.assertEqual(
+            self.session.cached_columns(self.graph, "head")["columns"], ["score"]
+        )
+        self.pairs[0][1] = "新列"
+        self.assertIsNone(self.session.cached_columns(self.graph, "head"))
+        self.assertEqual(hints("head")["columns"], ["新列"])
+        self.source.write_text("编号,分数\n1,10\n", encoding="utf-8")
+        self.assertIsNone(self.session.cached_columns(self.graph, "raw"))
+        self.assertEqual(hints("raw")["columns"], ["编号", "分数"])
+        for kind in (
+            "table.Export@1",
+            "table.Fit@1",
+            "custom.Example@1",
+            "table.Expression@1",
+        ):
+            self.nodes["end"] = {"type": kind, "inputs": {"data": "raw"}}
+            self.assertIsNone(hints("end"))
+        self.nodes["raw"] = {
+            "type": "dataset.Sklearn@1",
+            "params": {"dataset": "fetch_openml"},
+        }
+        self.assertIsNone(hints("raw"))
+
     def test_changes_recompute_just_the_affected_branch(self):
         profile = self.session.run(self.graph, target="profile")
         first = self.session.run(self.graph, target="head")
@@ -111,7 +142,12 @@ class SessionTests(unittest.TestCase):
             },
         }
         self.session.run(graph, target="fit")
+        self.assertIsNone(self.session.cached_columns(graph, "fit.predictions"))
         predictions = self.session.run(graph, target="fit.predictions")
+        self.assertEqual(
+            self.session.cached_columns(graph, "fit.predictions")["columns"],
+            predictions.columns,
+        )
         self.assertEqual(self.session.executed, ["fit.predictions"])
         self.assertEqual(self.session.reused, ["raw", "fit"])
         self.assertIs(self.session.run(graph, target="fit.predictions"), predictions)

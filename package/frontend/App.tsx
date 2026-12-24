@@ -249,7 +249,10 @@ function Workspace({ catalog, start, switchTo }: Props) {
           {alert && <div role="alert" className="notice">{alert}<button aria-label="关闭提示"
             onClick={() => notice ? warn('') : runtime.close()}><X /></button></div>}
         </div>
-        {id && block && <Inspector key={id} id={id} workspace={start} catalog={catalog} graph={graph} edges={edges} rename={rename}
+        {id && block && <Inspector select={key => {
+          select([key])
+          requestAnimationFrame(() => document.getElementById('param-' + key + '-target')?.scrollIntoView({ block: 'center' }))
+        }} key={id} id={id} workspace={start} catalog={catalog} graph={graph} edges={edges} rename={rename}
           busy={runtime.busy} run={runtime.enabled ? target => { warn(''); void runtime.run(target) } : undefined}
           change={patch => apply({ ...graph, nodes: { ...graph.nodes, [id]: { ...block, ...patch } } })}
           close={() => select([])} remove={remove} wire={wire} />}

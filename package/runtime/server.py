@@ -19,6 +19,7 @@ from package.shared.protocol.workflow import as_object, decode
 
 from .bundle import build_bundle
 from .kernel import LocalKernel
+from .column_hints import infer_columns
 from .python_view import generate_python, parse_python
 
 
@@ -100,6 +101,7 @@ class _Handler(BaseHTTPRequestHandler):
                 "/api/run",
                 "/api/run-all",
                 "/api/columns",
+                "/api/column-hints",
                 "/api/page",
                 "/api/save",
                 "/api/download",
@@ -137,6 +139,12 @@ class _Handler(BaseHTTPRequestHandler):
                 }
             else:
                 response = self.server.kernel.request(self.path[5:], payload)
+            if self.path == "/api/column-hints" and response is None:
+                response = infer_columns(
+                    payload.get("graph"),
+                    payload.get("target"),
+                    self.server.kernel.directory,
+                )
             self._json(200, response)
 
     def _download(self, action, payload, content_type, name):

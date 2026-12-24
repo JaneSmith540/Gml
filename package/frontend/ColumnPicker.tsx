@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, Columns3, RefreshCw } from 'lucide-react'
 import { send } from './runtime'
 import type { Start } from './starter'
@@ -6,9 +6,9 @@ import type { Block, Param, Workflow } from './workflow'
 import './column-picker.css'
 
 type ColumnResult = { columns: string[]; target?: string; defaultTarget?: string }
-type Request = { key: string; data?: ColumnResult; error?: string }
+type Request = { key: string; data?: ColumnResult | null; error?: string }
 type Mode = 'multiple' | 'pairs'
-export type ColumnInput = { mode: Mode; source: ColumnResult; pieceType: string }
+export type ColumnInput = { mode: Mode; source: ColumnResult }
 
 export function columnMode(block: Block, name: string, field: Param): Mode | undefined {
   if (field.kind === 'text' && ['exclude', 'probability_columns', 'text_columns'].includes(name)) return 'multiple'
@@ -20,61 +20,73 @@ export function useColumns(graph: Workflow, id: string, workspace: Start | undef
   const block = graph.nodes[id]
   const file = block.type === 'dataset.File@1'
   const target = file ? id : block.inputs?.data
-  if (!workspace || (file && !/\.[ct]sv$/i.test(String(block.params?.file)))) return {}
-  if (typeof target !== 'string') return { trigger: <small>接入数据表后可选列，也可以直接填写列名。</small> }
-  if (graph.nodes[target.split('.')[0]].type === 'table.Export@1') {
-    return { trigger: <small>读取列名不会执行导出。请连接导出前的表或手填列名。</small> }
-  }
-
-  // 同一份列名供多个参数使用。只改当前参数时保留候选项，改变上游时隔离迟到的响应。
+  const eligible = workspace && (!file || /\.[ct]sv$/i.test(String(block.params?.file)))
+  const exporting = typeof target === 'string' && graph.nodes[target.split('.')[0]].type === 'table.Export@1'
   const inputs = file ? block.params?.file : Object.entries(graph.nodes)
     .filter(([key]) => key !== id)
     .map(([key, node]) => [key, node.type, node.inputs, node.params])
-  const key = JSON.stringify([workspace, target, inputs])
+  const key = eligible && typeof target === 'string' && !exporting ? JSON.stringify([workspace, target, inputs]) : ''
   const current = request?.key === key ? request : undefined
-  const pending = current && !current.error && !current.data
-  async function read() {
-    const ticket = { key }
+
+  async function read(automatic: boolean) {
+    const ticket = { key, data: automatic ? current?.data ?? undefined : undefined }
     setRequest(ticket)
     try {
-      const data = await send<ColumnResult>('columns', { workspace, graph, target })
+      const data = await send<ColumnResult | null>(automatic ? 'column-hints' : 'columns', { workspace, graph, target })
       setRequest(old => old === ticket ? { key, data } : old)
     } catch (error) {
-      setRequest(old => old === ticket ? { key, error: (error as Error).message } : old)
+      setRequest(old => old === ticket ? { key, data: null, error: automatic ? undefined : (error as Error).message } : old)
     }
   }
 
+  // 切换拼图或运行结束后重新检查缓存。普通编辑不执行上游，也不接受旧请求的结果。
+  useEffect(() => {
+    if (!key || busy) return
+    const timer = setTimeout(() => void read(true), 100)
+    return () => clearTimeout(timer)
+  }, [key, busy])
+
+  if (!eligible) return {}
+  if (typeof target !== 'string') return { trigger: <small>接入数据表后可选列，也可以直接填写列名。</small> }
+  if (exporting) return { trigger: <small>读取列名不会执行导出。请连接导出前的表或手填列名。</small> }
+  if (current?.data) return {
+    columns: current.data,
+    trigger: file && <button title="刷新列名" aria-label="刷新列名" disabled={busy}
+      onClick={() => void read(true)}><RefreshCw /></button>,
+  }
+  if (current?.data !== null) return { pending: true }
   return {
-    columns: current?.data,
     trigger: <div className="column-reader">
-      <button onClick={read} disabled={busy || pending}>
-        {current?.data ? <RefreshCw /> : <Columns3 />}
-        {pending ? '正在读取列名…' : current?.data ? '刷新列名' : file ? '读取文件列名' : '运行上游，读取列名'}
+      <button onClick={() => void read(false)} disabled={busy}>
+        <Columns3 />{file ? '读取文件列名' : '运行上游，读取列名'}
       </button>
-      {current?.data && <small role="status">已读取 {current.data.columns.length} 列</small>}
-      {current?.error && <small role="alert">{current.error}</small>}
+      {current.error && <small role="alert">{current.error}</small>}
     </div>,
   }
 }
 
 // 读取列名前只沿用明确配置的目标列，不为显示默认值执行上游。
-export function inheritedTarget(graph: Workflow, id: string): string | undefined {
+export function targetContext(graph: Workflow, id: string) {
+  let upstream: string | undefined
+  let inherited: string | undefined
   let ref = graph.nodes[id].inputs?.data
   while (typeof ref === 'string') {
     const node = graph.nodes[ref.split('.')[0]]
-    if (node.type !== 'table.Prepare@1' && node.type !== 'table.Split@1') return
-    if (node.params?.target) return String(node.params.target)
-    if (node.type === 'table.Split@1') return
+    if (node.type !== 'table.Prepare@1' && node.type !== 'table.Split@1') break
+    if (node.params?.target) inherited ??= String(node.params.target)
+    if (node.type === 'table.Split@1') break
+    upstream = ref.split('.')[0]
     ref = node.inputs?.data
   }
+  return { upstream, inherited }
 }
 
 type SelectProps = {
   id: string; field: Param; value: string; save: (value: string) => void
-  source?: ColumnResult; inherited?: string
+  source?: ColumnResult; inherited?: string; locked: boolean; pending?: boolean
 }
 
-export function ColumnSelect({ id, field, value, save, source, inherited }: SelectProps) {
+export function ColumnSelect({ id, field, value, save, source, inherited, locked, pending }: SelectProps) {
   const [manual, setManual] = useState(false)
   const fixed = source?.target
   const names = fixed === undefined ? source?.columns ?? [] : fixed ? [fixed] : []
@@ -83,18 +95,19 @@ export function ColumnSelect({ id, field, value, save, source, inherited }: Sele
   const initial = String(field.default ?? '')
   const options = new Set([initial, ...names])
   if (value) options.add(value)
+  if (fixed && !value) options.delete(fixed)
   const missing = source && value && !names.includes(value)
   // 手填入口用位置识别，避免与用户的真实列名冲突。
   return <>
-    <select id={id} value={value} onChange={e => {
+    <select id={id} disabled={pending || (locked && !value)} value={value} onChange={e => {
       const select = e.currentTarget
       if (select.selectedIndex === options.size) setManual(true)
       else { setManual(false); save(select.value) }
     }}>
       {[...options].map(name => <option key={name} value={name}>{name || fallback}</option>)}
-      <option>手填列名…</option>
+      {!source && !locked && <option>手填列名…</option>}
     </select>
-    {manual && <input autoFocus aria-label={'手填' + field.label} defaultValue={value}
+    {manual && !locked && <input autoFocus aria-label={'手填' + field.label} defaultValue={value}
       onKeyDown={e => {
         if (e.nativeEvent.isComposing) return
         if (e.key === 'Enter') e.currentTarget.blur()
@@ -121,15 +134,12 @@ function pairsOf(value: unknown, names: string[]): Pair[] | undefined {
     pair.length === 2 && pair.every(name => typeof name === 'string'))) return pairs
 }
 
-type Props = ColumnInput & { value: unknown; save: (value: unknown) => void }
+type Props = ColumnInput & { label?: string; value: unknown; save: (value: unknown) => void }
 
-export function ColumnPicker({ mode, source, pieceType, value, save }: Props) {
+export function ColumnPicker({ mode, source, label, value, save }: Props) {
   const [query, search] = useState('')
   const [limit, show] = useState(50)
   const rename = mode === 'pairs'
-  if (source.target !== undefined && pieceType === 'table.Fit@1') {
-    return <small>请在上游「处理特征」中设置要忽略的列。</small>
-  }
   const names = source.columns
   const pairs = rename ? pairsOf(value, names) : []
   if (!pairs) return <small role="alert">请检查列名对的格式。填写 {'{}'} 可还原全部列。</small>
@@ -159,14 +169,16 @@ export function ColumnPicker({ mode, source, pieceType, value, save }: Props) {
     save([...selected].join(', '))
   }
 
-  return <div className="column-picker">
+  const list = <div className="column-picker">
     {(rows.length > 6 || query) && <input type="search" aria-label="搜索列名" placeholder="搜索列名"
       value={query} onChange={e => { search(e.target.value); show(50) }} />}
     {rename && <div className="column-actions">
       <small>保留 {pairs.length} 列 · 可修改输出列名</small>
       <button onClick={() => save({})}>还原全部</button>
     </div>}
-    {missing.length > 0 && <small role="alert">输入中没有「{missing.join('」、「')}」，请检查已填列名。</small>}
+    {missing.length > 0 && <small role="alert">输入中没有「{missing.join('」、「')}」
+      {!rename && <button onClick={() => save([...selected].filter(name => available.has(name)).join(', '))}>移除缺失列</button>}
+    </small>}
     {duplicate && <small role="alert">输出列名有重复，请为每列设置不同的名称。</small>}
     <div className="column-options">
       {filtered.slice(0, limit).map(({ name, output, i }) => {
@@ -196,4 +208,9 @@ export function ColumnPicker({ mode, source, pieceType, value, save }: Props) {
       {filtered.length > limit && <button onClick={() => show(limit + 50)}>显示更多列</button>}
     </div>
   </div>
+  if (rename) return list
+  return <details className="column-multi">
+    <summary aria-label={label} title={text}>{text || '选择列…'}</summary>
+    {list}
+  </details>
 }
