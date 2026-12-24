@@ -1,5 +1,10 @@
 import type { Block, Piece, Workflow } from './workflow.ts'
 
+export const cardWidth = 216
+export const cardHeight = 110
+export const columnStep = cardWidth + 64
+const rowStep = 168
+
 export type Start = 'sklearn' | 'local' | 'empty'
 
 export function starter(start: Start): Workflow {
@@ -8,7 +13,7 @@ export function starter(start: Start): Workflow {
   if (start === 'local') return {
     schemaVersion: 1,
     nodes: { source: { type: 'dataset.File@1' }, profile },
-    layout: { source: { x: 0, y: 0 }, profile: { x: 350, y: 0 } },
+    layout: { source: { x: 0, y: 0 }, profile: { x: columnStep, y: 0 } },
   }
   return {
     schemaVersion: 1,
@@ -21,9 +26,9 @@ export function starter(start: Start): Workflow {
       profile,
     },
     layout: {
-      source: { x: 0, y: 0 }, split: { x: 350, y: 0 }, prep: { x: 700, y: 0 },
-      fit: { x: 1050, y: 0 }, report: { x: 1400, y: 0 },
-      profile: { x: 350, y: 245 },
+      source: { x: 0, y: 0 }, split: { x: columnStep, y: 0 }, prep: { x: 2 * columnStep, y: 0 },
+      fit: { x: 3 * columnStep, y: 0 }, report: { x: 4 * columnStep, y: 0 },
+      profile: { x: columnStep, y: rowStep },
     },
   }
 }
@@ -54,7 +59,7 @@ export function caption(block: Block, piece: Piece) {
 
 export function position(graph: Workflow, id: string, index: number) {
   if (graph.layout && Object.hasOwn(graph.layout, id)) return graph.layout[id]
-  return { x: (index % 3) * 350, y: Math.floor(index / 3) * 245 }
+  return { x: (index % 3) * columnStep, y: Math.floor(index / 3) * rowStep }
 }
 
 type Socket = { key: string; label: string; slot: string; index?: number }

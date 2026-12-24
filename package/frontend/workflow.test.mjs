@@ -33,7 +33,7 @@ test('接法不唯一、端口不匹配、多输入或指定落点时不自动�
     const added = addPiece(graph, catalog, type, center, source)
     assert.equal(added.graph.nodes[added.id].inputs, undefined)
   }
-  const placed = addPiece(graph, catalog, evaluate, center, 'fit', { x: 134, y: 575 })
+  const placed = addPiece(graph, catalog, evaluate, center, 'fit', { x: 108, y: 555 })
   assert.deepEqual(placed.graph.layout[placed.id], { x: 0, y: 500 })
   assert.equal(placed.graph.nodes[placed.id].inputs, undefined)
 })

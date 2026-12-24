@@ -40,6 +40,29 @@ class CanvasCase(unittest.TestCase):
 
 
 class CanvasTests(CanvasCase):
+    def test_default_cards_keep_labels_and_handles_visible(self):
+        cards = self.page.locator(".piece")
+        expect(cards).to_have_count(6)
+        sizes = cards.evaluate_all(
+            "els => els.map(e => [e.offsetWidth, e.offsetHeight])"
+        )
+        for width, height in sizes:
+            self.assertLessEqual(width, 216)
+            self.assertLessEqual(height, 110)
+        labels = cards.locator(".piece-head strong, .caption, .sockets span")
+        self.assertEqual(
+            labels.evaluate_all(
+                "els => els.filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent)"
+            ),
+            [],
+        )
+        handles = cards.locator(".react-flow__handle")
+        self.assertTrue(
+            handles.evaluate_all(
+                "els => els.every(e => e.offsetWidth >= 12 && e.offsetHeight >= 12)"
+            )
+        )
+
     def test_add_evaluation_after_training(self):
         self.node("report").click()
         self.page.keyboard.press("Delete")

@@ -64,31 +64,35 @@ main { position: relative; display: flex; overflow: hidden }
   width: max-content; max-width: calc(100% - 24px); overflow-wrap: anywhere;
   display: flex; align-items: center; justify-content: space-between; padding: 6px 9px 6px 15px; border-radius: 8px; z-index: 10 }
 .notice button, .row button { border: 0; background: transparent; padding: 5px; margin-left: auto }
-.piece { width: 268px; padding: 13px 14px; background: #252529; border: 1.5px solid #4e545b; border-radius: 11px; box-shadow: 0 3px 7px #0003 }
+.piece { padding: 9px 12px 6px; background: #252529; border: 1px solid #49494f; border-radius: 10px;
+  box-shadow: 0 2px 5px #0003, inset 0 1px #ffffff08 }
 .piece.active { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring) }
+.piece .piece-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 8px }
+.piece .symbol { grid-row: span 2; border-radius: 8px }
 .piece-head strong, .piece-head code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-.piece-head strong { font-size: 15px }
-.piece-head code { margin-left: auto; color: #a9b0b7; max-width: 68px; flex-shrink: 2 }
+.piece-head strong { font-size: 15px; line-height: 20px }
+.piece-head code { color: #aaaab2; max-width: 52px; font-size: 11px }
 .symbol { display: grid; place-items: center; border-radius: 7px; width: 32px; height: 32px; flex: 0 0 auto; background: color-mix(in srgb, currentColor 12%, transparent) }
 .accent { color: var(--accent) }
 .blue { color: #8ab9ea }
 .red { color: #e89780 }
 .gold { color: #e0b568 }
 .caption, .sockets > div > div > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.caption { margin: 8px 0 0; font-size: 12px; color: #abb4bb }
-.sockets { display: flex; align-items: center; justify-content: space-between; margin-top: 11px; border-top: 1px solid #ffffff13; padding-top: 7px; min-height: 54px }
+.caption { grid-column: 2 / -1; font-size: 12px; line-height: 18px; color: #b7b7bf }
+.sockets { display: flex; align-items: center; gap: 6px; margin-top: 7px; border-top: 1px solid #ffffff18;
+  padding-top: 5px; min-height: 48px }
 .sockets.reverse { flex-direction: row-reverse }
 .sockets > div { min-width: 0; flex: 1 }
-.sockets > div.inputs { flex: 1.22 }
+.sockets > div.inputs { flex: 1.1 }
 .sockets > div:empty { flex: 0 }
-.sockets > div > div { position: relative; height: 23px; font-size: 12px; line-height: 23px; white-space: nowrap; color: #d4dae0 }
+.sockets > div > div { position: relative; height: 21px; font-size: 12px; line-height: 21px; white-space: nowrap; color: #d4dae0 }
 .sockets .outputs, .reverse .inputs { text-align: right }
 .reverse .outputs { text-align: left }
 .sockets .outputs > div { color: #ffcc93 }
 .sockets .outputs .model { color: #f3a9a6 }
 .piece .react-flow__handle { width: 12px; height: 12px; background: #1d2022; border: 2px solid #a3adb4 }
-.piece .react-flow__handle-right { right: -15px }
-.piece .react-flow__handle-left { left: -15px }
+.piece .react-flow__handle-right { right: -13px }
+.piece .react-flow__handle-left { left: -13px }
 .outputs .react-flow__handle { border-color: currentColor }
 .piece .react-flow__handle:hover, .piece .connectingto { background: var(--accent); box-shadow: 0 0 0 5px var(--accent-ring) }
 .more { font-size: 12px; padding: 3px 8px; margin-top: 6px; color: var(--accent) }
