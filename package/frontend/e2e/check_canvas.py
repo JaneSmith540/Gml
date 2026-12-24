@@ -134,7 +134,8 @@ class CanvasTests(CanvasCase):
 
     def test_move_and_connect_then_refresh(self):
         page = self.page
-        expect(self.node("prep")).to_be_in_viewport()
+        # 等最右侧的拼图进入画布，避免自动居中改变拖动起点。
+        expect(self.node("report")).to_be_in_viewport()
         head = self.node("source").locator(".piece-head")
         rect = head.bounding_box()
         x, y = rect["x"] + 25, rect["y"] + 20
