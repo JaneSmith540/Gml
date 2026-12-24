@@ -35,7 +35,13 @@ def execute(data, count):
         self.file.unlink()
         self.click("添加拼图")
         self.page.get_by_role("button", name=re.compile("抽取样本 · v3")).click()
-        expect(self.page.get_by_text("保留开头几行 <示例>", exact=True)).to_be_visible()
+        info = self.page.get_by_role("button", name="拼图说明")
+        expect(info).to_have_attribute("title", re.compile("保留开头几行 <示例>"))
+        info.click()
+        expect(self.page.locator("#piece-help")).to_contain_text("保留开头几行 <示例>")
+        self.page.keyboard.press("Escape")
+        if not self.page.get_by_label("对象", exact=True).is_visible():
+            self.page.locator(".incoming > summary").click()
         self.page.get_by_label("对象", exact=True).select_option("source.output")
         expect(
             self.page.get_by_text(re.compile("上游声明为 Table.*仍可运行"))

@@ -13,6 +13,9 @@ def choose(page, algorithm):
     search = page.get_by_label("搜索算法", exact=True)
     search.fill(algorithm)
     search.press("Enter")
+    group = page.locator(".tuning")
+    if group.get_attribute("open") is None:
+        group.locator("summary").click()
 
 
 def enter(page, name, value):
@@ -76,6 +79,7 @@ class ModelParameterTests(CanvasCase):
         choose(page, "RandomForestClassifier")
         expect(page.get_by_label("核函数", exact=True)).to_be_hidden()
         enter(page, "估计器数量", "12")
+        page.locator(".extra > summary").click()
         enter(page, "树的最大深度", "4")
         params = saved_params(self)
         self.assertEqual(params["kwargs"], {"n_estimators": 12})
@@ -85,6 +89,7 @@ class ModelParameterTests(CanvasCase):
         page = self.page
         self.node("fit").click()
         choose(page, "NuSVC")
+        page.locator(".extra > summary").click()
         page.get_by_text("编辑模型参数 JSON").click()
         raw = page.get_by_label("额外模型参数", exact=True)
         raw.fill('{"kernel":"poly","degree":2,"nu":0.3,"random_state":10}')

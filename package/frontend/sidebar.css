@@ -1,0 +1,62 @@
+.inspector { --inspector-width: clamp(325px, 25vw, 380px); --pad: 18px;
+  width: var(--inspector-width); border-left: 1px solid var(--line);
+  display: flex; flex-direction: column; overflow: hidden }
+.panel-title { display: flex; align-items: center; padding: 15px var(--pad); gap: 3px; border-bottom: 1px solid #ffffff0c }
+.panel-title .symbol { margin-right: 5px }
+.panel-title button { color: var(--muted); background: none; border: 0; padding: 7px; flex: none }
+.rename { min-width: 0; flex: 1; font-size: 16px; font-weight: 650; background: transparent; border-color: transparent; padding: 3px }
+.rename::placeholder { color: var(--ink) }
+.rename:hover { border-color: var(--rim) }
+.panel-title [popover] { position: fixed; margin: 0; inset: 116px 18px auto auto; background: var(--surface);
+  border: 1px solid var(--rim); border-radius: 12px; box-shadow: 0 10px 30px #0005; padding: 5px; color: var(--ink) }
+#piece-actions button { display: flex; width: 100%; justify-content: flex-start; padding: 9px 16px; color: var(--ink) }
+#piece-actions button:last-child { color: #ffab92 }
+#piece-help { padding: 14px; font-size: 13px; line-height: 1.7; width: min(287px, 90vw); overflow-wrap: anywhere }
+#piece-help code { display: block; margin-top: 10px; color: var(--muted) }
+
+/* 只有字段区域滚动，标题和运行按钮始终可用。 */
+.panel-body { flex: 1; min-height: 0; padding: 16px var(--pad); overflow: auto; overscroll-behavior: contain }
+.panel-body .controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px }
+.field { display: grid; gap: 8px; grid-template-columns: minmax(80px, 31%) minmax(0, 1fr); align-items: center }
+.field:has(textarea, .choose-file, .chosen-file, .column-picker, .column-multi, .column-select) {
+  grid-template-columns: minmax(0, 1fr); gap: 6px }
+.field label { font-size: 13px; color: var(--secondary); overflow-wrap: anywhere }
+.field label[title]:not([title=""]) { cursor: help; text-decoration: underline dotted #887761; text-underline-offset: 4px }
+.field :is(select, input:not([type=checkbox]), .algorithm-trigger) {
+  min-width: 0; min-height: 34px; padding: 5px 8px; font-size: 13px; border-radius: 8px; text-overflow: ellipsis }
+.field input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; justify-self: end; margin: 0 }
+.field :is(small, [role=alert], [role=status]) { grid-column: 1 / -1; overflow-wrap: anywhere }
+.field [role=alert], .incoming [role=status] { color: #ffb399 }
+.incoming .warning { color: #f4c273 }
+.field textarea { resize: vertical; font: 13px/1.6 Consolas, monospace }
+.panel-body .column-reader button { color: var(--accent); background: transparent; border: 0; padding: 0 }
+.panel-body .column-reader:empty { display: none }
+.fold { min-width: 0; border-radius: 9px; background: color-mix(in srgb, var(--surface) 68%, var(--panel)); padding: 0 12px }
+.fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 9px; font-size: 13px; min-height: 38px }
+.fold > summary svg { width: 15px; height: 15px; flex: none; color: var(--muted) }
+.fold > summary svg:first-child { color: var(--accent) }
+.fold > summary span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right;
+  font-size: 12px; color: var(--muted) }
+.fold > summary:hover, .fold > summary:hover svg { color: var(--accent) }
+.fold[open] { padding-bottom: 9px }
+.fold[open] > summary svg:last-child { transform: rotate(90deg) }
+.fold[open] > summary span:not(.missing) { visibility: hidden }
+.fold > summary .missing, .panel-body details:has([role=alert]) > summary { color: #ffaf92 }
+.fold > .field { margin: 5px 0 8px }
+.fold > .field:last-child { margin-bottom: 4px }
+.incoming { margin-bottom: 14px }
+.tuning { margin-top: 14px }
+.outgoing { margin-top: 10px }
+.out { justify-content: space-between; font-size: 12px; margin: 8px 0; overflow-wrap: anywhere }
+.out code { color: var(--accent); max-width: 60% }
+@media (max-width: 800px) {
+  .inspector { width: 100%; height: 57%; --pad: 16px; border-top: 1px solid var(--line) }
+  .panel-title { padding-block: 10px }
+  .panel-title [popover] { top: calc(43dvh + 86px); max-height: calc(57dvh - 94px) }
+  .inspector .run-controls { padding-block: 9px }
+  .panel-body { padding-block: 12px }
+}
+@media (max-width: 400px) {
+  .panel-title { padding-inline: 10px }
+  .panel-title button { padding: 5px }
+}

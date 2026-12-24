@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, SlidersHorizontal, Settings2 } from 'lucide-react'
 import { AlgorithmPicker } from './AlgorithmPicker'
 import { ColumnPicker, ColumnSelect, columnMode, targetContext, useColumns, type ColumnInput } from './ColumnPicker'
 import { FilePicker } from './FilePicker'
@@ -46,9 +46,9 @@ function readValue(text: string, field: Field) {
   return { value: text }
 }
 
-type FieldProps = { id: string; field: Field; value: unknown; save: (value: unknown) => void; picker?: ColumnInput; multi: boolean; task: string }
+type FieldProps = { id: string; dataset: boolean; field: Field; value: unknown; save: (value: unknown) => void; picker?: ColumnInput; task: string }
 
-function Parameter({ id, field, value, save, picker, multi, task }: FieldProps) {
+function Parameter({ id, dataset, field, value, save, picker, task }: FieldProps) {
   const { kind, options, optionLabels } = field
   const text = kind === 'kwargs' ? JSON.stringify(value ?? {}, null, 2) : String(value ?? '')
   const [draft, setDraft] = useState<string>()
@@ -77,7 +77,10 @@ function Parameter({ id, field, value, save, picker, multi, task }: FieldProps) 
     control = <AlgorithmPicker {...field} estimators={field.estimators} id={id} value={text} task={task} save={save} />
   } else if (kind === 'choice') {
     control = <select id={id} value={text} onChange={event => save(event.target.value)}>
-      {options?.map(key => <option key={key} value={key}>{optionLabels?.[key] ?? key}</option>)}
+      {options?.map(key => {
+        const label = optionLabels?.[key] ?? key
+        return <option key={key} value={key} title={label}>{dataset ? label.split(' · ')[0] : label}</option>
+      })}
     </select>
   } else if (kind === 'bool') {
     control = <input id={id} type="checkbox" checked={value === true}
@@ -92,12 +95,11 @@ function Parameter({ id, field, value, save, picker, multi, task }: FieldProps) 
   }
 
   return <div className="field">
-    <label htmlFor={id} title={multi ? field.help : undefined}>{field.label}</label>
+    <label htmlFor={id} title={field.help}>{dataset ? '数据集' : field.label}</label>
     {control}
     {picker && !parsed?.error && <ColumnPicker {...picker} value={value} save={save} />}
     {parsed?.error && <small role="alert">{parsed.error} 此项尚未应用。</small>}
     {kind === 'file' && !canUpload && <small>只填数据目录中的文件名。运行时用 --data-dir 指定目录。</small>}
-    {field.help && !multi && <small>{field.help}</small>}
   </div>
 }
 
@@ -139,45 +141,62 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select }
   const { upstream, inherited } = targetContext(graph, id)
   const hasColumns = fields.some(({ mode, field }) => mode || field.kind === 'column')
   const { trigger, columns, pending } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
-  return <>
-    {trigger}
-    {fields.map(({ name, field, mode }) => {
-      const key = `${id}:${block.type}:${name}`
-      const inputId = `param-${id}-${name}`
-      if (field.kind === 'column') return <div key={key} className="field">
-        <label htmlFor={inputId}>{field.label}</label>
-        <div className="column-select">
-          <ColumnSelect id={inputId} field={field} source={columns} locked={!!upstream} pending={pending}
-            inherited={name === 'target' ? inherited : undefined}
-            value={String(block.params?.[name] ?? field.default ?? '')} save={value => save(name, value)} />
-          {upstream && <button title="在处理特征中修改目标列" aria-label="在处理特征中修改目标列"
-            onClick={() => select(upstream)}><ArrowUpRight /></button>}
-        </div>
+  // 「选列与改名」也使用对象参数，按用途分组，保留常用的选列控件。
+  const extra = ({ name }: typeof fields[number]) => name === 'kwargs'
+    || ((train || block.type === 'table.Split@1') && ['seed', 'oof_folds', 'max_depth'].includes(name))
+  const advanced = fields.filter(extra)
+  const edited = advanced.some(({ name, field }) => name === 'kwargs' ? Object.keys(options).length > 0 :
+    block.params?.[name] !== undefined && block.params[name] !== field.default)
+
+  function render({ name, field, mode }: typeof fields[number]) {
+    const key = `${id}:${block.type}:${name}`
+    const inputId = `param-${id}-${name}`
+    if (field.kind === 'column') return <div key={key} className="field">
+      <label htmlFor={inputId}>{field.label}</label>
+      <div className="column-select">
+        <ColumnSelect id={inputId} field={field} source={columns} locked={!!upstream} pending={pending}
+          inherited={name === 'target' ? inherited : undefined}
+          value={String(block.params?.[name] ?? field.default ?? '')} save={value => save(name, value)} />
+        {upstream && <button title="在处理特征中修改目标列" aria-label="在处理特征中修改目标列"
+          onClick={() => select(upstream)}><ArrowUpRight /></button>}
       </div>
-      if (upstream && block.type === 'table.Fit@1' && name === 'exclude' && !block.params?.exclude) return null
-      if (pending && mode === 'multiple') return <div key={key} className="field">
-        <label>{field.label}</label><input disabled placeholder="正在读取列名…" />
-      </div>
-      if (mode === 'multiple' && columns && columns.target === undefined) return <div key={key} className="field">
-        <label title={field.help}>{field.label}</label>
-        <ColumnPicker label={field.label} mode={mode} source={columns} value={block.params?.[name]} save={value => save(name, value)} />
-      </div>
-      const control = <Parameter key={key} id={inputId} field={field} multi={mode === 'multiple'}
-        value={block.params?.[name] ?? field.default} task={task}
-        picker={mode === 'pairs' && columns ? { mode, source: columns } : undefined}
-        save={value => save(name, value)} />
-      if (!structured) return control
-      if (name === 'kwargs') return <details key={key + algorithm} className="model-json">
-        <summary>编辑模型参数 JSON</summary>{control}
-      </details>
-      if (name !== 'algorithm') return control
-      return <div key={key}>
-        {control}
-        {shortcut && task === 'auto' && <small>当前显示分类和回归共有的参数。指定「预测任务」后可调节专用参数。</small>}
+    </div>
+    if (upstream && block.type === 'table.Fit@1' && name === 'exclude' && !block.params?.exclude) return null
+    if (pending && mode === 'multiple') return <div key={key} className="field">
+      <label>{field.label}</label><input disabled placeholder="正在读取列名…" />
+    </div>
+    if (mode === 'multiple' && columns && columns.target === undefined) return <div key={key} className="field">
+      <label title={field.help}>{field.label}</label>
+      <ColumnPicker label={field.label} mode={mode} source={columns} value={block.params?.[name]} save={value => save(name, value)} />
+    </div>
+    const control = <Parameter key={key} id={inputId} field={field}
+      dataset={block.type === 'dataset.Sklearn@1' && name === 'dataset'}
+      value={block.params?.[name] ?? field.default} task={task}
+      picker={mode === 'pairs' && columns ? { mode, source: columns } : undefined}
+      save={value => save(name, value)} />
+    if (!structured) return control
+    if (name === 'kwargs') return <details key={key + algorithm} className="model-json">
+      <summary>编辑模型参数 JSON</summary>{control}
+    </details>
+    if (name !== 'algorithm') return control
+    return <div key={key}>
+      {control}
+      <details className="fold tuning">
+        <summary title={shortcut && task === 'auto' ? '指定预测任务后可调节专用参数' : undefined}>
+          <SlidersHorizontal />模型参数<span>{Object.keys(options).length ? '已修改' : '默认'}</span><ChevronRight />
+        </summary>
         <ModelParameters key={algorithm + ':' + task} fields={settings}
           options={options as Record<string, unknown>}
           save={options => save('kwargs', options)} />
-      </div>
-    })}
+      </details>
+    </div>
+  }
+  return <>
+    {trigger}
+    {fields.filter(item => !extra(item)).map(render)}
+    {!!advanced.length && <details className="fold extra">
+      <summary><Settings2 />高级参数<span>{edited ? '已修改' : ''}</span><ChevronRight /></summary>
+      {advanced.map(render)}
+    </details>}
   </>
 }
