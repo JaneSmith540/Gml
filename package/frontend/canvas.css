@@ -74,33 +74,28 @@ main { position: relative; display: flex; overflow: hidden }
   width: max-content; max-width: calc(100% - 24px); overflow-wrap: anywhere;
   display: flex; align-items: center; justify-content: space-between; padding: 6px 9px 6px 15px; border-radius: 8px; z-index: 10 }
 .notice button, .row button { border: 0; background: transparent; padding: 5px; margin-left: auto }
-.piece { width: 268px; padding: 13px 14px; background: var(--surface); border: 1.5px solid var(--rim); border-radius: 11px; box-shadow: 0 3px 7px #0003 }
-.piece.active { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring) }
-.piece-head strong, .piece-head code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-.piece-head strong { font-size: 15px }
-.piece-head code { margin-left: auto; color: var(--muted); max-width: 68px; flex-shrink: 2 }
+.piece { --top: #362e27; --bottom: #2a241f; --edge: #665648; --inlet: #bfab92; --outlet: #edba81 }
+.piece.active { --top: #483525; --bottom: #382b22; --edge: var(--accent); --inlet: #ffca89; --outlet: #ffca89 }
+.piece .piece-head { position: relative; isolation: isolate; gap: 6px; padding: 0 17px 0 22px }
+.piece .piece-head .outline { position: absolute; inset: 0; z-index: -1; overflow: visible; pointer-events: none;
+  fill: none; stroke: var(--edge); stroke-width: 1.5; filter: drop-shadow(0 3px 3px #0003) }
+.piece.active .outline { filter: drop-shadow(0 1px 4px var(--accent-ring)) }
+.piece:hover .outline { filter: brightness(1.14) }
+.piece .piece-head strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; font-weight: 600 }
+.piece .piece-head .symbol { width: 23px; height: 23px; background: transparent }
+.piece .piece-head .symbol svg { width: 21px; height: 21px }
 .symbol { display: grid; place-items: center; border-radius: 7px; width: 32px; height: 32px; flex: 0 0 auto; background: color-mix(in srgb, currentColor 12%, transparent) }
 .accent { color: var(--accent) }
 .blue { color: #98b8c8 }
 .red { color: #ed997b }
 .gold { color: #d9bc83 }
-.caption, .sockets > div > div > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.caption { margin: 8px 0 0; font-size: 12px; color: var(--muted) }
-.sockets { display: flex; align-items: center; justify-content: space-between; margin-top: 11px; border-top: 1px solid #ffffff13; padding-top: 7px; min-height: 54px }
-.sockets.reverse { flex-direction: row-reverse }
-.sockets > div { min-width: 0; flex: 1 }
-.sockets > div.inputs { flex: 1.22 }
-.sockets > div:empty { flex: 0 }
-.sockets > div > div { position: relative; height: 23px; font-size: 12px; line-height: 23px; white-space: nowrap; color: var(--ink) }
-.sockets .outputs, .reverse .inputs { text-align: right }
-.reverse .outputs { text-align: left }
-.sockets .outputs > div { color: #ffcc93 }
-.sockets .outputs .model { color: #f3a9a6 }
-.piece .react-flow__handle { width: 12px; height: 12px; background: var(--base); border: 2px solid var(--secondary) }
-.piece .react-flow__handle-right { right: -15px }
-.piece .react-flow__handle-left { left: -15px }
-.outputs .react-flow__handle { border-color: currentColor }
-.piece .react-flow__handle:hover, .piece .connectingto { background: var(--accent); box-shadow: 0 0 0 5px var(--accent-ring) }
+/* 透明手柄覆盖整个圆扣，连线沿手柄外缘对齐。 */
+.piece .react-flow__handle { width: 16px; height: 18px; border: 0; background: transparent }
+.piece .react-flow__handle-right { right: 0 }
+.piece .react-flow__handle-left { left: 0 }
+.piece .target.react-flow__handle-left { left: 11px }
+.piece .target.react-flow__handle-right { right: 11px }
+.piece .react-flow__handle:hover, .piece .connectingto { background: var(--accent-ring); box-shadow: 0 0 0 2px var(--accent) }
 .more { font-size: 12px; padding: 3px 8px; margin-top: 6px; color: var(--accent) }
 aside { background: var(--panel); overflow-y: auto; overscroll-behavior: contain }
 .inspector { --inspector-width: clamp(305px, 24vw, 380px); width: var(--inspector-width); border-left: 1px solid var(--line) }

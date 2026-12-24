@@ -18,7 +18,7 @@ test('选区只保留组内连线、配置与原位置，粘贴后可独立修�
   assert.deepEqual(result.ids, ['split2', 'prep2'])
   assert.deepEqual(result.graph.nodes.prep2.inputs, { data: 'split2.first', other: 'split2.second' })
   assert.deepEqual(result.graph.layout.split2, { x: 100, y: 500 })
-  assert.deepEqual(result.graph.layout.prep2, { x: 450, y: 500 })
+  assert.deepEqual(result.graph.layout.prep2, { x: 330, y: 500 })
   result.graph.nodes.split2.params.target = '价格'
   assert.equal(fragment.nodes.split.params.target, 'target')
   fragment.nodes.split.params.target = '销量'
@@ -49,21 +49,21 @@ test('重复粘贴保留可用 ID，按 Unicode 字符数限制后缀', () => {
 
 test('无显式布局时按原索引复制，加入数字 ID 不移动原有拼图', () => {
   const fragment = copyPieces(graph({ a: file, b: file, c: file }), ['c'])
-  assert.deepEqual(fragment.layout.c, { x: 700, y: 0 })
+  assert.deepEqual(fragment.layout.c, { x: 460, y: 0 })
   const original = graph({ toString: file, b: file }, {})
   const { graph: result } = pastePieces(original, graph({ 1: file }))
   assert.deepEqual(result.layout.toString, { x: 0, y: 0 })
-  assert.deepEqual(result.layout.b, { x: 350, y: 0 })
-  assert.ok(result.layout[1].y >= 180)
+  assert.deepEqual(result.layout.b, { x: 230, y: 0 })
+  assert.ok(result.layout[1].y >= 76)
 })
 
 test('重复粘贴避开多输入卡片和先前的副本，保持组内间距', () => {
   const original = graph({ merge: { type: 'table.Merge@1', inputCount: 10 } })
   const fragment = starter('local')
   const first = pastePieces(original, fragment)
-  assert.ok(first.graph.layout.source.y > 360)
+  assert.ok(first.graph.layout.source.y >= 284)
   const second = pastePieces(first.graph, fragment)
-  assert.ok(second.graph.layout.source2.y >= first.graph.layout.source.y + 180)
+  assert.ok(second.graph.layout.source2.y >= first.graph.layout.source.y + 76)
   assert.equal(second.graph.layout.source2.y, second.graph.layout.profile2.y)
 })
 
@@ -71,10 +71,10 @@ test('到达下边界时向上避让，纵向无空间时横向避让', () => {
   const end = { x: 0, y: 1_000_000 }
   const single = graph({ a: file }, { a: end })
   const result = pastePieces(single, single)
-  assert.ok(result.graph.layout.a2.y <= end.y - 180)
+  assert.ok(result.graph.layout.a2.y <= end.y - 76)
   const tall = graph({ a: file, b: file }, { a: end, b: { x: 0, y: -1_000_000 } })
   const { layout } = pastePieces(tall, tall).graph
-  assert.ok(layout.a2.x > 268)
+  assert.ok(layout.a2.x > 148)
   assert.equal(layout.b2.x, layout.a2.x)
   assert.equal(layout.b2.y, -1_000_000)
 })

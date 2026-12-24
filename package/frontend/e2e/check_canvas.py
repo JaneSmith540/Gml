@@ -1,6 +1,7 @@
 """用独立浏览器验证画布，所有页面请求都从本机构建目录读取。"""
 
 from pathlib import Path
+import re
 import unittest
 from urllib.parse import urlsplit
 
@@ -132,10 +133,23 @@ class CanvasTests(CanvasCase):
         expect(page.get_by_label("算法", exact=True)).to_contain_text("K 近邻分类")
         expect(page.get_by_label("预测任务", exact=True)).to_have_value("auto")
 
+    def test_round_pieces(self):
+        expect(self.node("report")).to_be_in_viewport(ratio=0.9)
+        pieces = self.page.locator(".piece .piece-head")
+        expect(pieces).to_have_count(6)
+        for head in pieces.all():
+            self.assertEqual(head.evaluate("e => [e.offsetWidth, e.offsetHeight]"), [148, 50])
+            self.assertTrue(head.locator("strong").evaluate("e => e.scrollWidth <= e.clientWidth"))
+        fit = self.node("fit")
+        expect(fit.locator(".piece-head")).to_have_attribute("title", re.compile("线性模型"))
+        expect(fit.locator(".source").first).to_have_attribute("title", "训练好的模型")
+        for handle in fit.locator(".react-flow__handle").all():
+            self.assertTrue(handle.evaluate("e => e.offsetWidth >= 16 && e.offsetHeight >= 16"))
+
     def test_move_and_connect_then_refresh(self):
         page = self.page
         # 等最右侧的拼图进入画布，避免自动居中改变拖动起点。
-        expect(self.node("report")).to_be_in_viewport()
+        expect(self.node("report")).to_be_in_viewport(ratio=0.9)
         head = self.node("source").locator(".piece-head")
         rect = head.bounding_box()
         x, y = rect["x"] + 25, rect["y"] + 20
@@ -183,6 +197,9 @@ class CanvasTests(CanvasCase):
         expect(slots).to_have_count(2)
         self.click("添加输入")
         expect(slots).to_have_count(3)
+        outline = self.node("merge").locator(".outline")
+        expect(outline).to_have_attribute("height", "72")
+        self.assertEqual(slots.evaluate_all("els => els.map(e => e.style.top)"), ["14px", "36px", "58px"])
         self.page.get_by_label("数据表 1").select_option("fit.predictions")
         self.page.get_by_label("数据表 2").select_option("split.second")
         self.click("撤销")
