@@ -130,6 +130,7 @@ function Workspace({ catalog, start, switchTo }: Props) {
     function handle(e: KeyboardEvent) {
       if (e.defaultPrevented || e.isComposing || e.altKey) return
       if (e.key === 'Escape') {
+        if (document.querySelector('.panel-title :popover-open')) return
         if (library) showLibrary(false)
         else if (notice) warn('')
         else if (!editingText(e)) select([])
@@ -249,7 +250,7 @@ function Workspace({ catalog, start, switchTo }: Props) {
           {alert && <div role="alert" className="notice">{alert}<button aria-label="关闭提示"
             onClick={() => notice ? warn('') : runtime.close()}><X /></button></div>}
         </div>
-        {id && block && <Inspector select={key => {
+        {id && block && <Inspector duplicate={duplicate} select={key => {
           select([key])
           requestAnimationFrame(() => document.getElementById('param-' + key + '-target')?.scrollIntoView({ block: 'center' }))
         }} key={id} id={id} workspace={start} catalog={catalog} graph={graph} edges={edges} rename={rename}

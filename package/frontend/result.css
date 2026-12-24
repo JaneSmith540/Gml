@@ -1,7 +1,8 @@
 .board:has(.gml-result) { --result-height: min(100%, clamp(218px, 40%, 340px)) }
 .board:has(.gml-result) .react-flow { height: calc(100% - var(--result-height)) !important }
-.run-controls { display: flex; margin-top: 15px; gap: 8px }
-.run-controls button { background: var(--accent); color: var(--on-accent); font-weight: 650; flex: none; border: none }
+.run-controls { display: flex; flex: none; padding: 14px var(--pad); gap: 8px; border-top: 1px solid #ffffff0c }
+.run-controls :is(button, select) { min-width: 0; height: 39px; font-size: 13px }
+.run-controls button { padding-inline: 18px; background: var(--accent); color: var(--on-accent); font-weight: 650; flex: none; border: none }
 .run-controls button:only-child { width: 100% }
 .run-controls button:not(:disabled):hover { background: var(--accent-hover) }
 .field button.choose-file { color: var(--accent); background: var(--accent-soft); border: 1px dashed var(--accent-line) }

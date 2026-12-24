@@ -1,4 +1,5 @@
-import { Trash2, X } from 'lucide-react'
+import { Trash2, X, Ellipsis, Info, CopyPlus, Cable, ArrowUpFromLine, ChevronRight } from 'lucide-react'
+import './sidebar.css'
 import { canConnect, connectionWarning } from './ports'
 import { slots, title, type Start } from './starter'
 import { Parameters } from './Parameters'
@@ -7,6 +8,7 @@ import { RunControls } from './RunControls'
 import type { Block, Catalog, Link, Workflow } from './workflow'
 
 type Props = {
+  duplicate: () => void
   select: (id: string) => void
   workspace: Start
   rename: React.Ref<HTMLInputElement>
@@ -22,60 +24,84 @@ type Props = {
   run?: (target: string) => void
 }
 
-export function Inspector({ select, workspace, catalog, graph, id, edges, change, wire, close, remove, busy, run, rename }: Props) {
+export function Inspector({ duplicate, select, workspace, catalog, graph, id, edges, change, wire, close, remove, busy, run, rename }: Props) {
   const block = graph.nodes[id]
   const piece = catalog[block.type]
   const inputs = slots(block, piece)
+  const outputs = Object.entries(piece.outputLabels)
+  const connections = inputs.map(({ key, index, ...input }) => {
+    const active = edges.find(e => e.target === id && e.input === key && e.index === index)
+    const from = active && graph.nodes[active.source]
+    const source = from && catalog[from.type]
+    const name = from && source && title(from, source)
+    const warning = active && source && connectionWarning(source.contract, active.output, piece.contract, key)
+    const required = !piece.optionalInputs.includes(key) && (index === undefined || index < piece.multipleInputs[key])
+    const missing = !active && required
+    const hint = active && source && name + ' · ' + source.outputLabels[active.output]
+    return { ...input, key, index, active, name, missing, warning, hint }
+  })
+  const names = [...new Set(connections.map(input => input.name).filter(Boolean))]
+  const needsInput = connections.some(input => input.missing || input.warning)
+  const multiple = Object.keys(piece.multipleInputs).length > 0
+  const description = piece.description + '\n' + id + ' · ' + block.type
   return <aside className="inspector" aria-label="拼图详情">
-    <div className="row"><strong>拼图详情</strong><button onClick={close} aria-label="关闭详情"><X /></button></div>
-    <section>
-      <div className="piece-head"><PieceIcon type={block.type} />
-        <input ref={rename} className="rename" aria-label="拼图名称" key={block.name ?? ''}
-          defaultValue={block.name} placeholder={title(block, piece)} maxLength={40}
-          onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
-          onBlur={e => {
-            const name = e.target.value.trim() || undefined
-            if (name !== block.name) change({ name })
-          }} />
+    <header className="panel-title">
+      <PieceIcon type={block.type} />
+      <input ref={rename} className="rename" aria-label="拼图名称" key={block.name ?? ''}
+        defaultValue={block.name} placeholder={title(block, piece)} maxLength={40}
+        onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
+        onBlur={e => {
+          const name = e.target.value.trim() || undefined
+          if (name !== block.name) change({ name })
+        }} />
+      <button title={description} aria-label="拼图说明" popoverTarget="piece-help"><Info /></button>
+      <div popover="auto" id="piece-help">{piece.description}<code>{id} · {block.type}</code></div>
+      <button title="更多操作" aria-label="更多操作" popoverTarget="piece-actions"><Ellipsis /></button>
+      <div id="piece-actions" popover="auto">
+        <button onClick={duplicate}><CopyPlus />创建副本</button>
+        <button onClick={remove}><Trash2 />删除拼图</button>
       </div>
-      <code>{id} · {block.type}</code><p>{piece.description}</p>
-      {run && <RunControls key={block.type} id={id} piece={piece} busy={busy} run={run} />}
-    </section>
-    {inputs.length > 0 && <section><h2>输入拼图</h2>
-      {inputs.map(({ key, slot, label, index }) => {
-        const active = edges.find(e => e.target === id && e.input === key && e.index === index)
-        const warning = active && connectionWarning(
-          catalog[graph.nodes[active.source].type].contract, active.output, piece.contract, key)
-        return <div className="field" key={slot}>
-          <label htmlFor={'port-' + slot}>{label}{piece.optionalInputs.includes(key) && '（可选）'}</label>
-          <select id={'port-' + slot} value={active ? active.source + '.' + active.output : ''}
-            onChange={e => {
-              const [source, output] = e.target.value.split('.')
-              if (source) wire({ source, output, target: id, input: key, index })
-              else if (active) wire(active, true)
-            }}>
-            <option value="">{active ? '断开连线' : '选择输入拼图…'}</option>
-            {Object.entries(graph.nodes).filter(([other]) => other !== id).map(([other, from]) => {
-              const src = catalog[from.type]
-              return Object.entries(src.outputLabels).map(([output, text]) =>
-                canConnect(src.contract, output, piece.contract, key) &&
-                  <option key={other + '.' + output} value={other + '.' + output}>
-                    {title(from, src)} · {text} ({other})
-                  </option>)
-            })}
-          </select>
-          {warning && <small role="status" style={{ color: '#f4c273' }}>{warning}</small>}
-        </div>
-      })}
-    </section>}
-    {Object.keys(piece.params).length > 0 && <section><h2>参数设置</h2>
-      <Parameters select={select} id={id} graph={graph} piece={piece} change={change}
-        workspace={run ? workspace : undefined} busy={busy} />
-    </section>}
-    <section><h2>输出</h2>
-      {Object.entries(piece.outputLabels).map(([key, label]) =>
-        <div className="out" key={key}>{label}<code>{key === 'output' ? id : id + '.' + key}</code></div>)}
-    </section>
-    <button className="delete" onClick={remove}><Trash2 size={15} />删除拼图</button>
+      <button onClick={close} aria-label="关闭详情" title="关闭详情"><X /></button>
+    </header>
+    <div className="panel-body">
+      {connections.length > 0 && <details className="fold incoming" open={needsInput || multiple}>
+        <summary><Cable />输入
+          <span className={needsInput ? 'missing' : undefined}>{needsInput ? '检查连接' : names.join('、') || '未连接'}</span>
+          <ChevronRight />
+        </summary>
+        {connections.map(({ key, slot, label, index, active, missing, warning, hint }) =>
+          <div className="field" key={slot}>
+            <label htmlFor={'port-' + slot}>{label}{piece.optionalInputs.includes(key) && '（可选）'}</label>
+            <select id={'port-' + slot} value={active ? active.source + '.' + active.output : ''}
+              title={hint}
+              onChange={e => {
+                const [source, output] = e.target.value.split('.')
+                if (source) wire({ source, output, target: id, input: key, index })
+                else if (active) wire(active, true)
+              }}>
+              <option value="">{active ? '断开连线' : '选择输入拼图…'}</option>
+              {Object.entries(graph.nodes).filter(([other]) => other !== id).map(([other, from]) => {
+                const src = catalog[from.type]
+                return Object.entries(src.outputLabels).map(([output, text]) =>
+                  canConnect(src.contract, output, piece.contract, key) &&
+                    <option key={other + '.' + output} value={other + '.' + output}>
+                      {title(from, src)} · {text} ({other})
+                    </option>)
+              })}
+            </select>
+            {missing && <small role="status">请连接上游拼图</small>}
+            {warning && <small role="status" className="warning">{warning}</small>}
+          </div>)}
+      </details>}
+      {Object.keys(piece.params).length > 0 && <div className="controls">
+        <Parameters select={select} id={id} graph={graph} piece={piece} change={change}
+          workspace={run ? workspace : undefined} busy={busy} />
+      </div>}
+      <details className="fold outgoing">
+        <summary><ArrowUpFromLine />输出<span>{outputs.map(([, label]) => label).join('、')}</span><ChevronRight /></summary>
+        {outputs.map(([key, label]) => <div className="out" key={key}>{label}<code>{key === 'output' ? id : id + '.' + key}</code></div>)}
+      </details>
+    </div>
+    {run && <RunControls key={block.type} id={id} piece={piece} busy={busy} run={run} />}
   </aside>
 }

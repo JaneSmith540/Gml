@@ -1,11 +1,10 @@
-.model-parameters { margin-top: 14px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel) }
+.model-parameters { margin: 0 }
 .model-heading { display: flex; align-items: center; height: 40px; font-size: 13px; font-weight: 600 }
 .model-parameters button { padding: 2px 0; color: var(--accent); border: 0; background: transparent; font-size: 12px }
 .model-heading button { margin-left: auto; font-weight: 400 }
-.model-setting { display: grid; grid-template-columns: minmax(0, 41fr) minmax(0, 59fr); gap: 6px; align-items: center; padding-block: 8px; border-top: 1px solid #ffffff0e }
+.model-setting { display: grid; grid-template-columns: minmax(0, 41fr) minmax(0, 59fr); gap: 6px; align-items: center; padding-block: 5px }
 .model-name { position: relative; min-width: 0; font-size: 13px; overflow-wrap: anywhere }
 .model-name:has(button) span { display: block; padding-right: 17px }
-.model-name code { display: block; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .model-name button { position: absolute; right: 0; top: 0 }
 .model-name svg { width: 13px; height: 13px }
 .model-input { display: grid; gap: 6px; min-width: 0 }
@@ -16,6 +15,6 @@
 .model-parameters > small { padding: 4px 0 10px }
 .model-parameters .model-toggle { width: 100%; border-top: 1px solid var(--line); border-radius: 0; font-size: 13px; padding: 9px 0; gap: 3px }
 .model-toggle[aria-expanded=true] svg { transform: rotate(180deg) }
-.model-json summary { color: var(--accent); font-size: 13px; cursor: pointer; padding: 9px 0 }
-.model-json { margin-top: 10px }
+.model-json summary { color: var(--muted); font-size: 12px; cursor: pointer; padding: 9px 0 }
+.model-json { margin: 0 }
 .model-json .field { margin: 0 }

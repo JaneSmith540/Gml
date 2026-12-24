@@ -44,7 +44,7 @@ function Setting({ name, field, value, changed, save }: SettingProps) {
 
   return <div className="model-setting">
     <div className="model-name" title={name}>
-      <span>{label}</span><code>{name}</code>
+      <span>{label}</span>
       {changed && <button type="button" aria-label={'重置' + label} title="恢复默认值" onClick={() => save(undefined)}>
         <RotateCcw aria-hidden="true" />
       </button>}
@@ -122,9 +122,9 @@ export function ModelParameters({ fields, options, save }: Props) {
   }
 
   return <div className="model-parameters">
-    <div className="model-heading">模型参数
-      {!!edited && <button type="button" onClick={() => save({})}>恢复默认值</button>}
-    </div>
+    {!!edited && <div className="model-heading">
+      <button type="button" onClick={() => save({})}>恢复默认值</button>
+    </div>}
     {common.map(render)}
     {!!more.length && <div hidden={!expanded}>{more.map(render)}</div>}
     {!!edited && <small>切换算法会重置模型参数，可用「撤销」恢复。</small>}

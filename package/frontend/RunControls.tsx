@@ -18,6 +18,9 @@ export function RunControls({ id, piece, busy, run }: Props) {
     <button aria-label="运行至此" disabled={busy} onClick={event => {
       const field = event.currentTarget.closest('aside')?.querySelector<HTMLElement>('[aria-invalid=true], .choose-file:disabled')
       if (field) {
+        for (let parent = field.parentElement; parent; parent = parent.parentElement) {
+          if (parent instanceof HTMLDetailsElement) parent.open = true
+        }
         field.scrollIntoView({ block: 'nearest' })
         field.focus()
         return

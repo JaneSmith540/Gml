@@ -19,7 +19,7 @@ class CommentTests(ServiceCase):
         expect(draft).not_to_be_visible()
         self.page.reload()
         self.node("source").click()
-        self.page.get_by_label("数据集函数").select_option("load_wine")
+        self.page.get_by_label("数据集", exact=True).select_option("load_wine")
         self.click("Python")
         expect(draft).to_have_value(re.compile("load_wine"), timeout=30_000)
         text = draft.input_value()

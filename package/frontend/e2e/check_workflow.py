@@ -30,7 +30,7 @@ class WorkflowTests(CanvasCase):
     def test_sklearn(self):
         page = self.page
         self.node("source").click()
-        page.get_by_label("数据集函数").select_option("load_wine")
+        page.get_by_label("数据集", exact=True).select_option("load_wine")
         self.click("JSON")
         original = self.draft.input_value()
         graph = decode(original)

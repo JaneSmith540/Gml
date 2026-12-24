@@ -77,6 +77,20 @@ class UploadTests(ServiceCase):
 class RunTests(ServiceCase):
     use_directory = True
 
+    def test_run_reveals_invalid_advanced_field(self):
+        self.node("source").click()
+        page = self.page
+        group = page.locator(".extra > summary")
+        group.click()
+        field = page.get_by_label("函数参数", exact=True)
+        field.fill("{")
+        group.click()
+        expect(field).to_be_hidden()
+        self.click("运行至此")
+        expect(field).to_be_focused()
+        expect(page.get_by_role("alert")).to_be_visible()
+        expect(self.result).not_to_be_visible()
+
     def test_sklearn(self):
         self.click("运行至此")
         expect(self.result).to_contain_text("1–25 / 150 行", timeout=60_000)
