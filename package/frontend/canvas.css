@@ -1,40 +1,51 @@
 :root {
   font: 14px/1.55 'Segoe UI', 'Microsoft YaHei', sans-serif;
   color-scheme: dark;
-  color: #e4e7eb;
-  background: #141618;
-  --line: #35383d;
-  --muted: #a0a8b2;
-  --mint: #8ed6b4;
-  --panel: #1c1e21;
+  color: var(--ink);
+  background: var(--base);
+  --base: #171412;
+  --panel: #201c19;
+  --surface: #302a25;
+  --rim: #52473d;
+  --line: #443b33;
+  --ink: #fff1dd;
+  --secondary: #d6c7b7;
+  --wire: #94816e;
+  --muted: #bcafa2;
+  --accent: #f4b772;
+  --accent-hover: #f6c58e;
+  --on-accent: #301b0a;
+  --accent-soft: #42372c;
+  --accent-ring: #f4b77229;
+  --accent-line: #a47850;
 }
-* { box-sizing: border-box; scrollbar-color: #45494e transparent; scrollbar-width: thin }
+* { box-sizing: border-box; scrollbar-color: var(--rim) transparent; scrollbar-width: thin }
 body { margin: 0 }
 #root { display: grid; height: 100dvh; grid-template-rows: 60px minmax(0, 1fr) }
-button, input, select, textarea { color: inherit; font: inherit; border: 1px solid var(--line); border-radius: 6px }
-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 10px; cursor: pointer; background: #24272b }
+button, input, select, textarea { color: inherit; font: inherit; border: 1px solid var(--line); border-radius: 9px }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 10px; cursor: pointer; background: var(--surface) }
 button:disabled { opacity: .45; cursor: default }
-button:not(:disabled):hover { background: #31353a }
+button:not(:disabled):hover { background: var(--rim) }
 button svg { width: 17px; height: 17px }
-input, select, textarea { width: 100%; background: #141618; padding: 7px 9px; min-width: 0 }
-button:focus-visible, input:focus, select:focus, textarea:focus { outline: 2px solid var(--mint); outline-offset: 1px }
+input, select, textarea { width: 100%; background: var(--base); padding: 7px 9px; min-width: 0 }
+button:focus-visible, input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px }
 select { cursor: pointer }
-code, textarea { font: 12px/1.6 Consolas, monospace; color: #bac7d2 }
+code, textarea { font: 12px/1.6 Consolas, monospace; color: var(--secondary) }
 small, p, h2 { color: var(--muted); margin: 0 }
-h2 { font-size: 13px; color: #d8dce0; margin-bottom: 12px }
+h2 { font-size: 13px; color: var(--ink); margin-bottom: 12px }
 small { font-size: 12px; display: block }
 .header, .brand, .saved, .row, .piece-head, .toolbar, .out, .search { display: flex; align-items: center; gap: 10px }
 .header { background: var(--panel); padding: 0 20px; border-bottom: 1px solid var(--line) }
 .header button { flex: none; white-space: nowrap }
-.brand { font-weight: 750; font-size: 22px; padding-right: 22px; margin-right: 10px; border-right: 1px solid #424548; letter-spacing: .02em }
+.brand { font-weight: 750; font-size: 22px; padding-right: 22px; margin-right: 10px; border-right: 1px solid var(--line); letter-spacing: .02em }
 .brand img { width: 32px; height: 32px }
 .header select { width: auto; text-overflow: ellipsis; font-weight: 600; font-size: 15px; background: var(--panel); border-color: transparent; padding: 4px }
-.header select:hover { border-color: #45494d }
+.header select:hover { border-color: var(--rim) }
 .saved { margin-left: auto; color: var(--muted); font-size: 12px; gap: 5px }
-.saved svg { color: var(--mint) }
-.header .run-all { background: var(--mint); color: #102b21; font-weight: 650; white-space: nowrap }
-.header .run-all:not(:disabled):hover { background: #a7e6c7 }
-.result-picker { width: auto; max-width: 34%; color: var(--mint); padding: 4px 6px }
+.saved svg { color: var(--accent) }
+.header .run-all { background: var(--accent); color: var(--on-accent); font-weight: 650; white-space: nowrap }
+.header .run-all:not(:disabled):hover { background: var(--accent-hover) }
+.result-picker { width: auto; max-width: 34%; color: var(--accent); padding: 4px 6px }
 @media (max-width: 1080px) {
   .saved { font-size: 0; gap: 0 }
 }
@@ -43,77 +54,81 @@ small { font-size: 12px; display: block }
 }
 main { position: relative; display: flex; overflow: hidden }
 .board { position: relative; flex: 1; min-width: 0 }
-.board .react-flow { background: #141618; --xy-controls-button-background-color: #222529; --xy-controls-button-border-color: #41464b }
-.react-flow__controls { display: flex; flex-direction: row; border-radius: 6px; border: 1px solid #41464b; overflow: hidden }
+.board .react-flow { background: radial-gradient(ellipse at 48% 44%, #1d1917, var(--base) 74%);
+  --xy-background-color: transparent; --xy-controls-button-background-color: var(--surface); --xy-controls-button-border-color: var(--line) }
+.react-flow__controls { display: flex; flex-direction: row; border-radius: 9px; border: 1px solid var(--line); overflow: hidden }
 .react-flow__controls .react-flow__controls-button { height: 32px; width: 34px; border: none; border-radius: 0 }
 .react-flow__attribution { font-size: 10px; opacity: .75 }
-.toolbar { position: absolute; left: 18px; top: 18px; gap: 5px }
-.toolbar .primary { margin-right: 6px; padding-inline: 15px; color: #102b21; font-weight: 650; background: var(--mint); border-color: transparent }
-.toolbar .primary:hover { background: #a7e6c7 }
+.toolbar { position: absolute; left: 18px; top: 18px; gap: 3px; padding: 5px; border-radius: 13px;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 5px 16px #0002, inset 0 1px #ffffff06 }
+.toolbar button:not(.primary) { background: transparent; border: 0; color: var(--muted); padding: 7px }
+.toolbar button:not(.primary):enabled:hover { background: var(--surface); color: var(--ink) }
+.toolbar .primary { margin-right: 2px; padding-inline: 15px; color: var(--accent); font-weight: 650; background: var(--accent-soft); border-color: var(--accent-ring) }
+.toolbar .primary:hover { background: var(--accent-ring) }
 .counter { position: absolute; bottom: 23px; right: 20px; font-size: 12px; color: var(--muted); pointer-events: none }
-.counter strong { color: var(--mint); font-weight: 500 }
+.counter strong { color: var(--accent); font-weight: 500 }
 .first, .unlink, .notice { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%) }
-.first { background: transparent; border: 1px dashed #668576; color: var(--mint); padding: 18px }
+.first { background: transparent; border: 1px dashed var(--accent-line); color: var(--accent); padding: 18px }
 .unlink { top: auto; bottom: 20px; color: #ffb399; transform: translateX(-50%) }
 .notice { top: 75px; transform: translateX(-50%); background: #392923; border: 1px solid #805f52; color: #ffd2be;
   width: max-content; max-width: calc(100% - 24px); overflow-wrap: anywhere;
   display: flex; align-items: center; justify-content: space-between; padding: 6px 9px 6px 15px; border-radius: 8px; z-index: 10 }
 .notice button, .row button { border: 0; background: transparent; padding: 5px; margin-left: auto }
-.piece { width: 268px; padding: 13px 14px; background: #222529; border: 1.5px solid #4e545b; border-radius: 11px; box-shadow: 0 3px 7px #0003 }
-.piece.active { background: #202c29; border-color: var(--mint); box-shadow: 0 0 0 2px #8ed6b444 }
+.piece { width: 268px; padding: 13px 14px; background: var(--surface); border: 1.5px solid var(--rim); border-radius: 11px; box-shadow: 0 3px 7px #0003 }
+.piece.active { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring) }
 .piece-head strong, .piece-head code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .piece-head strong { font-size: 15px }
-.piece-head code { margin-left: auto; color: #a9b0b7; max-width: 68px; flex-shrink: 2 }
+.piece-head code { margin-left: auto; color: var(--muted); max-width: 68px; flex-shrink: 2 }
 .symbol { display: grid; place-items: center; border-radius: 7px; width: 32px; height: 32px; flex: 0 0 auto; background: color-mix(in srgb, currentColor 12%, transparent) }
-.mint { color: var(--mint) }
-.blue { color: #8ab9ea }
-.red { color: #e89780 }
-.gold { color: #e0b568 }
+.accent { color: var(--accent) }
+.blue { color: #98b8c8 }
+.red { color: #ed997b }
+.gold { color: #d9bc83 }
 .caption, .sockets > div > div > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.caption { margin: 8px 0 0; font-size: 12px; color: #abb4bb }
+.caption { margin: 8px 0 0; font-size: 12px; color: var(--muted) }
 .sockets { display: flex; align-items: center; justify-content: space-between; margin-top: 11px; border-top: 1px solid #ffffff13; padding-top: 7px; min-height: 54px }
 .sockets.reverse { flex-direction: row-reverse }
 .sockets > div { min-width: 0; flex: 1 }
 .sockets > div.inputs { flex: 1.22 }
 .sockets > div:empty { flex: 0 }
-.sockets > div > div { position: relative; height: 23px; font-size: 12px; line-height: 23px; white-space: nowrap; color: #d4dae0 }
+.sockets > div > div { position: relative; height: 23px; font-size: 12px; line-height: 23px; white-space: nowrap; color: var(--ink) }
 .sockets .outputs, .reverse .inputs { text-align: right }
 .reverse .outputs { text-align: left }
-.sockets .outputs > div { color: #9fdbce }
-.sockets .outputs .model { color: #f2b399 }
-.piece .react-flow__handle { width: 12px; height: 12px; background: #1d2022; border: 2px solid #a3adb4 }
+.sockets .outputs > div { color: #ffcc93 }
+.sockets .outputs .model { color: #f3a9a6 }
+.piece .react-flow__handle { width: 12px; height: 12px; background: var(--base); border: 2px solid var(--secondary) }
 .piece .react-flow__handle-right { right: -15px }
 .piece .react-flow__handle-left { left: -15px }
 .outputs .react-flow__handle { border-color: currentColor }
-.piece .react-flow__handle:hover, .piece .connectingto { background: var(--mint); box-shadow: 0 0 0 5px #8ed6b440 }
-.more { font-size: 12px; padding: 3px 8px; margin-top: 6px; color: var(--mint) }
+.piece .react-flow__handle:hover, .piece .connectingto { background: var(--accent); box-shadow: 0 0 0 5px var(--accent-ring) }
+.more { font-size: 12px; padding: 3px 8px; margin-top: 6px; color: var(--accent) }
 aside { background: var(--panel); overflow-y: auto; overscroll-behavior: contain }
 .inspector { --inspector-width: clamp(305px, 24vw, 380px); width: var(--inspector-width); border-left: 1px solid var(--line) }
 .row { border-bottom: 1px solid var(--line); padding: 13px 17px; font-size: 15px }
 .inspector section { margin: 0 19px; padding: 19px 0; border-bottom: 1px solid var(--line) }
 .rename { font-weight: 650; background: transparent; border-color: transparent; font-size: 17px; padding: 3px }
-.rename::placeholder { color: #f4f5f6 }
-.rename:hover { border-color: #50555c }
+.rename::placeholder { color: var(--ink) }
+.rename:hover { border-color: var(--rim) }
 .inspector section > code { display: block; margin-top: 10px; overflow-wrap: anywhere }
 .inspector p { margin-top: 10px; font-size: 13px; line-height: 1.7 }
 .field { display: grid; gap: 5px; margin-top: 14px; grid-template-columns: minmax(0,1fr) }
-.field label { font-size: 13px; color: #bdc3cc }
-.field input[type=checkbox] { accent-color: var(--mint); width: 16px; height: 16px; margin: 0 }
+.field label { font-size: 13px; color: var(--ink) }
+.field input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0 }
 .field:has(input[type=checkbox]) { grid-template-columns: 1fr auto; align-items: center }
 .field small { grid-column: 1 / -1; overflow-wrap: anywhere }
 .field [role=alert] { color: #ffb399 }
 .field textarea { resize: vertical }
 .out { justify-content: space-between; font-size: 13px; margin: 8px 0; overflow-wrap: anywhere }
-.out code { color: var(--mint); max-width: 60% }
+.out code { color: var(--accent); max-width: 60% }
 .delete { margin: 20px; color: #efad9e }
-.library { position: absolute; z-index: 6; top: 68px; left: 18px; max-height: calc(100% - 92px); width: min(350px, 92%);
-  border-radius: 10px; border: 1px solid #464b51; box-shadow: 0 12px 32px #0005 }
+.library { position: absolute; z-index: 6; top: 76px; left: 18px; max-height: calc(100% - 92px); width: min(350px, 92%);
+  border-radius: 10px; border: 1px solid var(--rim); box-shadow: 0 12px 32px #0005 }
 .search { margin: 14px; color: var(--muted) }
 .library section { padding: 5px 9px 10px }
 .library h2, .library p { padding: 0 8px; margin: 0 0 7px; color: var(--muted) }
 .library section button { background: transparent; text-align: left; justify-content: flex-start; align-items: flex-start;
   gap: 10px; width: 100%; padding: 10px; border: 0; font-weight: 600; cursor: grab }
-.library section button:hover { background: #2a3033 }
+.library section button:hover { background: var(--surface) }
 .library small { font-weight: 400 }
 .library section small { margin-top: 3px }
 @media (max-width: 800px) {
