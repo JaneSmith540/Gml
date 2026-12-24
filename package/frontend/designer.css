@@ -6,11 +6,11 @@
 .piece-designer::backdrop { background: #090b0ebd }
 .piece-designer header, .piece-designer h3 { display: flex; align-items: center; gap: 9px }
 .piece-designer header { padding: 13px 20px; border-bottom: 1px solid var(--line) }
-.piece-designer header > svg, .piece-designer h3 > svg { color: var(--mint); width: 19px }
+.piece-designer header > svg, .piece-designer h3 > svg { color: var(--accent); width: 19px }
 .piece-designer h2 { color: inherit; font-size: 16px; margin: 0 auto 0 0 }
 .piece-designer button { font-size: 13px; white-space: nowrap }
-.piece-designer .pd-download { background: var(--mint); border-color: transparent; font-weight: 650; color: #102b21 }
-.piece-designer .pd-download:not(:disabled):hover { background: #a7e6c7 }
+.piece-designer .pd-download { background: var(--accent); border-color: transparent; font-weight: 650; color: var(--on-accent) }
+.piece-designer .pd-download:not(:disabled):hover { background: var(--accent-hover) }
 .piece-designer .pd-close, .pd-form button { border: 0; background: transparent; padding: 6px; color: var(--muted) }
 .piece-designer fieldset {
   margin: 0; border: 0; padding: 0; min-width: 0; min-height: 0;
@@ -19,7 +19,7 @@
 .pd-form, .pd-code { min-width: 0; overflow: auto; padding: 17px 21px; overscroll-behavior: contain }
 .piece-designer h3 { font-size: 14px; margin: 0; font-weight: 600 }
 .piece-designer h3 small { font-weight: 400 }
-.pd-form h3 button { margin-left: auto; color: var(--mint); gap: 4px; padding: 4px 7px }
+.pd-form h3 button { margin-left: auto; color: var(--accent); gap: 4px; padding: 4px 7px }
 .pd-form button svg { width: 15px; height: 15px }
 .pd-form section + section, .pd-form datalist + section, .pd-form small + section {
   border-top: 1px solid var(--line); padding-top: 10px; margin-top: 15px;
@@ -43,7 +43,7 @@
   margin: 0; font: 13px/1.6 Consolas, monospace; color: #d4dbe2; background: #121416;
   border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; tab-size: 4;
 }
-.pd-code code { margin-top: 10px; border-radius: 6px 6px 0 0; border-bottom: 0; padding-bottom: 2px; color: var(--mint); overflow-wrap: anywhere }
+.pd-code code { margin-top: 10px; border-radius: 6px 6px 0 0; border-bottom: 0; padding-bottom: 2px; color: var(--accent); overflow-wrap: anywhere }
 .pd-code textarea { border-radius: 0 0 6px 6px; padding: 0 12px 10px 33px; resize: none; border-top: 0 }
 .pd-code > small { margin: 7px 0 20px; overflow-wrap: anywhere }
 .pd-code h3 small { margin-left: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 63% }

@@ -1,12 +1,12 @@
 .column-reader, .column-actions, .column-option { display: flex; align-items: center; gap: 6px }
 .column-reader { flex-wrap: wrap }
-.column-reader button, .column-actions button { color: var(--mint); padding: 5px 8px; font-size: 12px }
+.column-reader button, .column-actions button { color: var(--accent); padding: 5px 8px; font-size: 12px }
 .column-reader [role=alert] { color: #ffb399; overflow-wrap: anywhere }
 .column-picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; font-size: 12px }
 .column-actions { justify-content: space-between }
 .column-options { max-height: 148px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 3px }
 .column-option button { background: transparent; border: 0; justify-content: flex-start; flex: 1; min-width: 0; padding: 5px }
-.column-option button[aria-pressed=true] { color: var(--mint); background: #8ed6b410 }
+.column-option button[aria-pressed=true] { color: var(--accent); background: var(--accent-soft) }
 .column-option button svg { width: 14px; height: 14px; flex: none }
 .column-option button[aria-pressed=false] svg { visibility: hidden }
 .column-option span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }

@@ -1,5 +1,5 @@
-.algorithm-trigger { justify-content: space-between; background: #141618; text-align: left }
-.algorithm-trigger[aria-expanded=true] { border-color: var(--mint) }
+.algorithm-trigger { justify-content: space-between; background: #161618; text-align: left }
+.algorithm-trigger[aria-expanded=true] { border-color: var(--accent) }
 .algorithm-trigger[aria-expanded=true] svg { transform: rotate(180deg) }
 .algorithm-menu {
   position: fixed; inset: 0 calc(var(--inspector-width) + 12px) 0 auto; margin: auto 0; padding: 0;
@@ -9,7 +9,7 @@
 }
 .algorithm-menu:popover-open { display: flex; flex-direction: column }
 .algorithm-menu button { background: transparent; border: 0; padding: 6px }
-.algorithm-menu button[aria-pressed=true] { background: #263d34; color: var(--mint) }
+.algorithm-menu button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent) }
 .algorithm-header, .algorithm-tasks, .algorithm-search, .algorithm-list [role=option] { display: flex; align-items: center; gap: 10px }
 .algorithm-header { padding: 13px 16px 0; font-size: 16px }
 .algorithm-header > button { margin-left: auto; color: var(--muted) }
@@ -30,12 +30,12 @@
 .algorithm-list [role=group] + [role=group] { border-top: 1px solid var(--line); margin-top: 6px }
 .algorithm-list [role=option] { padding: 8px 10px; cursor: pointer; border-radius: 6px }
 .algorithm-list [role=option] > div { flex: 1; min-width: 0; overflow-wrap: anywhere }
-.algorithm-list [aria-selected=true], .algorithm-list .classification { color: var(--mint) }
+.algorithm-list [aria-selected=true], .algorithm-list .classification { color: var(--accent) }
 .algorithm-list .regression { color: #9abfea }
 .algorithm-list svg { width: 16px }
 .algorithm-list .active, .algorithm-list [role=option]:hover { background: #2c3135 }
 .algorithm-list [role=status] { text-align: center; padding: 36px 8px; color: var(--muted) }
-.algorithm-list [role=status] button { color: var(--mint) }
+.algorithm-list [role=status] button { color: var(--accent) }
 @media (max-width: 800px) {
   .algorithm-menu { inset: 8px 0 auto; margin: 0 auto; width: min(586px, 100vw - 16px); height: 60dvh }
 }

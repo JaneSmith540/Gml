@@ -75,7 +75,7 @@ export function Board({ catalog, graph, links, selected, select, apply, wire, ad
   const edges = useMemo<Edge[]>(() => links.map((item, i) => {
     const { source, target, output, input, index } = item
     const focus = line === item || selected.includes(source) || selected.includes(target)
-    const color = focus ? '#8ed6b4' : '#89949a'
+    const color = focus ? 'var(--accent)' : '#89949a'
     return {
       id: String(i), source, target, sourceHandle: output,
       targetHandle: index === undefined ? input : input + ':' + index,

@@ -2,11 +2,16 @@
   font: 14px/1.55 'Segoe UI', 'Microsoft YaHei', sans-serif;
   color-scheme: dark;
   color: #e4e7eb;
-  background: #141618;
+  background: #161618;
   --line: #35383d;
   --muted: #a0a8b2;
-  --mint: #8ed6b4;
-  --panel: #1c1e21;
+  --accent: #ffb366;
+  --accent-hover: #ffc68c;
+  --on-accent: #301b0a;
+  --accent-soft: #382c22;
+  --accent-ring: #ffb36640;
+  --accent-line: #a47850;
+  --panel: #1e1e21;
 }
 * { box-sizing: border-box; scrollbar-color: #45494e transparent; scrollbar-width: thin }
 body { margin: 0 }
@@ -16,8 +21,8 @@ button { display: inline-flex; align-items: center; justify-content: center; gap
 button:disabled { opacity: .45; cursor: default }
 button:not(:disabled):hover { background: #31353a }
 button svg { width: 17px; height: 17px }
-input, select, textarea { width: 100%; background: #141618; padding: 7px 9px; min-width: 0 }
-button:focus-visible, input:focus, select:focus, textarea:focus { outline: 2px solid var(--mint); outline-offset: 1px }
+input, select, textarea { width: 100%; background: #161618; padding: 7px 9px; min-width: 0 }
+button:focus-visible, input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px }
 select { cursor: pointer }
 code, textarea { font: 12px/1.6 Consolas, monospace; color: #bac7d2 }
 small, p, h2 { color: var(--muted); margin: 0 }
@@ -31,10 +36,10 @@ small { font-size: 12px; display: block }
 .header select { width: auto; text-overflow: ellipsis; font-weight: 600; font-size: 15px; background: var(--panel); border-color: transparent; padding: 4px }
 .header select:hover { border-color: #45494d }
 .saved { margin-left: auto; color: var(--muted); font-size: 12px; gap: 5px }
-.saved svg { color: var(--mint) }
-.header .run-all { background: var(--mint); color: #102b21; font-weight: 650; white-space: nowrap }
-.header .run-all:not(:disabled):hover { background: #a7e6c7 }
-.result-picker { width: auto; max-width: 34%; color: var(--mint); padding: 4px 6px }
+.saved svg { color: var(--accent) }
+.header .run-all { background: var(--accent); color: var(--on-accent); font-weight: 650; white-space: nowrap }
+.header .run-all:not(:disabled):hover { background: var(--accent-hover) }
+.result-picker { width: auto; max-width: 34%; color: var(--accent); padding: 4px 6px }
 @media (max-width: 1080px) {
   .saved { font-size: 0; gap: 0 }
 }
@@ -43,29 +48,29 @@ small { font-size: 12px; display: block }
 }
 main { position: relative; display: flex; overflow: hidden }
 .board { position: relative; flex: 1; min-width: 0 }
-.board .react-flow { background: #141618; --xy-controls-button-background-color: #222529; --xy-controls-button-border-color: #41464b }
+.board .react-flow { background: #161618; --xy-controls-button-background-color: #252529; --xy-controls-button-border-color: #41464b }
 .react-flow__controls { display: flex; flex-direction: row; border-radius: 6px; border: 1px solid #41464b; overflow: hidden }
 .react-flow__controls .react-flow__controls-button { height: 32px; width: 34px; border: none; border-radius: 0 }
 .react-flow__attribution { font-size: 10px; opacity: .75 }
 .toolbar { position: absolute; left: 18px; top: 18px; gap: 5px }
-.toolbar .primary { margin-right: 6px; padding-inline: 15px; color: #102b21; font-weight: 650; background: var(--mint); border-color: transparent }
-.toolbar .primary:hover { background: #a7e6c7 }
+.toolbar .primary { margin-right: 6px; padding-inline: 15px; color: var(--on-accent); font-weight: 650; background: var(--accent); border-color: transparent }
+.toolbar .primary:hover { background: var(--accent-hover) }
 .counter { position: absolute; bottom: 23px; right: 20px; font-size: 12px; color: var(--muted); pointer-events: none }
-.counter strong { color: var(--mint); font-weight: 500 }
+.counter strong { color: var(--accent); font-weight: 500 }
 .first, .unlink, .notice { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%) }
-.first { background: transparent; border: 1px dashed #668576; color: var(--mint); padding: 18px }
+.first { background: transparent; border: 1px dashed var(--accent-line); color: var(--accent); padding: 18px }
 .unlink { top: auto; bottom: 20px; color: #ffb399; transform: translateX(-50%) }
 .notice { top: 75px; transform: translateX(-50%); background: #392923; border: 1px solid #805f52; color: #ffd2be;
   width: max-content; max-width: calc(100% - 24px); overflow-wrap: anywhere;
   display: flex; align-items: center; justify-content: space-between; padding: 6px 9px 6px 15px; border-radius: 8px; z-index: 10 }
 .notice button, .row button { border: 0; background: transparent; padding: 5px; margin-left: auto }
-.piece { width: 268px; padding: 13px 14px; background: #222529; border: 1.5px solid #4e545b; border-radius: 11px; box-shadow: 0 3px 7px #0003 }
-.piece.active { background: #202c29; border-color: var(--mint); box-shadow: 0 0 0 2px #8ed6b444 }
+.piece { width: 268px; padding: 13px 14px; background: #252529; border: 1.5px solid #4e545b; border-radius: 11px; box-shadow: 0 3px 7px #0003 }
+.piece.active { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring) }
 .piece-head strong, .piece-head code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .piece-head strong { font-size: 15px }
 .piece-head code { margin-left: auto; color: #a9b0b7; max-width: 68px; flex-shrink: 2 }
 .symbol { display: grid; place-items: center; border-radius: 7px; width: 32px; height: 32px; flex: 0 0 auto; background: color-mix(in srgb, currentColor 12%, transparent) }
-.mint { color: var(--mint) }
+.accent { color: var(--accent) }
 .blue { color: #8ab9ea }
 .red { color: #e89780 }
 .gold { color: #e0b568 }
@@ -79,14 +84,14 @@ main { position: relative; display: flex; overflow: hidden }
 .sockets > div > div { position: relative; height: 23px; font-size: 12px; line-height: 23px; white-space: nowrap; color: #d4dae0 }
 .sockets .outputs, .reverse .inputs { text-align: right }
 .reverse .outputs { text-align: left }
-.sockets .outputs > div { color: #9fdbce }
-.sockets .outputs .model { color: #f2b399 }
+.sockets .outputs > div { color: #ffcc93 }
+.sockets .outputs .model { color: #f3a9a6 }
 .piece .react-flow__handle { width: 12px; height: 12px; background: #1d2022; border: 2px solid #a3adb4 }
 .piece .react-flow__handle-right { right: -15px }
 .piece .react-flow__handle-left { left: -15px }
 .outputs .react-flow__handle { border-color: currentColor }
-.piece .react-flow__handle:hover, .piece .connectingto { background: var(--mint); box-shadow: 0 0 0 5px #8ed6b440 }
-.more { font-size: 12px; padding: 3px 8px; margin-top: 6px; color: var(--mint) }
+.piece .react-flow__handle:hover, .piece .connectingto { background: var(--accent); box-shadow: 0 0 0 5px var(--accent-ring) }
+.more { font-size: 12px; padding: 3px 8px; margin-top: 6px; color: var(--accent) }
 aside { background: var(--panel); overflow-y: auto; overscroll-behavior: contain }
 .inspector { --inspector-width: clamp(305px, 24vw, 380px); width: var(--inspector-width); border-left: 1px solid var(--line) }
 .row { border-bottom: 1px solid var(--line); padding: 13px 17px; font-size: 15px }
@@ -98,13 +103,13 @@ aside { background: var(--panel); overflow-y: auto; overscroll-behavior: contain
 .inspector p { margin-top: 10px; font-size: 13px; line-height: 1.7 }
 .field { display: grid; gap: 5px; margin-top: 14px; grid-template-columns: minmax(0,1fr) }
 .field label { font-size: 13px; color: #bdc3cc }
-.field input[type=checkbox] { accent-color: var(--mint); width: 16px; height: 16px; margin: 0 }
+.field input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0 }
 .field:has(input[type=checkbox]) { grid-template-columns: 1fr auto; align-items: center }
 .field small { grid-column: 1 / -1; overflow-wrap: anywhere }
 .field [role=alert] { color: #ffb399 }
 .field textarea { resize: vertical }
 .out { justify-content: space-between; font-size: 13px; margin: 8px 0; overflow-wrap: anywhere }
-.out code { color: var(--mint); max-width: 60% }
+.out code { color: var(--accent); max-width: 60% }
 .delete { margin: 20px; color: #efad9e }
 .library { position: absolute; z-index: 6; top: 68px; left: 18px; max-height: calc(100% - 92px); width: min(350px, 92%);
   border-radius: 10px; border: 1px solid #464b51; box-shadow: 0 12px 32px #0005 }

@@ -1,6 +1,6 @@
 .model-parameters { margin-top: 14px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: #191b1e }
 .model-heading { display: flex; align-items: center; height: 40px; font-size: 13px; font-weight: 600 }
-.model-parameters button { padding: 2px 0; color: var(--mint); border: 0; background: transparent; font-size: 12px }
+.model-parameters button { padding: 2px 0; color: var(--accent); border: 0; background: transparent; font-size: 12px }
 .model-heading button { margin-left: auto; font-weight: 400 }
 .model-setting { display: grid; grid-template-columns: minmax(0, 41fr) minmax(0, 59fr); gap: 6px; align-items: center; padding-block: 8px; border-top: 1px solid #ffffff0e }
 .model-name { position: relative; min-width: 0; font-size: 13px; overflow-wrap: anywhere }
@@ -10,12 +10,12 @@
 .model-name svg { width: 13px; height: 13px }
 .model-input { display: grid; gap: 6px; min-width: 0 }
 .model-input :is(select, input) { padding: 6px; font-size: 13px; text-overflow: ellipsis }
-.model-setting > input[type=checkbox] { justify-self: end; width: 17px; height: 17px; accent-color: var(--mint); cursor: pointer }
+.model-setting > input[type=checkbox] { justify-self: end; width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer }
 .model-setting > small { grid-column: 1 / -1 }
 .model-setting [role=alert] { color: #ffb399 }
 .model-parameters > small { padding: 4px 0 10px }
 .model-parameters .model-toggle { width: 100%; border-top: 1px solid var(--line); border-radius: 0; font-size: 13px; padding: 9px 0; gap: 3px }
 .model-toggle[aria-expanded=true] svg { transform: rotate(180deg) }
-.model-json summary { color: var(--mint); font-size: 13px; cursor: pointer; padding: 9px 0 }
+.model-json summary { color: var(--accent); font-size: 13px; cursor: pointer; padding: 9px 0 }
 .model-json { margin-top: 10px }
 .model-json .field { margin: 0 }
