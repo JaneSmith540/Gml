@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { searchAlgorithms } from './algorithmSearch.ts'
+
+const catalog = {
+  tasks: { classification: '分类', regression: '回归', binary: '二分类', multiclass: '多分类', quantile: '分位数回归' },
+  modalities: { tabular: '表格' },
+  providers: { sklearn: 'scikit-learn' },
+  learningModes: { supervised: '监督学习' },
+}
+const labels = {
+  RandomForestClassifier: '随机森林分类',
+  RandomForestRegressor: '随机森林回归',
+  KNeighborsClassifier: 'K 近邻分类',
+  LogisticRegression: '逻辑回归',
+  QuantileRegressor: '分位数回归',
+  forest: '随机森林',
+}
+const forest = { provider: 'sklearn', learningMode: 'supervised', modalities: ['tabular'], aliases: ['rf'], group: '集成学习' }
+const classifier = { ...forest, task: 'classification', tasks: ['binary', 'multiclass'] }
+const models = {
+  RandomForestClassifier: classifier,
+  RandomForestRegressor: { ...forest, task: 'regression', tasks: ['regression'] },
+  KNeighborsClassifier: { ...classifier, aliases: ['knn'], group: '最近邻' },
+  QuantileRegressor: { ...forest, task: 'regression', tasks: ['regression'], aliases: [], group: '线性模型' },
+  LogisticRegression: { ...classifier, aliases: ['lr'], group: '线性模型' },
+}
+const search = (query, keys = Object.keys(labels)) => searchAlgorithms(keys, query, labels, models, catalog)
+
+test('保留快捷项，优先显示完整匹配，忽略大小写、空格、下划线和连字符', () => {
+  assert.deepEqual(search('随机 森林'), ['forest', 'RandomForestClassifier', 'RandomForestRegressor'])
+  assert.deepEqual(search('RANDOM_Forest-ClassifiER'), ['RandomForestClassifier'])
+  assert.deepEqual(search('R-F'), ['RandomForestClassifier', 'RandomForestRegressor'])
+  assert.deepEqual(search('  '), Object.keys(labels))
+})
+
+test('单独的任务关键词按任务标识或名称筛选，逻辑回归仍可按名称搜索', () => {
+  assert.deepEqual(search('回归'), ['RandomForestRegressor', 'QuantileRegressor'])
+  assert.deepEqual(search('regression sklearn'), ['RandomForestRegressor', 'QuantileRegressor'])
+  assert.deepEqual(search('分位数回归'), ['QuantileRegressor'])
+  assert.deepEqual(search('sklearn 分位数回归'), ['QuantileRegressor'])
+  assert.deepEqual(search('quantile'), ['QuantileRegressor'])
+  assert.deepEqual(search('sklearn logistic regression'), ['LogisticRegression'])
+  assert.deepEqual(search('逻辑回归'), ['LogisticRegression'])
+  assert.deepEqual(search('classification 逻辑回归'), ['LogisticRegression'])
+  assert.deepEqual(search('binary lr'), ['LogisticRegression'])
+})
+
+test('按数据类型、来源、任务和算法组合搜索，所有关键词都要匹配', () => {
+  assert.deepEqual(search('表格 sklearn 多分类 rf'), ['RandomForestClassifier'])
+  assert.deepEqual(search('scikit-learn 回归 随机森林'), ['RandomForestRegressor'])
+  assert.deepEqual(search('tabular knn 分类'), ['KNeighborsClassifier'])
+  assert.deepEqual(search('监督学习 集成学习 binary'), ['RandomForestClassifier'])
+  assert.deepEqual(search('rf 最近邻'), [])
+  assert.deepEqual(search('rf', ['RandomForestRegressor']), ['RandomForestRegressor'])
+})

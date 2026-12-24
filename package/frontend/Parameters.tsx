@@ -73,8 +73,9 @@ function Parameter({ id, dataset, field, value, save, picker, task }: FieldProps
   let control
   if (kind === 'file' && canUpload) {
     control = <FilePicker key={text} id={id} name={text} save={save} />
-  } else if (field.estimators) {
-    control = <AlgorithmPicker {...field} estimators={field.estimators} id={id} value={text} task={task} save={save} />
+  } else if (field.estimators && field.searchCatalog) {
+    control = <AlgorithmPicker {...field} estimators={field.estimators} searchCatalog={field.searchCatalog}
+      id={id} value={text} task={task} save={save} />
   } else if (kind === 'choice') {
     control = <select id={id} value={text} onChange={event => save(event.target.value)}>
       {options?.map(key => {

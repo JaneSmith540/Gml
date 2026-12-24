@@ -2,11 +2,12 @@
 
 import polars as pl
 
+from ..ml.tasks import EXECUTION_LABELS
 from .base import GmlError
 
 
 def check_task(task):
-    if task not in ("auto", "classification", "regression"):
+    if task not in ("auto", *EXECUTION_LABELS):
         raise GmlError("INVALID_TASK", "请选择自动判断、分类或回归。", field="task")
 
 
@@ -26,4 +27,18 @@ def check_target(y: pl.Series, task: str):
             "NON_NUMERIC_TARGET",
             "回归需要数值目标。请改选数值列或使用分类。",
             field="task",
+        )
+
+
+def check_metric_task(task, supported):
+    if task not in supported:
+        raise GmlError("INVALID_TASK", f"暂不支持评估任务「{task}」。", field="task")
+
+
+def check_unique_model(name, provider, models):
+    if name in models:
+        raise GmlError(
+            "DUPLICATE_MODEL",
+            f"模型库「{provider}」重复注册了模型「{name}」。请检查模型标识。",
+            field="algorithm",
         )

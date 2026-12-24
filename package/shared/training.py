@@ -5,7 +5,7 @@ from functools import cached_property
 
 from ._error import prediction, train as checks
 from ._error.node import importing_sklearn
-from .estimators import estimators
+from .ml.registry import models_for
 from .validation import predictions
 from .preprocessing import Prepared, Preprocessor, prepare
 from .tasks import task_for
@@ -52,8 +52,9 @@ class TrainingResult:
 
         prepared = self.prepared.refit(data, other)
         y = checks.check_labels(prepared)
-        checks.check_classes(y, self.task)
-        with checks.fitting(type(self.model).__name__):
+        name = type(self.model).__name__
+        _checked_spec(name, self.task, y)
+        with checks.fitting(name):
             model = clone(self.model)
             model.fit(prepared.train.to_numpy(), y.to_numpy())
         return TrainingResult(prepared, model, self.task, self.seed, self.oof_folds)
@@ -75,10 +76,17 @@ ALIASES = {
 }
 
 
-def _estimator(algorithm, task, max_depth, seed):
+def _checked_spec(name, task, y):
+    # 不同折的训练数据可能包含不同数量的类别。
+    target_task = checks.check_classes(y, task)
+    spec = models_for(("tabular",)).get(name)
+    checks.check_algorithm(name, spec, task, target_task)
+    return spec
+
+
+def _estimator(algorithm, task, y, max_depth, seed):
     name = ALIASES[task].get(algorithm, algorithm)
-    spec = estimators().get(name)
-    checks.check_algorithm(name, spec, task)
+    spec = _checked_spec(name, task, y)
     options = {}
     if "random_state" in spec.parameters:
         options["random_state"] = seed
@@ -113,8 +121,7 @@ def train(
     if task == "auto" and getattr(prepared.data, "target", "") == prepared.target:
         task = getattr(prepared.data, "task", "auto")
     task = task_for(y, task)
-    checks.check_classes(y, task)
-    model = _estimator(algorithm, task, max_depth, seed)
+    model = _estimator(algorithm, task, y, max_depth, seed)
     checks.check_kwargs(model, kwargs)
     with checks.fitting(algorithm):
         model.set_params(**kwargs)

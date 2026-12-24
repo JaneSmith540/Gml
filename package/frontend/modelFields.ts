@@ -1,4 +1,13 @@
-import type { Estimator } from './AlgorithmPicker'
+import type { SearchCatalog, SearchModel } from './algorithmSearch'
+
+export type Estimator = SearchModel & {
+  maxDepth: boolean
+  fields: Fields
+}
+
+export type AlgorithmCatalog = SearchCatalog & {
+  execution: Record<string, string | null>
+}
 
 export type ModelField = {
   default: unknown
@@ -14,6 +23,7 @@ export type ModelField = {
 
 export type ModelCatalog = {
   estimators?: Record<string, Estimator>
+  searchCatalog?: AlgorithmCatalog
   shortcuts?: Record<string, Record<string, string>>
   linearIterations?: number
 }

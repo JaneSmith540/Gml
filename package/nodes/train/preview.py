@@ -3,6 +3,7 @@
 import polars as pl
 
 from package.shared import table_preview
+from package.shared.ml.tasks import EXECUTION_LABELS
 from package.shared.training import TrainingResult
 
 
@@ -17,7 +18,7 @@ def _rules(result):
 def summary(result):
     if isinstance(result, pl.DataFrame):
         return table_preview.summary(result)
-    task = "分类" if result.task == "classification" else "回归"
+    task = EXECUTION_LABELS[result.task]
     return (
         f"{task} · {type(result.model).__name__} · {len(_rules(result).columns)} 个特征"
     )

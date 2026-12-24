@@ -38,6 +38,8 @@ def _sources():
             "__init__ estimators expressions folds prediction preprocessing rows submission "
             "table_preview tasks training validation"
         ),
+        "shared/ml": "__init__ metrics modalities registry specs tasks",
+        "shared/ml/providers": "__init__ sklearn",
         "shared/protocol": "__init__ data model ports workflow",
         "shared/_error": (
             "__init__ base bundle custom data_contract evaluate export expression "
