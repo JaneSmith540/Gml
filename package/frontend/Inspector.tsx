@@ -94,7 +94,7 @@ export function Inspector({ duplicate, select, workspace, catalog, graph, id, ed
           </div>)}
       </details>}
       {Object.keys(piece.params).length > 0 && <div className="controls">
-        <Parameters select={select} id={id} graph={graph} piece={piece} change={change}
+        <Parameters select={select} id={id} graph={graph} catalog={catalog} change={change}
           workspace={run ? workspace : undefined} busy={busy} />
       </div>}
       <details className="fold outgoing">

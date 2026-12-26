@@ -1,8 +1,10 @@
 import type { SearchCatalog, SearchModel } from './algorithmSearch'
+import type { Block, Catalog, Param, Workflow } from './workflow'
 
 export type Estimator = SearchModel & {
   maxDepth: boolean
   fields: Fields
+  parameters: string[]
 }
 
 export type AlgorithmCatalog = SearchCatalog & {
@@ -29,6 +31,35 @@ export type ModelCatalog = {
 }
 
 export type Fields = Record<string, ModelField>
+
+// 「配置模型」只读上游的算法。「训练模型」可直接接算法，也可接一份配置。
+export function modelInput(graph: Workflow, block: Block, catalog: Catalog) {
+  const ref = block.inputs?.definition
+  if (typeof ref !== 'string' || !['model.Configure@1', 'table.Fit@1'].includes(block.type)) return
+  const id = ref.split('.')[0]
+  const source = graph.nodes[id]
+  const selection = source.type === 'model.Configure@1' ? source.inputs?.definition : ref
+  const define = typeof selection === 'string' ? graph.nodes[selection.split('.')[0]] : undefined
+  const field: (Param & ModelCatalog) | undefined = define?.type === 'model.Define@1'
+    ? catalog[define.type].params.algorithm : undefined
+  const algorithm = field ? String(define?.params?.algorithm ?? field.default) : ''
+  return { id, source, field, algorithm }
+}
+
+// 额外 JSON 允许填写表单未展示的参数。任务未定时，常用算法可能指向多个模型。
+export function unsupportedOptions(catalog: ModelCatalog, algorithm: string, task: string, options: object) {
+  const { estimators, shortcuts } = catalog
+  if (!estimators) return []
+  const names = Object.hasOwn(estimators, algorithm) ? [algorithm] :
+    Object.entries(shortcuts ?? {}).filter(([key]) => task === 'auto' || task === key)
+      .map(([, choices]) => choices[algorithm])
+  const candidates = names.map(name => estimators[name]?.parameters).filter(Boolean)
+  const keys = Object.keys(options)
+  if (!candidates.length || candidates.some(params => keys.every(key => params.includes(key)))) return []
+  // 先指出拼写错误。若分类和回归专用参数混在一起，只列出无法共用的部分。
+  const unknown = keys.filter(key => !candidates.some(params => params.includes(key)))
+  return unknown.length ? unknown : keys.filter(key => !candidates.every(params => params.includes(key)))
+}
 
 export function modelFields(catalog: ModelCatalog, algorithm: string, task: string): Fields {
   const { estimators, shortcuts, linearIterations } = catalog

@@ -1,12 +1,14 @@
 import { useEffect, useId } from 'react'
 import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from '@xyflow/react'
-import { BarChart3, BrainCircuit, Database, GitFork, ScanLine, Table2, SlidersHorizontal, Plus } from 'lucide-react'
+import { BarChart3, BrainCircuit, Database, GitFork, ListFilter, ScanLine, Table2, SlidersHorizontal, Plus } from 'lucide-react'
 import { slots, title, caption, cardWidth, pieceHeight, portStep } from './starter'
 import { canUpload } from './runtime'
 import type { Block, Piece } from './workflow'
 
 export function PieceIcon({ type }: { type: string }) {
   const [Icon, color] = type.startsWith('dataset.') ? [Database, 'accent'] as const
+    : type === 'model.Define@1' ? [ListFilter, 'red'] as const
+    : type === 'model.Configure@1' ? [SlidersHorizontal, 'red'] as const
     : type.includes('Split') ? [GitFork, 'blue'] as const
     : type.includes('Fit') ? [BrainCircuit, 'red'] as const
     : type.includes('Prepare') ? [SlidersHorizontal, 'gold'] as const

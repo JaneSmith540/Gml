@@ -12,6 +12,8 @@ _TYPES = {
     "Frame": Data("Table"),
     "Prepared": Data("Prepared"),
     "Report": Data("Report"),
+    "ModelDefinition": Data("ModelDefinition"),
+    "ConfiguredModel": Data("ConfiguredModel"),
     "Fitted": Model("predict"),
     "Preprocessor": Model("transform"),
 }

@@ -2,14 +2,21 @@
 
 from package.shared.ml.tasks import task_field
 
+from ..configure.definition import SPEC as CONFIGURE
+from ..define.definition import SPEC as DEFINE, algorithm_field
+
 TYPE = "table.Fit@1"
 SPEC = {
     "label": "训练模型",
-    "description": "选择要预测的列，用一份表格或已处理的特征训练分类或回归模型。",
+    "description": "用表格或已处理的特征训练模型。接入模型定义时，算法和参数由上游提供。",
     "category": "训练与预测",
-    "inputs": {"data": "Frame"},
-    "inputLabel": "训练数据",
-    "accepts": {"data": ["Frame", "Prepared"]},
+    "inputs": {"data": "Frame", "definition": "ModelDefinition"},
+    "inputLabels": {"data": "训练数据", "definition": "模型定义"},
+    "optionalInputs": ["definition"],
+    "accepts": {
+        "data": ["Frame", "Prepared"],
+        "definition": ["ModelDefinition", "ConfiguredModel"],
+    },
     "output": "Fitted",
     "outputLabel": "训练好的模型",
     "outputs": {"fitted": "Fitted", "predictions": "Frame"},
@@ -28,26 +35,8 @@ SPEC = {
             "help": "输入原表时填写。已接入处理后的特征时，在「处理特征」中选列。",
         },
         "task": task_field(),
-        "algorithm": {
-            "kind": "choice",
-            "label": "算法",
-            "default": "linear",
-            "options": ["linear", "tree", "forest"],
-            "optionLabels": {
-                "linear": "线性模型",
-                "tree": "决策树",
-                "forest": "随机森林",
-            },
-            "help": "线性模型在分类任务中使用逻辑回归，在回归任务中使用线性回归。",
-        },
-        "max_depth": {"kind": "int", "label": "树的最大深度", "default": 6, "min": 1},
-        "seed": {
-            "kind": "int",
-            "label": "随机种子",
-            "default": 42,
-            "min": 0,
-            "max": 2**32 - 1,
-        },
+        **DEFINE["params"],
+        **CONFIGURE["params"],
         "oof_folds": {
             "kind": "int",
             "label": "单表预测折数",
@@ -56,51 +45,11 @@ SPEC = {
             "max": 1000,
             "help": "没有单独的验证表时，读取预测表会在当前训练表内做折外预测。已有验证表时沿用原划分。",
         },
-        "kwargs": {
-            "kind": "kwargs",
-            "label": "额外模型参数",
-            "default": None,
-            "help": "使用模型库的参数名。同名参数以此处的值为准。",
-        },
     },
     "cache": True,
 }
 
 
 def with_estimators():
-    """按需生成画布目录，保留按任务自动选型的三个原有选项。"""
-    from package.shared.ml.registry import (
-        ALIASES,
-        LINEAR_ITERATIONS,
-        models_for,
-        search_catalog,
-    )
-
-    params = SPEC["params"]
-    field = params["algorithm"]
-    labels = field["optionLabels"].copy()
-    models = {}
-    for name, model in models_for(("tabular",)).items():
-        labels[name] = model.label
-        models[name] = {
-            "task": model.task,
-            "tasks": list(model.tasks),
-            "modalities": list(model.modalities),
-            "provider": model.provider,
-            "learningMode": model.learning_mode,
-            "group": model.group,
-            "aliases": list(model.aliases),
-            "maxDepth": "max_depth" in model.parameters,
-            "fields": model.execution.fields(model),
-        }
-    algorithm = {
-        **field,
-        "options": [*field["options"], *models],
-        "optionLabels": labels,
-        "estimators": models,
-        "searchCatalog": search_catalog(),
-        "shortcuts": ALIASES,
-        "linearIterations": LINEAR_ITERATIONS,
-        "help": "「常用」中的算法随预测任务切换模型。支持概率预测的分类器会输出概率列。",
-    }
-    return {**SPEC, "params": {**params, "algorithm": algorithm}}
+    """单块训练拼图和独立的选择拼图使用同一份算法目录。"""
+    return {**SPEC, "params": {**SPEC["params"], "algorithm": algorithm_field()}}

@@ -67,7 +67,13 @@ def check_connection(ports, port, source, ref, *, advisory=False, warn=False):
     if ports.accepts(port, source):
         return
     expected = [item.to_dict() for item in ports.inputs[port]]
-    names = {"Table": "数据表", "Prepared": "处理后的特征", "Report": "评估结果"}
+    names = {
+        "Table": "数据表",
+        "Prepared": "处理后的特征",
+        "Report": "评估结果",
+        "ModelDefinition": "模型定义",
+        "ConfiguredModel": "已配置的模型",
+    }
     labels = [
         names.get(item["format"], item["format"])
         if item["kind"] == "Data"

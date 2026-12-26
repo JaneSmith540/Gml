@@ -4,10 +4,11 @@ import { AlgorithmPicker } from './AlgorithmPicker'
 import { ColumnPicker, ColumnSelect, columnMode, targetContext, useColumns, type ColumnInput } from './ColumnPicker'
 import { FilePicker } from './FilePicker'
 import { ModelParameters } from './ModelParameters'
-import { modelFields, type ModelCatalog } from './modelFields'
+import { ModelSource } from './ModelSource'
+import { modelFields, modelInput, type ModelCatalog } from './modelFields'
 import { canUpload } from './runtime'
 import type { Start } from './starter'
-import type { Block, Param, Piece, Workflow } from './workflow.ts'
+import type { Block, Catalog, Param, Workflow } from './workflow.ts'
 
 type Props = {
   id: string
@@ -15,7 +16,7 @@ type Props = {
   workspace?: Start
   busy: boolean
   select: (id: string) => void
-  piece: Piece
+  catalog: Catalog
   change: (patch: Partial<Block>) => void
 }
 
@@ -104,28 +105,32 @@ function Parameter({ id, dataset, field, value, save, picker, task }: FieldProps
   </div>
 }
 
-export function Parameters({ id, graph, workspace, busy, piece, change, select }: Props) {
+export function Parameters({ id, graph, workspace, busy, catalog, change, select }: Props) {
   const block = graph.nodes[id]
+  const piece = catalog[block.type]
   const method = block.params?.method ?? piece.params.method?.default
   const task = String(block.params?.task ?? piece.params.task?.default ?? 'auto')
-  const algorithmField: Field | undefined = piece.params.algorithm
-  const algorithm = String(block.params?.algorithm ?? algorithmField?.default)
-  const train = block.type === 'table.Fit@1' && algorithmField?.estimators
-  const settings = train ? modelFields(algorithmField, algorithm, task) : {}
-  const shortcut = train && !Object.hasOwn(train, algorithm)
+  const model = modelInput(graph, block, catalog)
+  const configure = block.type === 'model.Configure@1'
+  const train = block.type === 'table.Fit@1'
+  const algorithmField: Field | undefined = model ? model.field : piece.params.algorithm
+  const algorithm = model?.algorithm ?? String(block.params?.algorithm ?? algorithmField?.default)
+  const editable = configure || (train && !model)
+  const settings = editable && algorithmField ? modelFields(algorithmField, algorithm, task) : {}
+  const shortcut = editable && algorithmField?.estimators && !Object.hasOwn(algorithmField.estimators, algorithm)
   const options = block.params?.kwargs ?? {}
   const structured = Object.keys(settings).length && typeof options === 'object' && !Array.isArray(options)
   function save(name: string, value: unknown) {
     const params = { ...block.params, [name]: value }
     // 不把上个算法的专用选项传给新模型，整次切换可一次撤销。
-    if (train && name === 'algorithm' && value !== algorithm) delete params.kwargs
+    if (editable && name === 'algorithm' && value !== algorithm) delete params.kwargs
     if (name === 'task' && shortcut && task !== 'auto' && structured && params.kwargs) {
       // 常用选项随任务更换模型，保留两种模型通用的设置。
       const common = modelFields(algorithmField, algorithm, 'auto')
       params.kwargs = Object.fromEntries(Object.entries(options).filter(([key]) =>
         !Object.hasOwn(settings, key) || Object.hasOwn(common, key)))
     }
-    if (train && params.kwargs && !Object.keys(params.kwargs).length) delete params.kwargs
+    if (editable && params.kwargs && !Object.keys(params.kwargs).length) delete params.kwargs
     change({ params })
   }
   const fields = Object.entries(piece.params).filter(([name]) => {
@@ -134,7 +139,8 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select }
       if (name === 'folds' || name === 'fold') return method !== 'holdout'
       if (name === 'seed') return method !== 'time_rolling_window'
     }
-    if (block.type === 'table.Fit@1' && name === 'max_depth') {
+    if (train && model && ['algorithm', 'kwargs', 'seed', 'max_depth'].includes(name)) return false
+    if (editable && name === 'max_depth') {
       return algorithm === 'tree' || algorithm === 'forest' || algorithmField?.estimators?.[algorithm]?.maxDepth
     }
     return true
@@ -144,10 +150,19 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select }
   const { trigger, columns, pending } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
   // 「选列与改名」也使用对象参数，按用途分组，保留常用的选列控件。
   const extra = ({ name }: typeof fields[number]) => name === 'kwargs'
-    || ((train || block.type === 'table.Split@1') && ['seed', 'oof_folds', 'max_depth'].includes(name))
+    || ((train || configure || block.type === 'table.Split@1') && ['seed', 'oof_folds', 'max_depth'].includes(name))
   const advanced = fields.filter(extra)
   const edited = advanced.some(({ name, field }) => name === 'kwargs' ? Object.keys(options).length > 0 :
     block.params?.[name] !== undefined && block.params[name] !== field.default)
+
+  const tuning = !!structured && <details className="fold tuning">
+    <summary title={shortcut && task === 'auto' ? '任务未定时只显示分类和回归通用的参数' : undefined}>
+      <SlidersHorizontal />模型参数<span>{Object.keys(options).length ? '已修改' : '默认'}</span><ChevronRight />
+    </summary>
+    <ModelParameters key={algorithm + ':' + task} fields={settings} shared={configure}
+      options={options as Record<string, unknown>}
+      save={options => save('kwargs', options)} />
+  </details>
 
   function render({ name, field, mode }: typeof fields[number]) {
     const key = `${id}:${block.type}:${name}`
@@ -180,20 +195,13 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select }
       <summary>编辑模型参数 JSON</summary>{control}
     </details>
     if (name !== 'algorithm') return control
-    return <div key={key}>
-      {control}
-      <details className="fold tuning">
-        <summary title={shortcut && task === 'auto' ? '指定预测任务后可调节专用参数' : undefined}>
-          <SlidersHorizontal />模型参数<span>{Object.keys(options).length ? '已修改' : '默认'}</span><ChevronRight />
-        </summary>
-        <ModelParameters key={algorithm + ':' + task} fields={settings}
-          options={options as Record<string, unknown>}
-          save={options => save('kwargs', options)} />
-      </details>
-    </div>
+    return <div key={key}>{control}{tuning}</div>
   }
   return <>
     {trigger}
+    <ModelSource id={id} graph={graph} catalog={catalog} task={task} model={model} select={select}
+      clear={keys => save('kwargs', Object.fromEntries(Object.entries(options).filter(([key]) => !keys.includes(key))))} />
+    {configure && tuning}
     {fields.filter(item => !extra(item)).map(render)}
     {!!advanced.length && <details className="fold extra">
       <summary><Settings2 />高级参数<span>{edited ? '已修改' : ''}</span><ChevronRight /></summary>

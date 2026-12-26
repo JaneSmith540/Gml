@@ -4,7 +4,9 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 
 from ._error import prediction, train as checks
+from ._error.model_options import check_definition
 from .ml.registry import ALIASES, models_for
+from .model_options import ConfiguredModel, ModelDefinition
 from .validation import predictions
 from .preprocessing import Prepared, Preprocessor, prepare
 from .tasks import task_for
@@ -71,6 +73,7 @@ def _checked_spec(name, task, y, *, provider=None):
 
 def train(
     data,
+    definition: ModelDefinition | ConfiguredModel | None = None,
     *,
     target="",
     task="auto",
@@ -81,7 +84,13 @@ def train(
     oof_folds=5,
     kwargs=None,
 ) -> TrainingResult:
-    """训练只接收一份输入。未处理的表使用默认的填补、编码和缩放规则。"""
+    """有上游定义时只按该定义创建模型。目标列、任务和验证选项仍由训练入口决定。"""
+    if definition is not None:
+        check_definition(definition)
+        if isinstance(definition, ModelDefinition):
+            definition = ConfiguredModel(definition.algorithm)
+        algorithm, kwargs = definition.algorithm, definition.kwargs
+        seed, max_depth = definition.seed, definition.max_depth
     kwargs = {} if kwargs is None else kwargs
     checks.check_options(algorithm, seed, max_depth, task, target, kwargs)
     if isinstance(data, Prepared):
