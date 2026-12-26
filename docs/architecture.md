@@ -60,6 +60,12 @@ flowchart TD
 
 `modalities` 列出模型同时需要的输入，`tasks` 列出可以分别完成的任务。只提供图片时，要求图片和文本同时输入的模型不匹配。学习方式、算法家族、模型库和搜索别名用于查找模型。
 
+### 训练时怎样找到同一个模型
+
+模型库用[执行接口](../package/shared/ml/specs.py)提供参数表单、创建模型、首次拟合和逐折重训四项操作。例如，用户在回归任务中选择「随机森林」，训练入口把快捷名称 `forest` 解析为 `RandomForestRegressor`。训练结果和模型工件都记录模型库 `sklearn` 与这个注册标识。两个注册项即使使用同一个 Python 类，也能分别保留自己的配置。
+
+每折先重新拟合特征处理步骤，再检查该注册项是否支持本折的任务。[sklearn 适配器](../package/shared/ml/providers/sklearn.py)复制模型的参数并在该折训练集上拟合新实例。若原注册项缺失或来自其他模型库，重训会提示重新选择。加载已有工件进行预测时，直接使用保存的模型和处理规则。
+
 [sklearn 适配模块](../package/shared/ml/providers/sklearn.py)按需发现模型，只缓存声明。构建画布时，[训练拼图](../package/nodes/train/definition.py)把筛选信息和参数声明交给前端。运行时，[训练函数](../package/shared/training.py)根据本机环境和实际标签检查模型能力。新增适配模块时，还要更新[独立运行包的源码清单](../package/runtime/bundle/__init__.py)。
 
 ## 哪些内容会保留

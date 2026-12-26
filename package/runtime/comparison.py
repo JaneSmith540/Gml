@@ -26,7 +26,7 @@ def _row(nodes, values, key, report):
     target = actual
     if isinstance(value, TrainingResult) and nodes[upstream]["type"] == FIT:
         model = upstream
-        estimator = type(value.model).__name__
+        estimator = value.model_id
         if actual == "实际值":
             target = value.prepared.target
         source = nodes[model]["inputs"]["data"].removesuffix(".prepared")

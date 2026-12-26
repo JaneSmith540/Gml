@@ -1,11 +1,10 @@
 """以相同的参数训练一份表格或已经处理的特征。"""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 
 from ._error import prediction, train as checks
-from ._error.node import importing_sklearn
-from .ml.registry import models_for
+from .ml.registry import ALIASES, models_for
 from .validation import predictions
 from .preprocessing import Prepared, Preprocessor, prepare
 from .tasks import task_for
@@ -18,6 +17,9 @@ class Fitted:
     model: object
     task: str
     preprocessor: Preprocessor
+    # 早期工件没有登记来源，仍可直接使用所保存的模型预测。
+    model_id: str | None = None
+    provider: str | None = None
 
     def predict(self, frame):
         prediction.check_inputs(frame, self, "")
@@ -33,12 +35,16 @@ class TrainingResult:
     prepared: Prepared
     model: object
     task: str
+    model_id: str
+    provider: str
     seed: int = 42
     oof_folds: int = 5
 
     @cached_property
     def fitted(self) -> Fitted:
-        return Fitted(self.model, self.task, self.prepared.rules)
+        return Fitted(
+            self.model, self.task, self.prepared.rules, self.model_id, self.provider
+        )
 
     @cached_property
     def predictions(self):
@@ -47,54 +53,20 @@ class TrainingResult:
 
     def refit(self, data, other):
         """重新拟合每个处理步骤和模型，保留参数，丢弃已学到的状态。"""
-        with importing_sklearn():
-            from sklearn.base import clone
-
         prepared = self.prepared.refit(data, other)
         y = checks.check_labels(prepared)
-        name = type(self.model).__name__
-        _checked_spec(name, self.task, y)
-        with checks.fitting(name):
-            model = clone(self.model)
-            model.fit(prepared.train.to_numpy(), y.to_numpy())
-        return TrainingResult(prepared, model, self.task, self.seed, self.oof_folds)
+        spec = _checked_spec(self.model_id, self.task, y, provider=self.provider)
+        with checks.fitting(self.model_id):
+            model = spec.execution.refit(self.model, prepared.train, y)
+        return replace(self, prepared=prepared, model=model)
 
 
-# 保留已有工作流中随任务选择模型的三个名称。
-LINEAR_ITERATIONS = 1000
-ALIASES = {
-    "classification": {
-        "linear": "LogisticRegression",
-        "tree": "DecisionTreeClassifier",
-        "forest": "RandomForestClassifier",
-    },
-    "regression": {
-        "linear": "LinearRegression",
-        "tree": "DecisionTreeRegressor",
-        "forest": "RandomForestRegressor",
-    },
-}
-
-
-def _checked_spec(name, task, y):
+def _checked_spec(name, task, y, *, provider=None):
     # 不同折的训练数据可能包含不同数量的类别。
     target_task = checks.check_classes(y, task)
     spec = models_for(("tabular",)).get(name)
-    checks.check_algorithm(name, spec, task, target_task)
+    checks.check_algorithm(name, spec, task, target_task, provider=provider)
     return spec
-
-
-def _estimator(algorithm, task, y, max_depth, seed):
-    name = ALIASES[task].get(algorithm, algorithm)
-    spec = _checked_spec(name, task, y)
-    options = {}
-    if "random_state" in spec.parameters:
-        options["random_state"] = seed
-    if "max_depth" in spec.parameters:
-        options["max_depth"] = max_depth
-    if algorithm == "linear" and task == "classification":
-        options["max_iter"] = LINEAR_ITERATIONS
-    return spec.cls(**options)
 
 
 def train(
@@ -121,9 +93,14 @@ def train(
     if task == "auto" and getattr(prepared.data, "target", "") == prepared.target:
         task = getattr(prepared.data, "task", "auto")
     task = task_for(y, task)
-    model = _estimator(algorithm, task, y, max_depth, seed)
-    checks.check_kwargs(model, kwargs)
-    with checks.fitting(algorithm):
-        model.set_params(**kwargs)
-        model.fit(prepared.train.to_numpy(), y.to_numpy())
-    return TrainingResult(prepared, model, task, seed, oof_folds)
+    # 快捷名称只在首次训练时解析一次。逐折训练始终使用同一个注册项。
+    model_id = ALIASES[task].get(algorithm, algorithm)
+    spec = _checked_spec(model_id, task, y)
+    with checks.fitting(model_id):
+        model = spec.execution.create(
+            spec, algorithm=algorithm, seed=seed, max_depth=max_depth, kwargs=kwargs
+        )
+        model = spec.execution.fit(model, prepared.train, y)
+    return TrainingResult(
+        prepared, model, task, model_id, spec.provider, seed, oof_folds
+    )
