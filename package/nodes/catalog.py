@@ -5,7 +5,11 @@ from importlib.util import find_spec
 
 from package.shared._error.node import importing_sklearn, unknown_type
 
+from .configure import definition as configure
+from .configure.execute import configure_model
 from .custom import current_pieces
+from .define import definition as define
+from .define.execute import define_model
 from .evaluate import definition as evaluate
 from .evaluate.execute import evaluate_table
 from .export import definition as export
@@ -50,6 +54,8 @@ def _builtins(directory=None, output_directory=None):
             (split, split_table),
             (stack, stack_tables),
             (merge, merge_columns),
+            (define, define_model),
+            (configure, configure_model),
             (train, fit_table),
             (infer, infer_table),
             (predict, predict_table),
@@ -61,9 +67,12 @@ def _builtins(directory=None, output_directory=None):
 def specifications():
     """只列出已安装的拼图。读取声明不运行数据源。"""
     has_sklearn = find_spec("sklearn") is not None
+    fit = train.with_estimators() if has_sklearn else train.SPEC
     for key, (spec, _) in _builtins().items():
-        if key == train.TYPE and has_sklearn:
-            spec = train.with_estimators()
+        if key == train.TYPE:
+            spec = fit
+        elif key == define.TYPE:
+            spec = {**spec, "params": {"algorithm": fit["params"]["algorithm"]}}
         yield key, spec
     for key, piece in current_pieces().items():
         yield key, piece.spec

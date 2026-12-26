@@ -7,6 +7,8 @@
 | 格式 | 示例 |
 |---|---|
 | `Table` | Polars 表格和切片 |
+| `ModelDefinition` | 「选择模型」输出的算法选择，可接「配置模型」或「训练模型」 |
+| `ConfiguredModel` | 「配置模型」输出的算法和参数，可接「训练模型」 |
 | `Matrix` | 二维 NumPy 数组 |
 | `SparseMatrix` | 二维 SciPy 稀疏矩阵 |
 | `Scalar` | 单个数值或文本 |

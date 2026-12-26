@@ -46,6 +46,12 @@
 .fold > .field:last-child { margin-bottom: 4px }
 .incoming { margin-bottom: 14px }
 .tuning { margin-top: 14px }
+.controls > .tuning { margin-top: 0 }
+.model-source { display: grid; gap: 5px; overflow-wrap: anywhere }
+.model-source button { color: var(--accent); background: transparent; border: 0; padding: 2px 0;
+  justify-content: flex-start; text-align: left; font-size: 13px; overflow-wrap: anywhere }
+.model-source button svg { flex: none }
+.model-source [role=alert] { color: #ffb399 }
 .outgoing { margin-top: 10px }
 .out { justify-content: space-between; font-size: 12px; margin: 8px 0; overflow-wrap: anywhere }
 .out code { color: var(--accent); max-width: 60% }
