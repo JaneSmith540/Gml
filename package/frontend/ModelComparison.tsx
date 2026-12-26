@@ -14,7 +14,8 @@ type Score = {
 }
 
 export type Comparison = {
-  task: 'classification' | 'regression'
+  task: string
+  taskLabel: string
   comparable: boolean
   metrics: { key: string; label: string; minimize: boolean }[]
   rows: Score[]
@@ -29,16 +30,15 @@ export function ModelComparison({ comparison, graph }: Props) {
   }
 
   return <div className="model-comparison">
-    {comparison.map(({ task, comparable, metrics, rows }) => {
-      const label = task === 'classification' ? '分类' : '回归'
+    {comparison.map(({ task, taskLabel, comparable, metrics, rows }) => {
       return <section key={task}>
         <div className="comparison-intro">
-          <h2>{label} · {rows.length} 份评估</h2>
+          <h2>{taskLabel} · {rows.length} 份评估</h2>
           {rows.length === 1 ? <p>分类与回归分开显示，请比较同一任务的模型。</p>
             : comparable ? <p>输入、目标列和评估样本一致。↑ 越高越好，↓ 越低越好。</p>
               : <p className="comparison-warning">请先核对数据来源、目标列和分折是否一致，再比较得分。</p>}
         </div>
-        <table aria-label={label + '模型对比'}>
+        <table aria-label={taskLabel + '模型对比'}>
           <thead><tr>
             <th scope="col">模型或预测列<small>评估拼图</small></th>
             <th scope="col">输入 · 目标列<small>评估样本</small></th>

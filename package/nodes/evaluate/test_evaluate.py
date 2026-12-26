@@ -8,9 +8,10 @@ import unittest
 import polars as pl
 
 from package.shared._error import GmlError
+from package.shared.ml.metrics import TASK_METRICS
 
 from .definition import SPEC, TYPE
-from .execute import evaluate_table
+from .execute import Report, evaluate_table
 from .preview import preview
 
 
@@ -24,6 +25,14 @@ class EvaluationInputTests(unittest.TestCase):
             if k != "data"
         }
         self.assertEqual({k: p["default"] for k, p in SPEC["params"].items()}, defaults)
+
+    def test_unsupported_task_cannot_use_regression_scores(self):
+        data = pl.DataFrame({"实际值": [1.5], "预测值": [4.0]})
+        with self.assertRaises(GmlError) as caught:
+            evaluate_table(data, task="forecasting")
+        self.assertEqual(caught.exception.field, "task")
+        with self.assertRaises(GmlError):
+            preview(Report("forecasting", {"rmse": 2.5}, pl.DataFrame()))
 
     def test_input_errors_keep_the_field(self):
         for data, field in (
@@ -58,6 +67,8 @@ class EvaluationTests(unittest.TestCase):
         self.assertAlmostEqual(result.metrics["f1_macro"], (2 / 3 + 4 / 5) / 2)
         self.assertEqual(result.folds["accuracy"].to_list(), [0.0, 1.0])
         page = preview(result, offset=1, limit=1)
+        self.assertEqual(page["summary"], "准确率 75.00%")
+        self.assertCountEqual(result.metrics, TASK_METRICS["classification"])
         self.assertEqual(page["folds"]["total"], 2)
         self.assertEqual(page["folds"]["rows"][0][:3], [2, 3, 1.0])
         self.assertEqual(page["stats"][0], {"label": "准确率", "value": 0.75})
@@ -72,6 +83,9 @@ class EvaluationTests(unittest.TestCase):
         self.assertAlmostEqual(result.metrics["mae"], 2 / 3)
         self.assertAlmostEqual(result.metrics["rmse"], (2 / 3) ** 0.5)
         self.assertAlmostEqual(result.metrics["r2"], -2.0)
+        self.assertCountEqual(result.metrics, TASK_METRICS["regression"])
+        self.assertEqual(preview(result)["summary"], "均方根误差 0.8165")
+        self.assertEqual(result.folds.columns, ["折号", "行数", "mae", "rmse", "r2"])
         self.assertEqual(result.folds["r2"].to_list(), [None, None])
         self.assertEqual(
             evaluate_table(data, task="classification").task, "classification"

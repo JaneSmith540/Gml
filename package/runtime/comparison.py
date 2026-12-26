@@ -4,10 +4,11 @@ import polars as pl
 
 from package.nodes.evaluate.definition import TYPE as EVALUATE
 from package.nodes.evaluate.execute import Report
-from package.nodes.evaluate.preview import preview
 from package.nodes.predict.definition import TYPE as PREDICT
 from package.nodes.split.execute import Split
 from package.nodes.train.definition import TYPE as FIT
+from package.shared.ml.metrics import METRICS
+from package.shared.ml.tasks import EXECUTION_LABELS
 from package.shared.protocol.workflow import ref_id
 from package.shared.training import TrainingResult
 
@@ -56,10 +57,9 @@ def _row(nodes, values, key, report):
 
 def _group(nodes, values, task, reports):
     first = next(iter(reports.values()))
-    labels = preview(first, limit=1)["stats"]
     metrics = [
-        {"key": key, "label": item["label"], "minimize": key in {"mae", "rmse"}}
-        for key, item in zip(first.metrics, labels, strict=True)
+        {"key": key, "label": METRICS[key].label, "minimize": METRICS[key].minimize}
+        for key in first.metrics
     ]
     rows = []
     comparable = len(reports) > 1
@@ -77,7 +77,13 @@ def _group(nodes, values, task, reports):
                 and baseline.equals(samples)
             )
         rows.append(row)
-    return {"task": task, "comparable": comparable, "metrics": metrics, "rows": rows}
+    return {
+        "task": task,
+        "taskLabel": EXECUTION_LABELS[task],
+        "comparable": comparable,
+        "metrics": metrics,
+        "rows": rows,
+    }
 
 
 def compare_reports(graph, results):

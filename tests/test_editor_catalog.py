@@ -51,6 +51,18 @@ class EditorCatalogTests(unittest.TestCase):
         self.assertEqual(field["options"], ["linear", "tree", "forest", *models])
         forest = models["RandomForestClassifier"]
         self.assertEqual(forest["task"], "classification")
+        catalog = field["searchCatalog"]
+        self.assertEqual(catalog["providers"][forest["provider"]], "scikit-learn")
+        self.assertEqual(forest["modalities"], ["tabular"])
+        self.assertEqual(forest["tasks"], ["binary", "multiclass"])
+        self.assertIsNone(catalog["execution"]["forecasting"])
+        for model in models.values():
+            self.assertIn(model["provider"], catalog["providers"])
+            self.assertIn(model["learningMode"], catalog["learningModes"])
+            self.assertTrue(set(model["modalities"]) <= catalog["modalities"].keys())
+            for task in model["tasks"]:
+                self.assertEqual(catalog["execution"][task], model["task"])
+                self.assertTrue(catalog["tasks"][task])
         self.assertIn("rf", forest["aliases"])
         self.assertTrue(forest["maxDepth"])
         self.assertEqual(models["Ridge"]["task"], "regression")

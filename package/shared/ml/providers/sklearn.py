@@ -1,0 +1,147 @@
+"""按需发现适用于单目标表格的 sklearn 模型，提供画布搜索用的名称和类别。"""
+
+from functools import cache
+from inspect import Parameter, signature
+
+from ..._error.node import importing_sklearn
+from ..specs import ModelSpec
+
+# 这些模型的构造签名允许省略参数，实际使用时还需要额外配置。
+_SKIP = {
+    "ClassifierChain",
+    "RegressorChain",
+    "SelfTrainingClassifier",  # 需要基模型
+    "LabelPropagation",
+    "LabelSpreading",  # 将 -1 视为未标注样本
+    "CCA",
+    "PLSCanonical",  # 默认成分数超过单目标允许的上限
+    "RadiusNeighborsClassifier",
+    "RadiusNeighborsRegressor",  # 邻域可能为空
+    "PassiveAggressiveClassifier",
+    "PassiveAggressiveRegressor",  # 1.8 已弃用
+}
+
+_GROUPS = {
+    "calibration": "概率校准",
+    "compose": "目标变换",
+    "cross_decomposition": "交叉分解",
+    "discriminant_analysis": "判别分析",
+    "dummy": "基准模型",
+    "ensemble": "集成学习",
+    "gaussian_process": "高斯过程",
+    "kernel_ridge": "核方法",
+    "linear_model": "线性模型",
+    "naive_bayes": "朴素贝叶斯",
+    "neighbors": "最近邻",
+    "neural_network": "神经网络",
+    "svm": "支持向量机",
+    "tree": "决策树",
+}
+
+# 分类、回归和交叉验证版本共用中文名和搜索词。可用模型由 sklearn 扫描结果决定。
+_NAMES = {
+    "AdaBoost": ("自适应提升", []),
+    "ARDRegression": ("自动相关性确定回归", ["ard"]),
+    "Bagging": ("装袋法", []),
+    "BayesianRidge": ("贝叶斯岭回归", []),
+    "BernoulliNB": ("伯努利朴素贝叶斯", ["bnb"]),
+    "Calibrated": ("概率校准", []),
+    "DecisionTree": ("决策树", ["dt"]),
+    "Dummy": ("基准", []),
+    "ElasticNet": ("弹性网络", ["enet"]),
+    "ExtraTree": ("极端随机树", []),
+    "ExtraTrees": ("极端随机树集成", ["et", "极端随机森林"]),
+    "GaussianNB": ("高斯朴素贝叶斯", ["gnb"]),
+    "GaussianProcess": ("高斯过程", ["gp"]),
+    "GradientBoosting": ("梯度提升树", ["gbdt", "gbm"]),
+    "HistGradientBoosting": ("直方图梯度提升树", ["gbdt", "hgb"]),
+    "Huber": ("胡贝尔", []),
+    "KernelRidge": ("核岭回归", ["krr"]),
+    "KNeighbors": ("K 近邻", ["knn", "k最近邻"]),
+    "Lars": ("最小角回归", []),
+    "Lasso": ("套索回归", []),
+    "LassoLars": ("最小角套索回归", []),
+    "LassoLarsIC": ("按信息准则选择的套索回归", []),
+    "LinearDiscriminantAnalysis": ("线性判别分析", ["lda"]),
+    "LinearRegression": ("线性回归", ["lr", "ols"]),
+    "LinearSVC": ("线性支持向量分类", ["svm"]),
+    "LinearSVR": ("线性支持向量回归", ["svm"]),
+    "LogisticRegression": ("逻辑回归", ["lr", "logit"]),
+    "MLP": ("多层感知机", ["mlp"]),
+    "NearestCentroid": ("最近质心分类", []),
+    "NuSVC": ("ν 支持向量分类", ["svm"]),
+    "NuSVR": ("ν 支持向量回归", ["svm"]),
+    "OrthogonalMatchingPursuit": ("正交匹配追踪", ["omp"]),
+    "Perceptron": ("感知机", []),
+    "PLSRegression": ("偏最小二乘回归", ["pls"]),
+    "QuadraticDiscriminantAnalysis": ("二次判别分析", ["qda"]),
+    "Quantile": ("分位数", []),
+    "RandomForest": ("随机森林", ["rf"]),
+    "RANSAC": ("随机采样一致性", []),
+    "Ridge": ("岭回归", []),
+    "RidgeClassifier": ("岭分类", []),
+    "SGD": ("随机梯度下降", ["sgd"]),
+    "SVC": ("支持向量分类", ["svm"]),
+    "SVR": ("支持向量回归", ["svm"]),
+    "TheilSen": ("泰尔森", []),
+    "TransformedTarget": ("目标变换", []),
+    "Tweedie": ("特威迪", []),
+}
+
+
+def _label(name):
+    key = name.removesuffix("CV")
+    suffix = ""
+    if key not in _NAMES:
+        for ending, label in (("Classifier", "分类"), ("Regressor", "回归")):
+            if key.endswith(ending):
+                key = key.removesuffix(ending)
+                suffix = label
+                break
+    title, aliases = _NAMES.get(key, (key, []))
+    return title + suffix + ("（交叉验证）" if name.endswith("CV") else ""), aliases
+
+
+@cache
+def estimators() -> dict[str, ModelSpec]:
+    """每个进程只扫描一次。缓存类和参数名，每次训练单独创建模型。"""
+    with importing_sklearn():
+        from sklearn.utils import get_tags
+        from sklearn.utils.discovery import all_estimators
+
+    models = {}
+    kinds = {"classifier": "classification", "regressor": "regression"}
+    for name, cls in all_estimators(type_filter=list(kinds)):
+        params = signature(cls).parameters
+        if name in _SKIP or any(p.default is Parameter.empty for p in params.values()):
+            continue
+        tags = get_tags(cls())
+        # 默认标准化会产生负数，回归目标也可以为负。
+        if (
+            tags.input_tags.two_d_array
+            and tags.target_tags.single_output
+            and not tags.input_tags.positive_only
+            and not tags.target_tags.positive_only
+            and tags.estimator_type in kinds
+            and callable(getattr(cls, "predict", None))
+        ):
+            task = kinds[tags.estimator_type]
+            # GML 的表格训练只接收一列目标，即使模型还支持多标签任务。
+            tasks = (task,)
+            if task == "classification":
+                multiclass = tags.classifier_tags and tags.classifier_tags.multi_class
+                tasks = ("binary", "multiclass") if multiclass else ("binary",)
+            label, aliases = _label(name)
+            models[name] = ModelSpec(
+                cls=cls,
+                task=task,
+                parameters=frozenset(params),
+                label=label,
+                aliases=tuple(aliases),
+                group=_GROUPS.get(cls.__module__.split(".")[1], "其他"),
+                provider="sklearn",
+                learning_mode="supervised",
+                modalities=("tabular",),
+                tasks=tasks,
+            )
+    return models

@@ -34,10 +34,16 @@ class ComparisonTests(unittest.TestCase):
         results["b"] = Report("classification", {"accuracy": 1.0}, pl.DataFrame())
         groups = compare_reports(graph, results)
         self.assertEqual([g["task"] for g in groups], ["regression", "classification"])
+        self.assertEqual([g["taskLabel"] for g in groups], ["回归", "分类"])
         self.assertFalse(any(g["comparable"] for g in groups))
         self.assertEqual(
             [m["minimize"] for m in groups[0]["metrics"]], [True, True, False]
         )
+        self.assertEqual(
+            groups[1]["metrics"],
+            [{"key": "accuracy", "label": "准确率", "minimize": False}],
+        )
+        self.assertEqual(groups[0]["metrics"][1]["label"], "均方根误差 RMSE")
         row = groups[0]["rows"][0]
         self.assertIsNone(row["metrics"]["r2"])
         self.assertIsNone(row["model"])

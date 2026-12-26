@@ -1,43 +1,44 @@
 import { Check, ChevronDown, Search, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Param } from './workflow.ts'
-import type { Fields } from './modelFields'
+import { searchAlgorithms } from './algorithmSearch'
+import type { AlgorithmCatalog, Estimator } from './modelFields'
 import './algorithm-picker.css'
-
-export type Estimator = {
-  task: 'classification' | 'regression'
-  group: string
-  aliases: string[]
-  maxDepth: boolean
-  fields: Fields
-}
 
 type Props = Param & {
   id: string
   value: string
   task: string
   estimators: Record<string, Estimator>
+  searchCatalog: AlgorithmCatalog
   save: (value: string) => void
 }
 
-const tasks = { classification: '分类', regression: '回归' }
 // 同一页面的训练拼图共享最近使用记录，不写进工作流。
 let recent: string[] = []
 
-function normalize(text: string) {
-  return text.toLowerCase().replace(/[\s_-]/g, '')
-}
-
-function Choices({ id, value, task, estimators, options, optionLabels, save }: Props) {
+function Choices({ id, value, task, estimators, searchCatalog, options, optionLabels = {}, save }: Props) {
   const input = useRef<HTMLInputElement>(null)
-  const [filter, setFilter] = useState(task)
+  const [filter, setFilter] = useState('')
   const [family, setFamily] = useState('')
   const [query, setQuery] = useState('')
   const [index, highlight] = useState<number>()
-  const label = (key: string) => optionLabels?.[key] ?? key
-  const needle = normalize(query)
-  const available = (options ?? []).filter(key =>
-    !estimators[key] || filter === 'auto' || filter === estimators[key].task)
+  const { modalities, tasks, providers, execution } = searchCatalog
+  // 固定的预测任务限制可用算法，面板里的筛选只在打开期间生效。
+  const models = Object.values(estimators).filter(model => task === 'auto' || task === model.task)
+  const inputs = new Set(models.flatMap(model => model.modalities))
+  const defaultInput = inputs.size === 1 ? [...inputs][0] : ''
+  const [modality, setModality] = useState(defaultInput)
+  const [provider, setProvider] = useState('')
+  const types = Object.keys(execution).filter(key => execution[key] && models.some(model => model.tasks.includes(key)))
+  const available = (options ?? []).filter(key => {
+    const model = estimators[key]
+    if (!model) return !filter && !provider && inputs.size === 1
+    return (task === 'auto' || model.task === task) &&
+      (!modality || model.modalities.includes(modality)) &&
+      (!provider || provider === model.provider) &&
+      (!filter || model.tasks.includes(filter))
+  })
   const families = new Map<string, string[]>()
   for (const key of available) {
     const group = estimators[key]?.group
@@ -48,18 +49,8 @@ function Choices({ id, value, task, estimators, options, optionLabels, save }: P
   }
   const categories = [...families].sort((a, b) => b[1].length - a[1].length)
   const groups = new Map<string, string[]>()
-  if (needle) {
-    // 搜索覆盖全部类别，完整的类名、中文名和缩写优先。
-    const exact: string[] = [], others: string[] = []
-    const words = query.trim().split(/\s+/).map(normalize)
-    for (const key of available) {
-      const model = estimators[key]
-      const names = [key, label(key), ...(model?.aliases ?? [])].map(normalize)
-      const terms = [...names, model?.group, model && tasks[model.task]].join(' ')
-      if (names.includes(needle)) exact.push(key)
-      else if (terms.includes(needle) || words.every(word => terms.includes(word))) others.push(key)
-    }
-    groups.set('搜索结果', [...exact, ...others])
+  if (query.trim()) {
+    groups.set('搜索结果', searchAlgorithms(available, query, optionLabels, estimators, searchCatalog))
   } else if (family) {
     groups.set(family, families.get(family) ?? [])
   } else {
@@ -78,19 +69,29 @@ function Choices({ id, value, task, estimators, options, optionLabels, save }: P
     input.current?.focus()
   }
 
+  function reset() {
+    setModality(defaultInput)
+    setProvider('')
+    setFilter('')
+    browse()
+  }
+
+  const keyword = query.trim().toLowerCase()
+  const unavailable = [
+    ...Object.keys(execution).filter(key => !execution[key]),
+    ...Object.keys(modalities).filter(key => !inputs.has(key)),
+  ]
+  const unsupported = unavailable.find(key => key === keyword || (tasks[key] ?? modalities[key]) === keyword)
   return <>
     <div className="algorithm-header">
       <strong>选择算法</strong>
-      {task === 'auto' ? <div className="algorithm-tasks">
-        {Object.entries({ auto: '全部', ...tasks }).map(([key, text]) =>
-          <button key={key} aria-pressed={filter === key} onClick={() => { setFilter(key); browse('', query) }}>{text}</button>)}
-      </div> : <small>{task === 'classification' ? '分类任务' : '回归任务'}</small>}
+      <small>{keys.filter(key => estimators[key]).length} 个模型</small>
       <button aria-label="关闭算法选择" popoverTarget={id + '-menu'} popoverTargetAction="hide"><X /></button>
     </div>
     <div className="algorithm-search">
       <Search aria-hidden="true" />
       <input autoFocus ref={input} role="combobox" aria-label="搜索算法" autoComplete="off" spellCheck={false}
-        placeholder="搜索算法，例如随机森林、SVM、knn" value={query}
+        placeholder="搜索算法、类别或模型库，例如 sklearn 多分类 rf" value={query}
         aria-expanded="true" aria-autocomplete="list" aria-controls={id + '-list'}
         aria-activedescendant={active ? id + '-' + active : undefined}
         onChange={e => browse('', e.target.value)}
@@ -106,6 +107,26 @@ function Choices({ id, value, task, estimators, options, optionLabels, save }: P
         }} />
       {query && <button aria-label="清空搜索" onClick={() => browse()}><X /></button>}
     </div>
+    <div className="algorithm-filters">
+      <select aria-label="数据模态" value={modality}
+        onChange={event => { setModality(event.target.value); browse('', query) }}>
+        {inputs.size > 1 && <option value="">全部模态</option>}
+        {Object.entries(modalities).map(([key, label]) =>
+          <option key={key} value={key} disabled={!inputs.has(key)}>{label}{!inputs.has(key) && '（暂未支持）'}</option>)}
+      </select>
+      <div className="algorithm-tasks" role="group" aria-label="按任务筛选">
+        {['', ...types].map(key =>
+          <button key={key} aria-pressed={filter === key} onClick={() => { setFilter(key); browse('', query) }}>
+            {key ? tasks[key] : '全部'}
+          </button>)}
+      </div>
+      {Object.keys(providers).length === 1 ? <small>{Object.values(providers)[0]}</small> :
+        <select aria-label="模型库" value={provider}
+          onChange={event => { setProvider(event.target.value); browse('', query) }}>
+          <option value="">全部模型库</option>
+          {Object.entries(providers).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>}
+    </div>
     <div className="algorithm-body">
       <nav aria-label="算法类别">
         <button aria-pressed={!family} onClick={() => browse()}>全部算法</button>
@@ -113,17 +134,20 @@ function Choices({ id, value, task, estimators, options, optionLabels, save }: P
           <button key={name} aria-label={name} aria-pressed={family === name}
             onClick={() => browse(name)}>{name}<small>{items.length}</small></button>)}
       </nav>
-      <div key={JSON.stringify([filter, family, query])} className="algorithm-list" id={id + '-list'} role="listbox" aria-label="可选算法">
+      <div key={JSON.stringify([modality, provider, filter, family, query])} className="algorithm-list" id={id + '-list'} role="listbox" aria-label="可选算法">
         {[...groups].map(([group, items]) => !!items.length && <div key={group} role="group" aria-label={group}>
-          <div className="algorithm-group">{group}{needle && ' · ' + items.length}</div>
+          <div className="algorithm-group">{group}{query.trim() && ' · ' + items.length}</div>
           {items.map(key => <div key={key} id={id + '-' + key} role="option" aria-selected={key === value}
             className={key === active ? 'active' : ''} onClick={() => save(key)}>
-            <div>{label(key)}{estimators[key] && <small>{key}</small>}</div>
+            <div>{optionLabels[key] ?? key}{estimators[key] && <small>{key}</small>}</div>
             {key === value && <Check aria-label="已选" />}
-            <small className={estimators[key]?.task}>{estimators[key] ? tasks[estimators[key].task] : '随任务切换'}</small>
+            <small className={estimators[key]?.task}>{estimators[key] ? estimators[key].tasks.map(t => tasks[t]).join(' · ') : '随任务切换'}</small>
           </div>)}
         </div>)}
-        {!keys.length && <div role="status">没有匹配的算法。<button onClick={() => { setFilter(task); browse() }}>重置筛选</button></div>}
+        {!keys.length && <div role="status">
+          {unsupported ? `暂未支持「${tasks[unsupported] ?? modalities[unsupported]}」。` : '没有匹配的算法。'}
+          <button onClick={reset}>重置筛选</button>
+        </div>}
       </div>
     </div>
   </>
@@ -131,6 +155,7 @@ function Choices({ id, value, task, estimators, options, optionLabels, save }: P
 
 export function AlgorithmPicker(props: Props) {
   const { id, value, task, estimators, optionLabels, save } = props
+  const { tasks } = props.searchCatalog
   const menu = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const selected = estimators[value]
@@ -147,7 +172,7 @@ export function AlgorithmPicker(props: Props) {
       onToggle={e => setOpen(e.newState === 'open')} onKeyDown={e => e.stopPropagation()}>
       {open && <Choices {...props} save={choose} />}
     </div>
-    {selected && <small>{tasks[selected.task]} · {value}</small>}
+    {selected && <small>{selected.tasks.map(key => tasks[key]).join(' · ')} · {value}</small>}
     {selected && task !== 'auto' && task !== selected.task &&
       <small role="alert">当前算法仅适用于{tasks[selected.task]}任务，请更换算法或预测任务。</small>}
   </>

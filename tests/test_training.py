@@ -1,9 +1,11 @@
 """训练模型可以直接接表，也可接已经处理的切片。"""
 
+from dataclasses import replace
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from package.runtime.engine import run
 from package.shared._error import NodeError
@@ -87,6 +89,25 @@ class TrainingFlowTests(unittest.TestCase):
             rows = run(graph, target="fit.predictions")
             columns = [c for c in rows.columns if c.startswith("概率_")]
             self.assertEqual(len(columns), 3 if enabled else 0)
+
+    def test_binary_only_registration_rejects_multiclass_data(self):
+        import polars as pl
+
+        from package.shared._error import GmlError
+        from package.shared.ml.registry import models_for
+        from package.shared.training import train
+
+        name = "DecisionTreeClassifier"
+        spec = replace(models_for(("tabular",))[name], tasks=("binary",))
+        graph = _training_graph("load_iris", algorithm=name)
+        with patch("package.shared.training.models_for", return_value={name: spec}):
+            with self.assertRaisesRegex(NodeError, "多分类") as caught:
+                run(graph, target="fit")
+            data = pl.DataFrame({"x": [1, 2, 3], "y": [0, 1, 2]})
+            two = train(data.head(2), target="y", task="classification", algorithm=name)
+            with self.assertRaisesRegex(GmlError, "多分类"):
+                two.refit(data, data.head(1))
+        self.assertEqual(caught.exception.field, "algorithm")
 
     def test_unknown_or_incompatible_algorithm_points_to_train_node(self):
         for name in ("MissingClassifier", "Ridge"):

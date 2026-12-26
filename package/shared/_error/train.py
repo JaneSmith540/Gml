@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 
+from ..ml.tasks import EXECUTION_LABELS, TASKS
 from .base import GmlError
 from .parameters import check_integer
 from .tasks import check_task
@@ -27,15 +28,15 @@ def check_options(algorithm, seed, max_depth, task, target, kwargs):
         )
 
 
-def check_algorithm(name, spec, task):
+def check_algorithm(name, spec, task, target_task):
     if spec is None:
         raise GmlError(
             "INVALID_ALGORITHM",
             f"当前 sklearn 环境不支持「{name}」。请从算法列表中重新选择。",
             field="algorithm",
         )
-    if spec.task != task:
-        label = "分类" if task == "classification" else "回归"
+    if spec.task != task or target_task not in spec.tasks:
+        label = EXECUTION_LABELS[task] if spec.task != task else TASKS[target_task].label
         raise GmlError(
             "ALGORITHM_TASK_MISMATCH",
             f"「{name}」不适用于{label}。请选择{label}算法，或检查「预测任务」。",
@@ -67,12 +68,16 @@ def check_labels(prepared):
 
 
 def check_classes(y, task):
-    if task == "classification" and y.n_unique() < 2:
+    if task != "classification":
+        return task
+    count = y.n_unique()
+    if count < 2:
         raise GmlError(
             "ONLY_ONE_CLASS",
             "训练数据只有一个类别。请调整划分或补充其他类别的样本。",
             port="data",
         )
+    return "binary" if count == 2 else "multiclass"
 
 
 def check_kwargs(model, kwargs):

@@ -1,5 +1,7 @@
 """「评估模型」可使用已有预测结果，也可接入用户自己的表。"""
 
+from package.shared.ml.tasks import task_field
+
 TYPE = "table.Evaluate@1"
 SPEC = {
     "label": "评估模型",
@@ -10,17 +12,7 @@ SPEC = {
     "output": "Report",
     "outputLabel": "评估结果",
     "params": {
-        "task": {
-            "label": "预测任务",
-            "kind": "choice",
-            "default": "auto",
-            "options": ["auto", "classification", "regression"],
-            "optionLabels": {
-                "auto": "自动判断",
-                "classification": "分类",
-                "regression": "回归",
-            },
-        },
+        "task": task_field(),
         "actual": {"label": "实际值列", "kind": "column", "default": "实际值"},
         "predicted": {"label": "预测值列", "kind": "column", "default": "预测值"},
     },

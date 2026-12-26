@@ -1,5 +1,7 @@
 """「划分数据」的两张切片均可继续作为表格使用。"""
 
+from package.shared.ml.tasks import task_field
+
 TYPE = "table.Split@1"
 SPEC = {
     "label": "划分数据",
@@ -59,17 +61,7 @@ SPEC = {
             "default": "",
             "optionLabels": {"": "不指定目标列"},
         },
-        "task": {
-            "label": "预测任务",
-            "kind": "choice",
-            "default": "auto",
-            "options": ["auto", "classification", "regression"],
-            "optionLabels": {
-                "auto": "自动判断",
-                "classification": "分类",
-                "regression": "回归",
-            },
-        },
+        "task": task_field(),
         "exclude": {
             "label": "移除的列",
             "kind": "text",
