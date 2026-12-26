@@ -53,7 +53,19 @@ class SaveTests(unittest.TestCase):
         self.assertEqual(metadata["files"], ["model.joblib", "preprocessor.joblib"])
         self.assertEqual(metadata["train_rows"], 150)
         restored = load_model(first)
+        self.assertEqual(metadata["model_id"], "LogisticRegression")
+        self.assertEqual(metadata["provider"], "sklearn")
+        self.assertEqual(restored.model_id, metadata["model_id"])
+        self.assertEqual(restored.provider, metadata["provider"])
         self.assertTrue(infer_table(new, restored).equals(infer_table(new, model)))
+
+        # 模拟未记录注册信息的存档，直接用保存的模型推理。
+        del restored.model_id, restored.provider
+        with TemporaryDirectory() as folder:
+            legacy = load_model(save_model(restored, directory=folder))
+        self.assertIsNone(legacy.model_id)
+        self.assertIsNone(legacy.provider)
+        self.assertTrue(infer_table(new, legacy).equals(infer_table(new, model)))
         rules = load_preprocessor(second)
         self.assertTrue(rules.transform(new).equals(model.preprocessor.transform(new)))
         with self.assertRaises(GmlError):

@@ -39,7 +39,7 @@ def _sources():
             "table_preview tasks training validation"
         ),
         "shared/ml": "__init__ metrics modalities registry specs tasks",
-        "shared/ml/providers": "__init__ sklearn",
+        "shared/ml/providers": "__init__ sklearn sklearn_fields",
         "shared/protocol": "__init__ data model ports workflow",
         "shared/_error": (
             "__init__ base bundle custom data_contract evaluate export expression "
@@ -59,7 +59,6 @@ def _sources():
             yield f"package/nodes/{node}/{module}.py"
     yield "package/nodes/sklearn/table.py"
     yield "package/nodes/split/folds.py"
-    yield "package/nodes/train/parameters.py"
 
 
 def _check_graph(graph):

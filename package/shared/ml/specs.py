@@ -1,11 +1,29 @@
 """声明模型支持的输入组合和任务，不保存已拟合的实例。"""
 
 from dataclasses import dataclass
+from typing import Protocol
+
+
+class ModelExecution(Protocol):
+    """模型库负责构造和拟合。传入处理后的特征表和目标列，由模型库转换格式。"""
+
+    def fields(self, spec: "ModelSpec") -> dict: ...
+
+    def create(
+        self, spec: "ModelSpec", *, algorithm, seed, max_depth, kwargs
+    ) -> object: ...
+
+    def fit(self, model, x, y) -> object: ...
+
+    def refit(self, model, x, y) -> object:
+        """保留配置，返回独立拟合的新模型，不修改传入的实例。"""
+        ...
 
 
 @dataclass(frozen=True)
 class ModelSpec:
     cls: type
+    execution: ModelExecution
     task: str  # table.Fit@1 运行时使用的任务名
     parameters: frozenset[str]
     label: str

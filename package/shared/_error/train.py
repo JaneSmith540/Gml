@@ -8,6 +8,12 @@ from .parameters import check_integer
 from .tasks import check_task
 
 
+# 这几项需要另一个估计器或特殊对象，不能由参数表单提供。
+UNSUPPORTED_ARGUMENTS = frozenset(
+    {"estimator", "regressor", "transformer", "solver_options"}
+)
+
+
 def check_options(algorithm, seed, max_depth, task, target, kwargs):
     if not isinstance(algorithm, str) or not algorithm:
         raise GmlError(
@@ -28,15 +34,17 @@ def check_options(algorithm, seed, max_depth, task, target, kwargs):
         )
 
 
-def check_algorithm(name, spec, task, target_task):
-    if spec is None:
+def check_algorithm(name, spec, task, target_task, *, provider=None):
+    if spec is None or (provider is not None and spec.provider != provider):
         raise GmlError(
             "INVALID_ALGORITHM",
-            f"当前 sklearn 环境不支持「{name}」。请从算法列表中重新选择。",
+            f"当前模型库不支持「{name}」。请从算法列表中重新选择。",
             field="algorithm",
         )
     if spec.task != task or target_task not in spec.tasks:
-        label = EXECUTION_LABELS[task] if spec.task != task else TASKS[target_task].label
+        label = (
+            EXECUTION_LABELS[task] if spec.task != task else TASKS[target_task].label
+        )
         raise GmlError(
             "ALGORITHM_TASK_MISMATCH",
             f"「{name}」不适用于{label}。请选择{label}算法，或检查「预测任务」。",
@@ -83,7 +91,7 @@ def check_classes(y, task):
 def check_kwargs(model, kwargs):
     supported = model.get_params(deep=False)
     for key in kwargs:
-        if key in {"estimator", "regressor", "transformer", "solver_options"}:
+        if key in UNSUPPORTED_ARGUMENTS:
             raise GmlError(
                 "UNSUPPORTED_MODEL_ARGUMENT",
                 f"「额外模型参数」不支持指定「{key}」。请移除该参数。",
@@ -101,6 +109,8 @@ def check_kwargs(model, kwargs):
 def fitting(algorithm):
     try:
         yield
+    except GmlError:
+        raise
     except (TypeError, ValueError, OverflowError) as exc:
         raise GmlError(
             "FIT_FAILED",

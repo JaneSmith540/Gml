@@ -4,7 +4,42 @@ from functools import cache
 from inspect import Parameter, signature
 
 from ..._error.node import importing_sklearn
+from ..._error.train import UNSUPPORTED_ARGUMENTS, check_kwargs
 from ..specs import ModelSpec
+from .sklearn_fields import parameter_fields
+
+LINEAR_ITERATIONS = 1000
+
+
+class SklearnExecution:
+    """把表格训练的公共选项转换成 sklearn 的构造参数。"""
+
+    def fields(self, spec):
+        return parameter_fields(spec.cls)
+
+    def create(self, spec, *, algorithm, seed, max_depth, kwargs):
+        options = {}
+        if "random_state" in spec.parameters:
+            options["random_state"] = seed
+        if "max_depth" in spec.parameters:
+            options["max_depth"] = max_depth
+        if algorithm == "linear" and spec.task == "classification":
+            options["max_iter"] = LINEAR_ITERATIONS
+        model = spec.cls(**options)
+        check_kwargs(model, kwargs)
+        return model.set_params(**kwargs)
+
+    def fit(self, model, x, y):
+        return model.fit(x.to_numpy(), y.to_numpy())
+
+    def refit(self, model, x, y):
+        with importing_sklearn():
+            from sklearn.base import clone
+
+        return self.fit(clone(model), x, y)
+
+
+_EXECUTION = SklearnExecution()
 
 # 这些模型的构造签名允许省略参数，实际使用时还需要额外配置。
 _SKIP = {
@@ -134,8 +169,9 @@ def estimators() -> dict[str, ModelSpec]:
             label, aliases = _label(name)
             models[name] = ModelSpec(
                 cls=cls,
+                execution=_EXECUTION,
                 task=task,
-                parameters=frozenset(params),
+                parameters=frozenset(params) - UNSUPPORTED_ARGUMENTS,
                 label=label,
                 aliases=tuple(aliases),
                 group=_GROUPS.get(cls.__module__.split(".")[1], "其他"),
