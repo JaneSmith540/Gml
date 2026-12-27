@@ -15,7 +15,6 @@
 }
 @media (max-width: 520px) {
   .header button { padding-inline: 6px }
-  .header button:is([aria-label="Python"], [aria-label="JSON"]) svg { display: none }
 }
 .board:has(.gml-result) .counter { bottom: calc(var(--result-height) + 23px) }
 .board:has(.gml-result) .unlink { bottom: calc(var(--result-height) + 20px) }

@@ -1,6 +1,8 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 chcp 65001 >nul
+set "GML_PROJECT="
+if not "%~1"=="" set "GML_PROJECT=%~f1\."
 pushd "%~dp0.." || goto error
 set "PYTHONUTF8=1"
 set "GML_PYTHON=%CD%\.venv\Scripts\python.exe"
@@ -52,10 +54,15 @@ call npm.cmd --prefix package/frontend run build -- --manifest || goto failed
 echo 正在启动 GML，请保留此窗口。
 set "PORT=8769"
 "%GML_PYTHON%" -c "import socket; socket.socket().bind(('127.0.0.1', %PORT%))" 2>nul || (
-    echo 端口 8769 不可用，将使用其他端口。要查看原来的草稿，请回到原地址。
+    echo 端口 8769 不可用，将使用其他端口。
+    if not defined GML_PROJECT echo 要查看浏览器中的草稿，请回到原地址。
     set "PORT=0"
 )
-"%GML_PYTHON%" -m package.runtime --open --port %PORT% || goto failed
+if defined GML_PROJECT (
+    "%GML_PYTHON%" -m package.runtime --open --port %PORT% --project-dir "%GML_PROJECT%" || goto failed
+) else (
+    "%GML_PYTHON%" -m package.runtime --open --port %PORT% || goto failed
+)
 popd
 exit /b 0
 

@@ -1,6 +1,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+.gml/
 .ruff_cache/
 .pytest_cache/
 .env

@@ -1,5 +1,6 @@
 """用同一个本机地址提供画布和工作流请求。"""
 
+from contextlib import ExitStack
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -14,16 +15,18 @@ from uuid import uuid4
 from package.nodes.custom import load_pieces, use_pieces
 from package.nodes.editor import editor_catalog
 from package.shared._error import http as checks
+from package.shared._error.project import require_project
 from package.shared._error.files import check_table_name
 from package.shared.protocol.workflow import as_object, decode
 
 from .bundle import build_bundle
 from .kernel import LocalKernel
 from .column_hints import infer_columns
+from .project import Project
 from .python_view import generate_python, parse_python
 
 
-def _assets(root, token, upload, output, pieces):
+def _assets(root, token, upload, output, pieces, project):
     # 只从构建目录预载页面和前端资源，请求路径不参与文件系统寻址。
     index = root / "index.html"
     checks.check_static(index)
@@ -32,6 +35,10 @@ def _assets(root, token, upload, output, pieces):
         catalog = editor_catalog((kind, piece.spec) for kind, piece in pieces.items())
         content = escape(json.dumps(catalog, allow_nan=False), quote=True)
         meta += f'<meta name="gml-pieces" content="{content}">'
+    if project:
+        meta += (
+            f'<meta name="gml-project" content="{escape(project.name, quote=True)}">'
+        )
     if upload:
         meta += '<meta name="gml-upload" content="enabled">'
     if output:
@@ -51,13 +58,19 @@ def _assets(root, token, upload, output, pieces):
 class _Server(ThreadingHTTPServer):
     kernel = None
     uploads = None
+    project = None
+    upload_directory = None
 
     def server_close(self):
         super().server_close()
-        if self.kernel is not None:
-            self.kernel.close()
-        if self.uploads is not None:
-            self.uploads.cleanup()
+        try:
+            if self.kernel is not None:
+                self.kernel.close()
+            if self.uploads is not None:
+                self.uploads.cleanup()
+        finally:
+            if self.project is not None:
+                self.project.close()
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -98,6 +111,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self._upload()
                 return
             if self.path not in (
+                "/api/project/load",
+                "/api/project/save",
                 "/api/run",
                 "/api/run-all",
                 "/api/columns",
@@ -129,7 +144,19 @@ class _Handler(BaseHTTPRequestHandler):
                 self._download("save", payload, "application/zip", "artifact.zip")
                 return
             # 草稿转换只读拼图声明，独立于内核的运行状态和最近一次结果。
-            if self.path == "/api/python/generate":
+            if self.path == "/api/project/load":
+                require_project(self.server.project)
+                as_object(payload, "打开项目草稿", {"workspace"})
+                response = self.server.project.drafts.load(payload.get("workspace"))
+            elif self.path == "/api/project/save":
+                require_project(self.server.project)
+                as_object(payload, "保存项目草稿", {"workspace", "revision", "graph"})
+                response = self.server.project.drafts.save(
+                    payload.get("workspace"),
+                    payload.get("revision"),
+                    payload.get("graph"),
+                )
+            elif self.path == "/api/python/generate":
                 as_object(payload, "生成请求", {"graph"})
                 response = {"source": generate_python(payload.get("graph"))}
             elif self.path == "/api/python/parse":
@@ -174,10 +201,10 @@ class _Handler(BaseHTTPRequestHandler):
         length = checks.body_length(
             self.headers, "application/octet-stream", 128 * 1024**2
         )
-        checks.check_upload(self.server.uploads is not None, length)
+        checks.check_upload(self.server.upload_directory is not None, length)
         name = unquote(self.headers.get("X-GML-File", ""))
         check_table_name(name)
-        root = Path(self.server.uploads.name)
+        root = self.server.upload_directory
         # 为每次选择生成独立文件名，防止同名表格改变其他拼图读取的内容。
         stored = f"{uuid4().hex[:12]}-{name}"
         with TemporaryDirectory(dir=root) as staging:
@@ -198,6 +225,7 @@ def create_server(
     directory=None,
     output_directory=None,
     pieces_directory=None,
+    project_directory=None,
     static=None,
     timeout=300,
 ):
@@ -213,19 +241,29 @@ def create_server(
         pieces_directory = os.environ.get("GML_PIECES_DIR") or None
     pieces = load_pieces(checks.directory(pieces_directory, "自定义拼图目录"))
     token = secrets.token_urlsafe(32)
-    assets = _assets(root, token, directory is None, output is not None, pieces)
-    server = _Server(("127.0.0.1", port), _Handler)
-    server.token = token
-    server.pieces = pieces
-    server.assets = assets
-    server.uploads = (
-        TemporaryDirectory(prefix="gml-data-") if directory is None else None
-    )
-    server.kernel = LocalKernel(
-        directory=directory or server.uploads.name,
-        output_directory=output,
-        timeout=timeout,
-        pieces=pieces,
-    )
-    server.address = f"127.0.0.1:{server.server_port}"
-    return server
+    folder = checks.directory(project_directory, "项目目录")
+    with ExitStack() as startup:
+        server = _Server(("127.0.0.1", port), _Handler)
+        startup.callback(server.server_close)
+        server.token = token
+        server.pieces = pieces
+        project = server.project = Project(folder) if folder else None
+        server.assets = _assets(
+            root, token, directory is None, output is not None, pieces, project
+        )
+        if directory is None:
+            if project:
+                server.upload_directory = project.uploads
+            else:
+                server.uploads = TemporaryDirectory(prefix="gml-data-")
+                server.upload_directory = Path(server.uploads.name)
+        server.kernel = LocalKernel(
+            directory=directory or server.upload_directory,
+            output_directory=output,
+            timeout=timeout,
+            pieces=pieces,
+            project_objects=project.objects if project else None,
+        )
+        server.address = f"127.0.0.1:{server.server_port}"
+        startup.pop_all()
+        return server

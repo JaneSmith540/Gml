@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { projectName } from './runtime'
 import { Boxes, BrainCircuit, Check, Database, GripVertical, LocateFixed, Pencil, Plus, Search, X } from 'lucide-react'
 import { mirrorEntry, mirrorKind, objectFamilies, objectLabel, objectVersion, type ObjectEntry } from './objectRefs'
 import type { Block, Workflow } from './workflow'
@@ -119,7 +120,9 @@ export function ObjectShelf({ objects, busy, enabled, error, rename, add, close 
           </div>
         })}
     </div>
-    <footer>拖出版本添加镜像 · 选中后按 F2 改名<br />重启内核会保留对象，停止工作台服务会清空。</footer>
+    <footer>拖出版本添加镜像 · 选中后按 F2 改名<br />
+      {projectName ? <>对象保存在项目「{projectName}」中。</> : '重启内核会保留对象，停止工作台服务会清空。'}
+    </footer>
   </aside>
 }
 
