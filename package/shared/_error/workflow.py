@@ -183,6 +183,16 @@ def _check_interface(interface, path, members):
                 check_name(label, field)
 
 
+def invalid_model_output(key, group):
+    raise GmlError(
+        "INVALID_MODEL_OUTPUT",
+        f"组合「{group['name']}」的自定义模型出口必须来自组内已公开的训练模型。"
+        "请逐层公开模型出口，或取消指定。",
+        field=f"groups.{key}.modelOutput",
+        node_id=key,
+    )
+
+
 def check_groups(groups, nodes):
     """检查组合层级和接口引用，不加载拼图声明或改变实际的连线。"""
     as_object(groups, "groups")
@@ -203,7 +213,11 @@ def check_groups(groups, nodes):
                 field=path,
                 node_id=key,
             )
-        as_object(group, path, {"name", "x", "y", "members", "interface", "call"})
+        as_object(
+            group,
+            path,
+            {"name", "x", "y", "members", "interface", "call", "modelOutput"},
+        )
         check_name(group.get("name"), f"{path}.name")
         check_position(group, path)
         members = group.get("members")

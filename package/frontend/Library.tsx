@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { Puzzle, Search, Trash2, X } from 'lucide-react'
 import type { Catalog, Definition, Workflow } from './workflow'
+import { mirrorKind } from './objectRefs'
 import { PieceIcon } from './PieceCard'
 
 const PieceDesigner = lazy(() => import('./PieceDesigner').then(module => ({ default: module.PieceDesigner })))
@@ -42,7 +43,7 @@ export function Library({ catalog, definitions, add, remove, close }: {
   const entries = Object.entries({
     group: { label: '组合拼图', category: '画布', description: '双击进入子画布（画中画），添加并封装拼图。' },
     ...catalog,
-  }).filter(([type, piece]) =>
+  }).filter(([type, piece]) => !mirrorKind(type) &&
     [type, piece.label, piece.category, piece.description].join(' ').toLowerCase().includes(text))
   return <aside className="library" aria-label="拼图库">
     <div className="row"><strong>拼图库</strong>

@@ -15,6 +15,7 @@ __all__ = [
     "check_fields",
     "check_graph_size",
     "decode",
+    "group_output_public",
     "ref_id",
     "validate_graph",
 ]
@@ -57,6 +58,53 @@ def ref_id(ref: str) -> str:
     return ref.partition(".")[0]
 
 
+def _output_targets(ref, nodes):
+    # 与画布相同，训练拼图的默认出口是模型，接到「预测验证集」时读取预测表。
+    owner = ref_id(ref)
+    training = nodes[owner]["type"] == "table.Fit@1"
+    for key, node in nodes.items():
+        for port, value in node.get("inputs", {}).items():
+            for item in value if isinstance(value, list) else [value]:
+                if ref_id(item) != owner:
+                    continue
+                name = item.partition(".")[2] or ("fitted" if training else "output")
+                if (
+                    training
+                    and name == "fitted"
+                    and node["type"] == "table.Predict@1"
+                    and port == "data"
+                ):
+                    name = "predictions"
+                if ref == f"{owner}.{name}":
+                    yield key
+
+
+def group_output_public(key, ref, groups, nodes, descendants=None):
+    """检查出口在本层及其内部各层是否公开。传入的组合层级必须已通过校验。"""
+    if descendants is None:
+        descendants = errors.check_groups(groups, nodes)
+    owner = ref_id(ref)
+    if owner not in nodes or owner not in descendants[key]:
+        return False
+    targets = set(_output_targets(ref, nodes))
+    for layer in descendants[key] & groups.keys():
+        if owner not in descendants[layer]:
+            continue
+        group = groups[layer]
+        outputs = group.get("interface", {}).get("outputs", {})
+        # 空闲出口、跨层接线和明确选出的模型都对外可见。上层不能绕过内层隐藏设置。
+        if ref in outputs:
+            if outputs[ref] is None:
+                return False
+        elif (
+            targets
+            and targets <= descendants[layer]
+            and group.get("modelOutput") != ref
+        ):
+            return False
+    return True
+
+
 def _dependencies(key, node, nodes):
     errors.check_node_id(key)
     path = f"nodes.{key}"
@@ -97,6 +145,19 @@ def _validate_body(graph, *, draft, target=None, snapshot=False):
         as_object(point, f"layout.{key}", {"x", "y"}, node_id=key)
         errors.check_position(point, f"layout.{key}", node_id=key)
     subtrees = errors.check_groups(graph["groups"], nodes) if "groups" in graph else {}
+
+    groups = graph.get("groups", {})
+    for key, group in groups.items():
+        if "modelOutput" not in group:
+            continue
+        ref = group["modelOutput"]
+        if (
+            not isinstance(ref, str)
+            or ref.partition(".")[2] != "fitted"
+            or nodes.get(ref_id(ref), {}).get("type") != "table.Fit@1"
+            or not group_output_public(key, ref, groups, nodes, subtrees)
+        ):
+            errors.invalid_model_output(key, group)
 
     with errors.checking_cycles():
         return list(TopologicalSorter(dependencies).static_order()), subtrees

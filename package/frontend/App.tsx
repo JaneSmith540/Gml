@@ -2,7 +2,7 @@ import { useCanvasHistory } from './useCanvasHistory'
 import { editingText, useCanvasClipboard } from './useCanvasClipboard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
-import { Braces, Check, Group, Code2, CopyPlus, FileArchive, Folder, Play, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
+import { Boxes, Braces, Check, Group, Code2, CopyPlus, FileArchive, Folder, Play, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
 import { addPiece, copyPieces, pastePieces } from './selection'
 import { detach, publish, removeDefinition, switchVersion } from './definitions'
 import { canvasView } from './canvasView'
@@ -13,6 +13,8 @@ import { downloadBundle, useRuntime } from './runtime'
 import { Board } from './Board'
 import { BoardMenu, type MenuLocation } from './BoardMenu'
 import { WorkflowPanel, type Language } from './WorkflowPanel'
+import { ObjectShelf, MirrorDetails } from './ObjectShelf'
+import { displayGraph, mirrorEntry, mirrorKind, objectVersion } from './objectRefs'
 import { Library } from './Library'
 import { Inspector } from './Inspector'
 import { starter, title, type Start } from './starter'
@@ -51,7 +53,7 @@ function Workspace({ catalog, start, switchTo }: Props) {
   const [initial] = useState(() => openDraft(catalog, start))
   const [saved, setSaved] = useState(initial.writable)
   const [editing, setEditing] = useState<Language>()
-  const [library, showLibrary] = useState<boolean | Point>(false)
+  const [library, showLibrary] = useState<boolean | Point | 'objects'>(false)
   const [menu, openMenu] = useState<MenuLocation>()
   const rename = useRef<HTMLInputElement>(null)
   const [notice, warn] = useState('')
@@ -59,14 +61,16 @@ function Workspace({ catalog, start, switchTo }: Props) {
   const { screenToFlowPosition, fitView } = useReactFlow()
   const { graph, selected, select, navigate, scope, move, apply, canUndo, canRedo } = useCanvasHistory(initial.graph, catalog, warn)
   const runtime = useRuntime(start, graph)
+  const display = useMemo(() => displayGraph(graph, runtime.objects), [graph, runtime.objects])
   const [packing, setPacking] = useState(false)
   const locked = Boolean(editing) || runtime.busy || packing
   const hasPanel = Boolean(runtime.result)
   function resultName(ref: string) {
     const [key, output] = ref.split('.')
-    const source = graph.nodes[key]
+    const source = display.nodes[key]
     const piece = catalog[source.type]
-    return [title(source, piece), piece.outputLabels[output]].filter(Boolean).join(' · ')
+    const item = mirrorEntry(source, runtime.objects)
+    return [title(source, piece), item && objectVersion(item), piece.outputLabels[output]].filter(Boolean).join(' · ')
   }
   function runAll() {
     const exports = Object.values(graph.nodes).filter(node => node.type === 'table.Export@1')
@@ -98,7 +102,16 @@ function Workspace({ catalog, start, switchTo }: Props) {
     return () => cancelAnimationFrame(frame)
   }, [hasPanel, fitView, editing])
   const edges = useMemo(() => links(graph, catalog), [graph, catalog])
-  const view = useMemo(() => canvasView(graph, catalog, edges, scope), [graph, catalog, edges, scope])
+  const view = useMemo(() => {
+    const view = canvasView(display, catalog, edges, scope)
+    for (const card of view.cards.values()) {
+      if (!mirrorKind(card.type)) continue
+      const item = mirrorEntry(display.nodes[card.id], runtime.objects)
+      card.mirror = item ? '镜像 · ' + objectVersion(item) : '对象不可用'
+      card.summary = card.mirror
+    }
+    return view
+  }, [display, catalog, edges, scope, runtime.objects])
   const parent = useMemo(() => parents(graph), [graph])
   const path = useMemo(() => {
     const keys: string[] = []
@@ -118,6 +131,13 @@ function Workspace({ catalog, start, switchTo }: Props) {
   // 封装、解封或粘贴后，可见端口数量会变化。按目标画布的实际卡片大小预留位置。
   function measure(next: Workflow, level?: string) {
     return next === graph && level === scope ? view.cards : canvasView(next, catalog, links(next, catalog), level).cards
+  }
+
+  function locateObject(key: string) {
+    openCanvas(parent.get(key), key)
+    requestAnimationFrame(() => {
+      void fitView({ nodes: [{ id: key }], maxZoom: 1.15, duration: 200 })
+    })
   }
 
   function editDefinition(update: () => Workflow) {
@@ -215,7 +235,12 @@ function Workspace({ catalog, start, switchTo }: Props) {
     const rect = board.current!.getBoundingClientRect()
     const center = screenToFlowPosition({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 })
     try {
-      const next = addPiece(graph, catalog, type, center, block ? id : undefined, at, scope, measure)
+      const mirror = type.startsWith('mirror:')
+      const item = mirror ? runtime.objects.find(entry => entry.id === type.slice(7)) : undefined
+      if ((mirror && !item) || mirrorKind(type)) throw Error('请从当前工作流的对象栏选择一个版本。')
+      const piece = item ? (item.kind === 'model' ? 'object.Model@1' : 'object.Data@1') : type
+      const next = addPiece(graph, catalog, piece, center, block ? id : undefined, at, scope, measure)
+      if (item) next.graph.nodes[next.id].params = { object_id: item.id }
       apply(next.graph, [next.id])
       showLibrary(false)
     } catch (e) { warn((e as Error).message) }
@@ -280,7 +305,12 @@ function Workspace({ catalog, start, switchTo }: Props) {
             run={id && block && runtime.enabled && !runtime.busy ? () => { warn(''); void runtime.run(id) } : undefined}
             undo={canUndo ? () => move(-1) : undefined} redo={canRedo ? () => move(1) : undefined} />}
           <div className="toolbar">
-            <button className="primary" onClick={() => showLibrary(!library)}><Plus />添加拼图</button>
+            <button className="primary" onClick={() => showLibrary(!library || library === 'objects')}><Plus />添加拼图</button>
+            <button className="object-toggle" aria-label="对象栏" aria-pressed={library === 'objects'}
+              title="从数据或已训练模型添加镜像" onClick={() => {
+                if (library !== 'objects' && !runtime.busy) void runtime.refresh()
+                showLibrary(library === 'objects' ? false : 'objects')
+              }}><Boxes /><span>对象栏</span></button>
             <button disabled={!canUndo} aria-label="撤销" title="撤销 Ctrl+Z" onClick={() => move(-1)}><Undo2 /></button>
             <button disabled={!canRedo} aria-label="重做" title="重做 Ctrl+Shift+Z" onClick={() => move(1)}><Redo2 /></button>
             {selected.length > 0 && <button aria-label="创建副本" title="创建副本 Ctrl+D" onClick={duplicate}><CopyPlus /></button>}
@@ -297,7 +327,9 @@ function Workspace({ catalog, start, switchTo }: Props) {
               : selected.length > 1 && <strong>已选 {selected.length} 块 · </strong>}
             {view.ids.length} 块拼图 · {view.wires.length} 条连线
           </span>
-          {library && <Library catalog={catalog} definitions={graph.definitions}
+          {library === 'objects' ? <ObjectShelf objects={runtime.objects} busy={runtime.busy}
+            enabled={runtime.enabled} error={runtime.objectError} rename={runtime.renameObject}
+            add={add} close={() => showLibrary(false)} /> : library && <Library catalog={catalog} definitions={graph.definitions}
             remove={key => editDefinition(() => removeDefinition(graph, key))} close={() => showLibrary(false)}
             add={type => add(type, typeof library === 'object' ? library : undefined)} />}
           {runtime.result && <ResultPanel key={runtime.result.runId} graph={graph} result={runtime.result} name={resultName(runtime.result.target)}
@@ -316,10 +348,13 @@ function Workspace({ catalog, start, switchTo }: Props) {
           rename={rename} enter={member => openCanvas(id, member)} ungroup={unwrap} close={() => select([])}
           busy={runtime.busy} workspace={runtime.enabled ? start : undefined} changeMember={changeMember}
           change={(patch, onError) => apply({ ...graph, groups: { ...graph.groups, [id]: { ...group, ...patch } } }, undefined, onError)} />}
-        {id && block && <Inspector duplicate={duplicate} select={key => {
-          openCanvas(parent.get(key), key)
-          requestAnimationFrame(() => document.getElementById('param-' + key + '-target')?.scrollIntoView({ block: 'center' }))
-        }} key={id} id={id} workspace={start} catalog={catalog} graph={graph} view={view} rename={rename}
+        {id && block && <Inspector duplicate={duplicate}
+          mirror={mirrorKind(block.type) ? <MirrorDetails graph={graph} id={id} objects={runtime.objects}
+            choose={patch => changeMember(id, patch)} locate={locateObject} /> : undefined}
+          select={key => {
+            openCanvas(parent.get(key), key)
+            requestAnimationFrame(() => document.getElementById('param-' + key + '-target')?.scrollIntoView({ block: 'center' }))
+          }} key={id} id={id} workspace={start} catalog={catalog} graph={graph} view={view} rename={rename}
           busy={runtime.busy} run={runtime.enabled ? target => { warn(''); void runtime.run(target) } : undefined}
           change={patch => changeMember(id, patch)}
           close={() => select([])} remove={remove} wire={wire} />}

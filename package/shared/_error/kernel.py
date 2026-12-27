@@ -15,6 +15,8 @@ def check_request(action, request):
         "page": {"runId", "offset", "workspace", "target", "fold"},
         "save": {"runId", "workspace", "target", "kind", "table", "fold"},
         "download": {"runId", "workspace", "target", "table", "fold"},
+        "objects": {"workspace"},
+        "rename-object": {"workspace", "id", "name"},
         "reset": set(),
     }
     if action not in fields:

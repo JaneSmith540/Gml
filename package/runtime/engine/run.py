@@ -2,10 +2,12 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cache
 
 from dask import compute, delayed
 
 from package.nodes.catalog import bind, resolve_inputs
+from package.nodes.mirror.definition import MIRROR_KINDS
 from package.shared._error.node import (
     at_node,
     check_connection,
@@ -29,7 +31,7 @@ class _Step:
     cacheable: bool
 
 
-def _prepare(key, nodes, directory, output_directory) -> _Step:
+def _prepare(key, nodes, directory, output_directory, object_reader) -> _Step:
     with at_node(key):
         node = nodes[key]
         spec, fn = bind(node["type"], directory, output_directory=output_directory)
@@ -42,6 +44,14 @@ def _prepare(key, nodes, directory, output_directory) -> _Step:
             spec.get("multipleInputs"),
         )
         check_parameters(params, spec["params"])
+        if node["type"] in MIRROR_KINDS:
+            # 先核对所有需要的镜像，缺失时不能让另一条分支先写文件或训练。
+            value = fn(reader=object_reader, **params)
+
+            def resolved():
+                return value
+
+            fn, params = resolved, {}
         return _Step(
             fn,
             inputs,
@@ -101,6 +111,7 @@ def _run(
     read_output=_read_output,
     *,
     all_nodes=False,
+    object_reader=None,
 ):
     check_graph_size(graph)
     if not all_nodes:
@@ -109,9 +120,11 @@ def _run(
     order = validate_graph(graph, target=end)
     needed = set(order) if all_nodes else {end}
     plan = {}
+    # 同一次运行中，多个镜像共享同一份对象。下次运行仍需确认对象可用。
+    reader = cache(object_reader) if object_reader is not None else None
     for key in reversed(order):
         if key in needed:
-            step = _prepare(key, graph["nodes"], directory, output_directory)
+            step = _prepare(key, graph["nodes"], directory, output_directory, reader)
             plan[key] = step
             for value in step.inputs.values():
                 refs = value if isinstance(value, list) else [value]

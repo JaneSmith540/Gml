@@ -46,7 +46,7 @@ print(page["tables"][0]["rows"])
 
 ## 常驻 Python 进程
 
-[LocalKernel](../package/runtime/kernel.py) 在首次计算时启动独立的 Python 进程。服务与内核通过进程间管道传递 JSON，模型、特征矩阵和完整表格留在内核中。内核只接受工作流请求，没有执行任意 Python 源码的接口。
+[LocalKernel](../package/runtime/kernel.py) 在首次计算时启动独立的 Python 进程。服务与内核通过进程间管道传递 JSON，完整表格和模型留在运行环境中，浏览器只接收目录和预览。内核只接受工作流请求，没有执行任意 Python 源码的接口。
 
 | 请求 | 参数 | 行为 |
 |---|---|---|
@@ -56,11 +56,21 @@ print(page["tables"][0]["rows"])
 | `download` | `workspace`、`runId`、`target`、`table`、可选的 `fold` | 返回当前表格的 UTF-8 CSV，发送后清理临时文件 |
 | `columns` | `workspace`、`graph`、`target` | 运行到指定表格或特征出口，只返回列名和特征的目标列。保留当前运行的分页结果 |
 | `page` | `workspace`、`runId`、`offset`、可选的 `target` 和 `fold` | 从最近一次运行中选取结果，每页最多 25 行。折号从 1 开始 |
-| `reset` | 空对象 | 停止进程，释放所有起点的结果。下次运行时启动进程 |
+| `objects` | `workspace` | 返回当前起点的对象目录，不启动计算进程 |
+| `rename-object` | `workspace`、`id`、`name` | 传 `family` 改整组名称，传对象 `id` 改单个版本的名称 |
+| `reset` | 空对象 | 停止进程，清空运行缓存和分页结果，保留对象栏。下次运行时启动进程 |
 
 三个起点 `sklearn`、`local`、`empty` 各有独立会话。同一起点完成下一次运行后，上一次的运行编号失效。翻页不会重复执行工作流。
 
 内核一次处理一个请求。默认计算时限为 300 秒，可在创建内核时设置 `timeout`。超时会停止进程并释放所有会话。通过 Python 直接创建内核时，请在脚本的 `if __name__ == "__main__"` 中使用 `with LocalKernel() as kernel`，离开代码块时自动关闭进程。
+
+## 对象目录与镜像
+
+`run` 和 `run-all` 成功后，响应的 `objects` 列出可引用的对象。每项包含对象标识 `id`、所属系列 `family`、类型 `kind`、名称 `name`、版本号 `version`、来源拼图 `source` 和原始出口 `output`。数据表还提供行数和列数。模型另有算法名 `algorithm` 和自定义标志 `custom`。同一系列按成功生成的结果从 1 开始编号。
+
+[对象目录](../package/runtime/objects.py)按工作流起点保存在本机服务创建的私有临时目录中。每次运行把新增的对象一起写入 SQLite，表格保留原行号和分折信息，模型保存独立预测器、预处理规则和训练参数。模型、表格快照会占用本机磁盘空间，停止服务后清理。对象载入只接受当前目录中已登记的 ID，不接受文件路径或外部序列化内容。
+
+两类镜像分别使用 `object.Data@1` 和 `object.Model@1`，参数 `object_id` 指向固定对象。镜像没有输入，只有数据表或模型出口。执行前先检查当前目标依赖的镜像。任何一个引用缺失时都停止本次运行。执行器不会沿来源记录回到原训练步骤。
 
 ## 启动本机服务
 

@@ -9,6 +9,7 @@ import type { CanvasView } from './canvasView'
 import type { Block, Catalog, Link, Workflow } from './workflow'
 
 type Props = {
+  mirror?: React.ReactNode
   duplicate: () => void
   select: (id: string) => void
   workspace: Start
@@ -25,7 +26,7 @@ type Props = {
   run?: (target: string) => void
 }
 
-export function Inspector({ duplicate, select, workspace, catalog, graph, id, view, change, wire, close, remove, busy, run, rename }: Props) {
+export function Inspector({ mirror, duplicate, select, workspace, catalog, graph, id, view, change, wire, close, remove, busy, run, rename }: Props) {
   const block = graph.nodes[id]
   const piece = catalog[block.type]
   const inputs = slots(block, piece)
@@ -50,7 +51,7 @@ export function Inspector({ duplicate, select, workspace, catalog, graph, id, vi
     <header className="panel-title">
       <PieceIcon type={block.type} />
       <input ref={rename} className="rename" aria-label="拼图名称" key={block.name ?? ''}
-        defaultValue={block.name} placeholder={title(block, piece)} maxLength={40}
+        defaultValue={block.name} placeholder={view.cards.get(id)?.name ?? title(block, piece)} maxLength={40}
         onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
         onBlur={e => {
           const name = e.target.value.trim() || undefined
@@ -96,10 +97,10 @@ export function Inspector({ duplicate, select, workspace, catalog, graph, id, vi
             {warning && <small role="status" className="warning">{warning}</small>}
           </div>)}
       </details>}
-      {Object.keys(piece.params).length > 0 && <div className="controls">
+      {mirror ?? (Object.keys(piece.params).length > 0 && <div className="controls">
         <Parameters select={select} id={id} graph={graph} piece={piece} change={change}
           workspace={run ? workspace : undefined} busy={busy} />
-      </div>}
+      </div>)}
       <details className="fold outgoing">
         <summary><ArrowUpFromLine />输出<span>{outputs.map(([, label]) => label).join('、')}</span><ChevronRight /></summary>
         {outputs.map(([key, label]) => <div className="out" key={key}>{label}<code>{key === 'output' ? id : id + '.' + key}</code></div>)}

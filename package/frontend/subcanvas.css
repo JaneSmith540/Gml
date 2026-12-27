@@ -24,6 +24,8 @@
 .group-body .edit-interface { width: 100%; margin-top: 8px; padding: 9px 12px }
 .group-body .edit-interface > svg:last-child { margin-left: auto; color: var(--muted) }
 .group-body .edit-interface > svg:first-child { color: var(--accent) }
+.group-body .model-output { display: grid; gap: 5px; margin-top: 12px; color: var(--secondary); font-size: 13px }
+.group-body .model-output select { color: var(--ink); text-overflow: ellipsis }
 .group-body .controls { margin-top: 10px }
 .group-body .group-empty { margin: 12px 4px 0; color: var(--muted); font-size: 13px; line-height: 1.6 }
 .group-body > h2 { display: flex; gap: 6px; align-items: center; margin: 22px 0 6px }

@@ -5,6 +5,8 @@ from unicodedata import normalize
 
 from package.nodes.catalog import bind, resolve_inputs
 from package.nodes.custom.definition import check_values
+from package.nodes.mirror.definition import MIRROR_KINDS
+from package.shared._error.mirror import check_id
 from package.shared._error.node import at_node, check_connection, check_output
 from package.shared._error.parameters import check_parameters
 from package.shared._error.python_view import check_literal, check_port
@@ -70,6 +72,8 @@ def generate_python(graph: dict) -> str:
             custom = node["type"].startswith("custom.")
             validate = check_values if custom else check_parameters
             validate(params, spec["params"])
+            if node["type"] in MIRROR_KINDS:
+                check_id(params.get("object_id"))
             for name, value in params.items():
                 check_literal(value)
                 args.append(f"{name}={value!r}")

@@ -20,6 +20,8 @@ from .infer import definition as infer
 from .infer.execute import infer_table
 from .merge import definition as merge
 from .merge.execute import merge_columns
+from .mirror.definition import MIRROR_KINDS, SPECS
+from .mirror.execute import read_object
 from .predict import definition as predict
 from .predict.execute import predict_table
 from .prepare import definition as prepare
@@ -37,7 +39,7 @@ from .train.execute import fit_table
 
 
 def _builtins(directory=None, output_directory=None):
-    return {
+    builtins = {
         node.TYPE: (node.SPEC, fn)
         for node, fn in (
             (local, partial(read_table, directory=directory)),
@@ -56,6 +58,9 @@ def _builtins(directory=None, output_directory=None):
             (evaluate, evaluate_table),
         )
     }
+    for key, kind in MIRROR_KINDS.items():
+        builtins[key] = SPECS[key], partial(read_object, kind)
+    return builtins
 
 
 def specifications():

@@ -8,10 +8,12 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from package.nodes.catalog import bind, resolve_inputs
 from package.nodes.custom import current_pieces
+from package.nodes.mirror.definition import MIRROR_KINDS
 from package.runtime.python_view import generate_python
 from package.shared._error import bundle as checks
 from package.shared._error.export import csv_name
 from package.shared._error.files import check_table_name
+from package.shared._error.mirror import reject_bundle
 from package.shared._error.node import at_node, check_inputs
 from package.shared._error.sklearn import check_arguments
 from package.shared.protocol.workflow import validate_graph
@@ -34,6 +36,7 @@ def _sources():
         "runtime": "__init__ preview steps",
         "runtime/engine": "__init__ run session",
         "nodes": "__init__ catalog",
+        "nodes/mirror": "__init__ definition execute",
         "shared": (
             "__init__ estimators expressions folds prediction preprocessing rows submission "
             "table_preview tasks training validation"
@@ -43,7 +46,7 @@ def _sources():
         "shared/protocol": "__init__ data model ports workflow",
         "shared/_error": (
             "__init__ base bundle custom data_contract definitions evaluate export expression "
-            "files folds json merge model_contract node parameters prediction prepare "
+            "files folds json merge mirror model_contract node parameters prediction prepare "
             "preview profile select sklearn sklearn_table split stack submission tasks "
             "train validation workflow"
         ),
@@ -65,6 +68,13 @@ def _check_graph(graph):
     # Python 视图允许缺少输入的草稿。运行包要求每条分支都已接好。
     source = generate_python(graph)
     nodes = graph["nodes"]
+    reject_bundle(
+        {
+            key: node.get("params", {}).get("object_id")
+            for key, node in nodes.items()
+            if node["type"] in MIRROR_KINDS
+        }
+    )
     for key in validate_graph(graph):
         with at_node(key):
             node = nodes[key]

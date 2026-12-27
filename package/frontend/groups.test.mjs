@@ -9,6 +9,7 @@ import { links, parseWorkflow, removeBlocks } from './workflow.ts'
 
 const table = { kind: 'Data', format: 'Table' }
 const first = 'table.FirstRows@1'
+const model = { kind: 'Model', capabilities: ['predict'] }
 const catalog = {
   'dataset.File@1': {
     label: '数据文件', params: {}, inputLabels: {}, outputLabels: { output: '数据表' },
@@ -18,6 +19,14 @@ const catalog = {
     inputLabels: { data: '原始表格' }, outputLabels: { output: '截取后的表格' },
     params: { count: { label: '保留行数', kind: 'int' } }, multipleInputs: {},
     contract: { inputs: { data: [table] }, outputs: { output: table } },
+  },
+  'table.Fit@1': {
+    label: '训练模型', params: {}, inputLabels: {}, outputLabels: { fitted: '模型', predictions: '预测表' },
+    contract: { inputs: {}, outputs: { fitted: model, predictions: table }, defaultOutput: 'fitted' },
+  },
+  'table.Infer@1': {
+    label: '预测新数据', params: {}, inputLabels: { model: '模型' }, multipleInputs: {}, outputLabels: { output: '表格' },
+    contract: { inputs: { model: [model] }, outputs: { output: table } },
   },
   'table.Merge@1': {
     inputLabels: { tables: '数据表' }, outputLabels: { output: '合并表' },
@@ -361,4 +370,49 @@ test('多输入调用切版保留原序号，拒绝让组内连线挤占前面�
   assert.deepEqual(updated.nodes.m.inputs.tables, ['a', 'raw', 'raw'])
   graph.nodes.m.inputs.tables = ['raw', 'a']
   assert.throws(() => publish(graph, 'g', catalog), /组内连线/)
+})
+
+test('自定义模型只能选择组内公开的训练出口，不能绕开内层设置', () => {
+  const graph = {
+    schemaVersion: 1,
+    nodes: {
+      fit: { type: 'table.Fit@1' }, other: { type: 'table.Fit@1' },
+      infer: { type: 'table.Infer@1', inputs: { model: 'fit' } },
+    },
+    groups: { inner: group('fit', 'infer'), outer: { ...group('inner'), modelOutput: 'fit.fitted' } },
+  }
+  assert.throws(() => validate(graph), /公开模型出口/)
+  graph.groups.inner.interface = { outputs: { 'fit.fitted': '模型' } }
+  assert.deepEqual(validate(graph), graph)
+  graph.groups.inner.interface.outputs['fit.fitted'] = null
+  assert.throws(() => validate(graph), /公开模型出口/)
+  delete graph.groups.inner.interface
+  graph.groups.inner.modelOutput = 'fit.fitted'
+  const card = canvasView(validate(graph), catalog, links(graph, catalog)).cards.get('outer')
+  assert.ok(card.outputs.some(port => port.id === 'fit.fitted'))
+  const nested = groupPieces(graph, ['fit', 'infer'])
+  assert.equal(validate(nested.graph).groups[nested.id].modelOutput, undefined)
+  assert.equal(nested.graph.groups[nested.id].interface.outputs['fit.fitted'], '训练好的模型')
+  for (const invalid of ['other.fitted', 'fit.predictions', 'infer.fitted', 'fit', 'missing.fitted', null, 1]) {
+    graph.groups.outer.modelOutput = invalid
+    assert.throws(() => validate(graph), /modelOutput/)
+  }
+})
+
+test('复制、调用、切换版本和删除时，模型出口始终对应本组的训练拼图', () => {
+  const graph = {
+    schemaVersion: 1, nodes: { fit: { type: 'table.Fit@1' } },
+    groups: { g: { ...group('fit'), modelOutput: 'fit.fitted' } },
+  }
+  const saved = validate(publish(graph, 'g', catalog))
+  const copied = validate(pastePieces(saved, copyPieces(saved, ['g'])).graph)
+  assert.equal(copied.groups.g2.modelOutput, 'fit2.fitted')
+  const called = addCall(saved)
+  assert.equal(called.groups.g2.modelOutput, 'fit2.fitted')
+  delete called.groups.g2.modelOutput
+  const edited = validate(publish(called, 'g2', catalog))
+  const switched = validate(switchVersion(edited, 'g', 2, catalog))
+  assert.equal(switched.groups.g.modelOutput, undefined)
+  assert.equal(validate(switchVersion(switched, 'g', 1, catalog)).groups.g.modelOutput, 'fit.fitted')
+  assert.equal(validate(removeBlocks(saved, ['fit'])).groups.g.modelOutput, undefined)
 })
