@@ -1,4 +1,5 @@
-import type { Catalog, Workflow } from './workflow.ts'
+import { children, descendants, parents } from './groups.ts'
+import type { Catalog, Definition, Workflow } from './workflow.ts'
 
 function record(value: unknown, path: string, keys?: string[]): asserts value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -30,9 +31,9 @@ function validateComments(value: unknown, id?: string) {
   }
 }
 
-function validateId(id: string) {
+function validateId(id: string, kind = '拼图') {
   if (!/^[\p{L}\p{N}_-]{1,64}$/u.test(id) || ['__proto__', 'prototype', 'constructor'].includes(id)) {
-    throw Error('拼图 ID「' + id + '」无效，请使用 1 到 64 个字母、汉字、数字、下划线或短横线。')
+    throw Error(kind + ' ID「' + id + '」无效，请使用 1 到 64 个字母、汉字、数字、下划线或短横线。')
   }
 }
 
@@ -114,7 +115,7 @@ function validateGroups(groups: unknown, nodes: Workflow['nodes'], catalog: Cata
     validateId(id)
     if (Object.hasOwn(nodes, id)) throw Error('组合拼图「' + id + '」和普通拼图不能共用 ID。')
     const path = 'groups.' + id
-    record(group, path, ['name', 'members', 'x', 'y', 'interface'])
+    record(group, path, ['name', 'members', 'x', 'y', 'interface', 'call'])
     if ('interface' in group) interfaces.set(id, group.interface)
     validateName(group.name, path + '.name')
     validatePosition(group, path)
@@ -139,6 +140,82 @@ function validateGroups(groups: unknown, nodes: Workflow['nodes'], catalog: Cata
   }
   // 确认组合没有循环后，再沿父级检查每个接口是否属于本组合。
   for (const [id, value] of interfaces) validateInterface(value, id, parent, nodes, catalog)
+}
+
+function validateBody(graph: unknown, catalog: Catalog, snapshot = false): Workflow {
+  const fields = ['schemaVersion', 'nodes', 'layout', 'groups']
+  if (!snapshot) fields.push('comments', 'definitions')
+  record(graph, '工作流', fields)
+  if ('comments' in graph) validateComments(graph.comments)
+  if (graph.schemaVersion !== 1) throw Error('工作流需要 schemaVersion 为 1。')
+  validateNodes(graph.nodes, catalog)
+  if ('layout' in graph) validateLayout(graph.layout, graph.nodes)
+  if ('groups' in graph) validateGroups(graph.groups, graph.nodes, catalog)
+  return graph as Workflow
+}
+
+// 先检查所有版本的内容，再解析调用。这样定义可以引用排在后面的其他定义。
+function validateDefinitions(value: unknown, catalog: Catalog) {
+  record(value, 'definitions')
+  for (const [id, definition] of Object.entries(value)) {
+    validateId(id, '定义')
+    const path = 'definitions.' + id
+    record(definition, path, ['name', 'versions'])
+    validateName(definition.name, path + '.name')
+    if (!Array.isArray(definition.versions) || !definition.versions.length) {
+      throw Error(path + '.versions 至少需要一个定义版本。')
+    }
+    for (const [index, version] of definition.versions.entries()) {
+      try {
+        const graph = validateBody(version, catalog, true)
+        const roots = children(graph)
+        if (roots.length !== 1 || !Object.hasOwn(graph.groups ?? {}, roots[0])) {
+          throw Error('请将所有拼图放在同一个根组合中。')
+        }
+        if ('call' in graph.groups![roots[0]]) throw Error('定义的根组合不能带有 call 字段。')
+      } catch (error) {
+        throw Error(path + ' 第 ' + (index + 1) + ' 版，' + (error as Error).message)
+      }
+    }
+  }
+}
+
+export function validateCalls(graph: Workflow, definitions: Record<string, Definition>) {
+  const calls = new Set<string>()
+  const parent = parents(graph)
+  for (const [id, group] of Object.entries(graph.groups ?? {})) {
+    if (!('call' in group)) continue
+    const path = 'groups.' + id + '.call'
+    record(group.call, path, ['definition', 'version', 'bindings'])
+    const { definition, version, bindings } = group.call
+    if (typeof definition !== 'string' || !Object.hasOwn(definitions, definition)) {
+      throw Error(path + '.definition 需要已有的定义 ID。')
+    }
+    const { name, versions } = definitions[definition]
+    if (!Number.isInteger(version) || version < 1 || version > versions.length) {
+      throw Error(path + '.version 需要「' + name + '」已有的版本号，请从 1 开始填写。')
+    }
+    for (let key = parent.get(id); key; key = parent.get(key)) {
+      if (graph.groups![key].call?.definition === definition) {
+        throw Error('「' + name + '」不能嵌套调用自己，请检查组合拼图「' + id + '」。')
+      }
+    }
+    const snapshot = versions[version - 1]
+    const [root] = children(snapshot)
+    record(bindings, path + '.bindings')
+    if (bindings[root] !== id) throw Error(path + '.bindings 需要将根组合「' + root + '」对应到「' + id + '」。')
+    // 允许用户在实例中增删成员，但保留的映射必须一一对应，且不能跨出当前组合。
+    const available = descendants(graph, [id])
+    for (const [source, target] of Object.entries(bindings)) {
+      const node = Object.hasOwn(snapshot.nodes, source)
+      if ((!node && !Object.hasOwn(snapshot.groups!, source)) || typeof target !== 'string' || !available.delete(target)
+        || node !== Object.hasOwn(graph.nodes, target)) {
+        throw Error(path + '.bindings.' + source + ' 需要对应组内同类拼图，不能重复引用。')
+      }
+    }
+    calls.add(definition)
+  }
+  return calls
 }
 
 // 在语法检查后扫描字符串和对象边界，防止 JSON.parse 静默覆盖重复字段。
@@ -168,14 +245,10 @@ export function readDraft(text: string, catalog: Catalog): Workflow {
     throw Error('无法读取工作流 JSON，请检查括号、引号、逗号和数字。')
   }
   checkUniqueKeys(text)
-  record(graph, '工作流', ['schemaVersion', 'nodes', 'layout', 'comments', 'groups'])
-  if ('comments' in graph) validateComments(graph.comments)
-  if (graph.schemaVersion !== 1) throw Error('工作流需要 schemaVersion 为 1。')
-  validateNodes(graph.nodes, catalog)
-  if ('layout' in graph) validateLayout(graph.layout, graph.nodes)
-  if ('groups' in graph) validateGroups(graph.groups, graph.nodes, catalog)
   if (new TextEncoder().encode(JSON.stringify(graph)).length > 256 * 1024) {
     throw Error('工作流超过 256 KB，请拆分后再导入。')
   }
-  return graph as Workflow
+  const draft = validateBody(graph, catalog)
+  if ('definitions' in draft) validateDefinitions(draft.definitions, catalog)
+  return draft
 }

@@ -18,6 +18,7 @@ export type Card = {
   type: string
   name: string
   summary: string
+  version?: number
   point: Point
   inputs: Socket[]
   outputs: Socket[]
@@ -52,7 +53,9 @@ export function canvasView(graph: Workflow, catalog: Catalog, links: Link[], sco
       id, type: group ? 'group' : block.type,
       name: group ? group.name : title(block, piece),
       point: group ? { x: group.x, y: group.y } : points.get(id)!,
-      summary: group ? group.members.length + ' 块拼图 · 双击进入子画布' : caption(block, piece),
+      version: group?.call?.version,
+      summary: group?.call ? '第 ' + group.call.version + ' 版 · ' + group.members.length + ' 块拼图'
+        : group ? group.members.length + ' 块拼图 · 双击进入子画布' : caption(block, piece),
       inputs: [], outputs: [], choices: group ? { inputs: [], outputs: [] } : undefined,
     })
   }

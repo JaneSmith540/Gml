@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowUpFromLine, Cable, ChevronRight, Layers3, Settings2, Ungroup, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpFromLine, Cable, ChevronRight, Layers3, LibraryBig, Unlink, Settings2, Ungroup, X } from 'lucide-react'
 import { PieceIcon } from './PieceCard'
 import type { Card } from './canvasView'
 import { title, type Start } from './starter'
@@ -47,13 +47,18 @@ type Props = {
   workspace?: Start
   busy: boolean
   enter: (selection?: string) => void
+  publish: () => void
+  switchVersion: (version: number) => void
+  detach: () => void
   ungroup: () => void
   close: () => void
 }
 
-export function GroupInspector({ graph, catalog, card, rename, change, changeMember, workspace, busy, enter, ungroup, close }: Props) {
+export function GroupInspector({ graph, catalog, card, rename, change, changeMember, workspace, busy, enter, publish, switchVersion, detach, ungroup, close }: Props) {
   const [editing, edit] = useState(false)
   const group = graph.groups![card.id]
+  const { call } = group
+  const definition = call && graph.definitions![call.definition]
   const choices = { ...card.choices!, params: parameterChoices(graph, catalog, card.id, availableParameters) }
   const fields = publishedFields(choices.params, group.interface)
   return <aside className="inspector" aria-label="组合拼图详情">
@@ -77,6 +82,29 @@ export function GroupInspector({ graph, catalog, card, rename, change, changeMem
       </button>}
       {editing && <InterfaceEditor graph={graph} catalog={catalog} group={group} choices={choices}
         close={() => edit(false)} save={(settings, onError) => change({ interface: settings }, onError)} />}
+      {call && definition ? <section className="definition">
+        <div>
+          <LibraryBig /><strong title={definition.name}>{definition.name}</strong>
+          <button aria-label="解除关联" title="保留拼图和接线，解除与定义的关联" onClick={detach}><Unlink /></button>
+        </div>
+        <div>
+          <select aria-label="定义版本" value={call.version} onChange={event => {
+            const version = Number(event.target.value)
+            if (window.confirm('切换到第 ' + version + ' 版会替换这次调用的内部拼图和参数，保留兼容的外部接线。继续吗？')) {
+              switchVersion(version)
+            }
+          }}>
+            {definition.versions.map((_, index) => <option key={index} value={index + 1}>
+              第 {index + 1} 版{index + 1 === definition.versions.length ? '（最新）' : ''}
+            </option>)}
+          </select>
+          <button onClick={publish} title="将当前步骤和参数保存为新版，其他调用保持原样">发布新版</button>
+        </div>
+        <p>修改只影响这次调用。发布后，新调用默认使用新版。</p>
+      </section> : group.members.length > 0 && <button className="edit-interface"
+        onClick={publish} title="把当前步骤和参数保存在此工作流中">
+        <LibraryBig />保存到拼图库<ChevronRight />
+      </button>}
       {fields.size > 0 && <>
         <h2>公开参数</h2>
         <div className="controls">

@@ -2,6 +2,8 @@
 .piece.grouped .piece-head { padding-inline: 17px 12px; gap: 4px }
 .piece.grouped .piece-head strong { font-size: 14px }
 .piece.grouped.active { --top: #59412a; --bottom: #423021; --edge: var(--accent) }
+.piece.grouped .call-version { position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+  font-size: 12px; color: var(--accent); line-height: 19px; white-space: nowrap; pointer-events: none }
 .piece.grouped .piece-head::before { content: ''; position: absolute; z-index: -2;
   inset: -5px 6px 6px; border: 1px solid var(--edge); border-radius: 17px; background: var(--surface) }
 .piece.boundary { --top: var(--panel); --bottom: var(--panel); --edge: #596570; color: var(--secondary); cursor: default }
@@ -31,6 +33,18 @@
 .group-body .group-member > svg { color: var(--muted) }
 .group-body .fold { margin-top: 12px }
 .group-body .out { overflow-wrap: anywhere; gap: 6px }
+.definition { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--rim); border-radius: 10px; font-size: 13px }
+.definition > div, .saved-group { display: flex; align-items: center; gap: 7px }
+.definition div + div { margin-top: 6px }
+.definition > div > svg { color: var(--accent); width: 16px; flex: none }
+.definition strong, .saved-group span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.definition select { flex: 1; min-width: 0; padding: 6px 8px }
+.definition button { font-size: 13px; padding: 6px 10px; flex: none }
+.definition > div:first-child button { background: transparent; border: none; padding: 4px; margin-left: auto; color: var(--muted) }
+.definition p { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 8px 0 0 }
+.library .saved-group button:first-child { min-width: 0; flex: 1 }
+.saved-group select, .saved-group small { width: auto; color: var(--secondary); font-size: 12px; padding: 4px; flex: none }
+.library .saved-group button:last-child { width: auto; padding: 6px; color: var(--muted); cursor: pointer }
 @media (max-width: 620px) {
   .toolbar > button.group-action { font-size: 0; gap: 0 }
   .canvas-path { max-width: 100%; border: 0; margin: 0; padding: 0 }

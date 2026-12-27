@@ -1,6 +1,7 @@
 """只读取受支持的赋值和字面量，不导入脚本，也不求值。"""
 
 import ast
+from copy import deepcopy
 
 from package.nodes.catalog import bind
 from package.shared._error import python_view as checks
@@ -139,6 +140,10 @@ def _keep_layout(graph, base):
     if layout:
         graph["layout"] = layout
 
+    if "definitions" in base:
+        # 定义是独立的版本快照。Python 中的编辑只影响当前调用。
+        graph["definitions"] = deepcopy(base["definitions"])
+
     if "groups" in base:
         # Python 视图只列出计算步骤。删除步骤后，空组合及其层级仍需保留。
         groups = base["groups"]
@@ -151,6 +156,13 @@ def _keep_layout(graph, base):
                 updated["interface"] = _keep_interface(interface, unchanged_types)
                 if not updated["interface"]:
                     del updated["interface"]
+            if call := group.get("call"):
+                bindings = {
+                    source: target
+                    for source, target in call["bindings"].items()
+                    if target in groups or target in unchanged_types
+                }
+                updated["call"] = {**call, "bindings": bindings}
             graph["groups"][key] = updated
 
 

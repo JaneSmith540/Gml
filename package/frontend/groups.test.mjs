@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { detach, publish, removeDefinition, switchVersion } from './definitions.ts'
 import { canvasView } from './canvasView.ts'
 import { children, groupPieces, leafIds, movePieces, parents, ungroup } from './groups.ts'
 import { addPiece, copyPieces, pastePieces } from './selection.ts'
@@ -254,4 +255,110 @@ test('删去其他画布上的拼图不会改变组合内的默认位置', () =>
   const changed = removeBlocks(grouped, ['a'])
   assert.deepEqual(changed.layout, { b: { x: 230, y: 0 }, c: { x: 460, y: 0 } })
   assert.equal(grouped.layout, undefined)
+})
+
+const validate = graph => parseWorkflow(JSON.stringify(graph), catalog)
+function makeDefinition() {
+  const graph = {
+    schemaVersion: 1,
+    nodes: {
+      raw: file,
+      one: { type: first, inputs: { data: 'raw' }, params: { count: 3 } },
+      two: { type: first, inputs: { data: 'one' } },
+      after: { type: first, inputs: { data: 'two' } },
+      branch: { type: first, inputs: { data: 'one' } },
+    },
+    groups: {
+      g: { ...group('one', 'two'), interface: { inputs: { 'one.data': '训练表' }, params: { 'one.count': '行数' } } },
+    },
+  }
+  return validate(publish(graph, 'g', catalog))
+}
+
+function addCall(graph, id = 'g', version = 1, scope) {
+  const type = 'definition:' + graph.groups[id].call.definition + ':' + version
+  const next = addPiece(graph, catalog, type, { x: 50, y: 70 }, undefined, undefined, scope)
+  return validate(next.graph)
+}
+
+test('从拼图库调用使用定义默认值，复制使用本次修改，二者都只保留内部接线', () => {
+  const graph = makeDefinition()
+  graph.nodes.one.params.count = 7
+  const next = addCall(graph)
+  const call = next.groups.g2.call
+  assert.equal(call.definition, graph.groups.g.call.definition)
+  assert.deepEqual(call.bindings, { g: 'g2', one: 'one2', two: 'two2' })
+  assert.equal(next.nodes.one2.params.count, 3)
+  assert.deepEqual(next.nodes.one2.inputs, {})
+  assert.equal(next.nodes.two2.inputs.data, 'one2')
+  assert.equal(next.groups.g2.interface.params['one2.count'], '行数')
+  const card = canvasView(next, catalog, links(next, catalog)).cards.get('g2')
+  assert.equal(card.inputs[0].label, '训练表')
+  assert.equal(card.outputs.length, 2)
+  const copy = validate(pastePieces(graph, copyPieces(graph, ['g'])).graph)
+  assert.equal(copy.nodes.one2.params.count, 7)
+  assert.deepEqual(copy.groups.g2.call, call)
+  assert.equal(copyPieces(graph, ['raw']).definitions, undefined)
+  assert.throws(() => addCall(graph, 'g', 1, 'g'), /嵌套调用/)
+})
+
+test('从另一次调用发布新版本，切换时按绑定保留原接线、位置和调用名', () => {
+  const graph = addCall(makeDefinition())
+  graph.nodes.one2.params.count = 9
+  graph.groups.g.name = '基准'
+  const next = validate(publish(graph, 'g2', catalog))
+  const library = next.definitions[next.groups.g.call.definition]
+  assert.equal(library.versions[0].nodes.one.params.count, 3)
+  assert.equal(library.versions[1].nodes.one.params.count, 9)
+  assert.equal(next.groups.g.call.version, 1)
+  assert.equal(next.nodes.one.params.count, 3)
+  const updated = validate(switchVersion(next, 'g', 2, catalog))
+  assert.deepEqual(links(updated, catalog), links(graph, catalog))
+  assert.equal(updated.groups.g.name, '基准')
+  assert.equal(updated.groups.g.x, graph.groups.g.x)
+  assert.equal(updated.nodes.one.params.count, 9)
+  assert.equal(switchVersion(updated, 'g', 1, catalog).nodes.one.params.count, 3)
+  const changed = validate(publish(removeBlocks(updated, ['two2']), 'g2', catalog))
+  assert.throws(() => switchVersion(changed, 'g', 3, catalog), /无法保留.*two.*after/)
+  assert.equal(changed.nodes.after.inputs.data, 'two')
+  const nested = removeBlocks(changed, ['after'])
+  nested.groups.parent = { ...group('g'), interface: { outputs: { 'two.output': '样本' } } }
+  assert.throws(() => switchVersion(nested, 'g', 3, catalog), /失去公开项「样本」/)
+  nested.groups.parent.interface.outputs['two.output'] = null
+  assert.equal(validate(switchVersion(nested, 'g', 3, catalog)).groups.parent.interface, undefined)
+})
+
+test('嵌套调用跨工作流粘贴携带依赖，解封、删成员或解除关联不改动已保存的版本', () => {
+  let graph = makeDefinition()
+  const inner = graph.groups.g.call.definition
+  const outer = groupPieces(graph, ['g', 'after'])
+  outer.graph.groups[outer.id].name = '外层'
+  graph = validate(publish(outer.graph, outer.id, catalog))
+  const fragment = copyPieces(graph, [outer.id])
+  assert.equal(Object.keys(fragment.definitions).length, 2)
+  const pasted = validate(pastePieces(starter('empty'), fragment).graph)
+  const next = addCall(pasted, outer.id)
+  assert.equal(next.groups.g2.call.definition, inner)
+  assert.equal(next.groups.g2.call.bindings.one, 'one2')
+  const changed = validate(removeBlocks(ungroup(next, 'g2'), ['two2']))
+  assert.deepEqual(changed.definitions, graph.definitions)
+  assert.throws(() => removeDefinition(detach(changed, 'g'), inner), /外层/)
+  const onlyLibrary = removeBlocks(graph, [outer.id])
+  assert.throws(() => removeDefinition(onlyLibrary, inner), /外层/)
+  const conflict = structuredClone(fragment)
+  conflict.definitions[inner].versions[0].nodes.one.params.count = 55
+  assert.throws(() => pastePieces(graph, conflict), /冲突/)
+})
+
+test('多输入调用切版保留原序号，拒绝让组内连线挤占前面的外部位置', () => {
+  const graph = {
+    schemaVersion: 1,
+    nodes: { raw: file, a: file, m: { type: 'table.Merge@1', inputs: { tables: ['a', 'raw', 'raw'] } } },
+    groups: { g: group('a', 'm') },
+  }
+  const next = validate(publish(publish(graph, 'g', catalog), 'g', catalog))
+  const updated = validate(switchVersion(next, 'g', 1, catalog))
+  assert.deepEqual(updated.nodes.m.inputs.tables, ['a', 'raw', 'raw'])
+  graph.nodes.m.inputs.tables = ['raw', 'a']
+  assert.throws(() => publish(graph, 'g', catalog), /组内连线/)
 })

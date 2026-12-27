@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import { Braces, Check, Group, Code2, CopyPlus, FileArchive, Folder, Play, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
 import { addPiece, copyPieces, pastePieces } from './selection'
+import { detach, publish, removeDefinition, switchVersion } from './definitions'
 import { canvasView } from './canvasView'
 import { groupPieces, parents, ungroup } from './groups'
 import { CanvasPath, GroupInspector } from './Subcanvas'
@@ -117,6 +118,11 @@ function Workspace({ catalog, start, switchTo }: Props) {
   // 封装、解封或粘贴后，可见端口数量会变化。按目标画布的实际卡片大小预留位置。
   function measure(next: Workflow, level?: string) {
     return next === graph && level === scope ? view.cards : canvasView(next, catalog, links(next, catalog), level).cards
+  }
+
+  function editDefinition(update: () => Workflow) {
+    try { apply(update()) }
+    catch (e) { warn((e as Error).message) }
   }
 
   function wrap() {
@@ -291,7 +297,8 @@ function Workspace({ catalog, start, switchTo }: Props) {
               : selected.length > 1 && <strong>已选 {selected.length} 块 · </strong>}
             {view.ids.length} 块拼图 · {view.wires.length} 条连线
           </span>
-          {library && <Library catalog={catalog} close={() => showLibrary(false)}
+          {library && <Library catalog={catalog} definitions={graph.definitions}
+            remove={key => editDefinition(() => removeDefinition(graph, key))} close={() => showLibrary(false)}
             add={type => add(type, typeof library === 'object' ? library : undefined)} />}
           {runtime.result && <ResultPanel key={runtime.result.runId} graph={graph} result={runtime.result} name={resultName(runtime.result.target)}
             picker={runtime.result.targets.length > 1 ? <select className="result-picker" aria-label="查看拼图结果"
@@ -303,6 +310,9 @@ function Workspace({ catalog, start, switchTo }: Props) {
             onClick={() => notice ? warn('') : runtime.close()}><X /></button></div>}
         </div>
         {id && group && <GroupInspector key={id} graph={graph} catalog={catalog} card={view.cards.get(id)!}
+          publish={() => editDefinition(() => publish(graph, id, catalog))}
+          switchVersion={version => editDefinition(() => switchVersion(graph, id, version, catalog))}
+          detach={() => editDefinition(() => detach(graph, id))}
           rename={rename} enter={member => openCanvas(id, member)} ungroup={unwrap} close={() => select([])}
           busy={runtime.busy} workspace={runtime.enabled ? start : undefined} changeMember={changeMember}
           change={(patch, onError) => apply({ ...graph, groups: { ...graph.groups, [id]: { ...group, ...patch } } }, undefined, onError)} />}

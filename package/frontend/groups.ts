@@ -56,6 +56,12 @@ export function mapInterface(group: Group, remap: (ref: string, label: string | 
   return next
 }
 
+export function forgetBindings(group: Group, removed: Set<string>) {
+  if (!group.call) return group
+  const bindings = Object.entries(group.call.bindings).filter(([, value]) => !removed.has(value))
+  return { ...group, call: { ...group.call, bindings: Object.fromEntries(bindings) } }
+}
+
 // 清空内容时保留组合。只有明确删除组合本身时才移除它及其所有成员。
 export function removeMembers(graph: Workflow, removed: Set<string>): Workflow {
   if (!graph.groups) return graph
@@ -63,7 +69,7 @@ export function removeMembers(graph: Workflow, removed: Set<string>): Workflow {
   for (const [id, group] of Object.entries(graph.groups)) {
     if (removed.has(id)) continue
     const members = group.members.filter(key => !removed.has(key))
-    groups[id] = mapInterface({ ...group, members }, ref => removed.has(ref.split('.')[0]) ? undefined : ref)
+    groups[id] = mapInterface({ ...forgetBindings(group, removed), members }, ref => removed.has(ref.split('.')[0]) ? undefined : ref)
   }
   return withGroups(graph, groups)
 }
@@ -134,6 +140,8 @@ export function ungroup(graph: Workflow, id: string, measure?: Measure): Workflo
   const layer = children(graph, scope)
   const groups = { ...graph.groups }
   delete groups[id]
+  const removed = new Set([id])
+  for (const key of Object.keys(groups)) groups[key] = forgetBindings(groups[key], removed)
   if (scope) {
     groups[scope] = { ...groups[scope], members: layer.flatMap(key => key === id ? members : [key]) }
   }

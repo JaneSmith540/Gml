@@ -42,7 +42,7 @@ def _sources():
         "shared/ml/providers": "__init__ sklearn sklearn_fields",
         "shared/protocol": "__init__ data model ports workflow",
         "shared/_error": (
-            "__init__ base bundle custom data_contract evaluate export expression "
+            "__init__ base bundle custom data_contract definitions evaluate export expression "
             "files folds json merge model_contract node parameters prediction prepare "
             "preview profile select sklearn sklearn_table split stack submission tasks "
             "train validation workflow"
