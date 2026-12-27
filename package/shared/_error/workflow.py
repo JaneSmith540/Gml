@@ -149,8 +149,42 @@ def check_position(point, path, *, node_id=None):
         )
 
 
+def _check_interface(interface, path, members):
+    as_object(interface, path, {"inputs", "outputs", "params"})
+    for section, entries in interface.items():
+        as_object(entries, f"{path}.{section}")
+        for ref, label in entries.items():
+            field = f"{path}.{section}.{ref}"
+            owner, _, port = ref.partition(".")
+            name, colon, index = port.partition(":")
+            if not name.isidentifier() or name.startswith("_"):
+                raise GmlError(
+                    "INVALID_GROUP_REFERENCE",
+                    f"{field} 需要填写拼图 ID 和字段名，例如 fit.algorithm。",
+                    field=field,
+                )
+            if colon and (
+                section != "inputs"
+                or not re.fullmatch(r"0|[1-9][0-9]{0,15}", index)
+                or int(index) > 2**53 - 1
+            ):
+                raise GmlError(
+                    "INVALID_GROUP_INDEX",
+                    f"{field} 只有多输入端口可加序号，请从 0 开始填写，例如 merge.tables:0。",
+                    field=field,
+                )
+            if owner not in members:
+                raise GmlError(
+                    "UNKNOWN_GROUP_REFERENCE",
+                    f"{field} 只能引用组合内部的普通拼图，请检查拼图 ID。",
+                    field=field,
+                )
+            if label is not None or section == "params":
+                _check_name(label, field)
+
+
 def check_groups(groups, nodes):
-    """组合拼图可以嵌套。这里仅检查成员关系，不改变实际的连线。"""
+    """检查组合层级和接口引用，不加载拼图声明或改变实际的连线。"""
     as_object(groups, "groups")
     if len(groups) > 256:
         raise GmlError(
@@ -169,7 +203,7 @@ def check_groups(groups, nodes):
                 field=path,
                 node_id=key,
             )
-        as_object(group, path, {"name", "x", "y", "members"})
+        as_object(group, path, {"name", "x", "y", "members", "interface"})
         _check_name(group.get("name"), f"{path}.name")
         check_position(group, path)
         members = group.get("members")
@@ -198,7 +232,7 @@ def check_groups(groups, nodes):
             assigned.add(member)
         nesting.add(key, *members)
     try:
-        nesting.prepare()
+        order = list(nesting.static_order())
     except CycleError as exc:
         cycle = exc.args[1]
         raise GmlError(
@@ -207,6 +241,18 @@ def check_groups(groups, nodes):
             field=f"groups.{cycle[0]}.members",
             details={"cycle": cycle},
         ) from exc
+
+    # 先处理子组合。外层可用原拼图 ID 引用后代，不能引用相邻分支。
+    descendants = {key: {key} for key in nodes}
+    for key in order:
+        if key not in groups:
+            continue
+        group = groups[key]
+        descendants[key] = set().union(*(descendants[k] for k in group["members"]))
+        if "interface" in group:
+            _check_interface(
+                group["interface"], f"groups.{key}.interface", descendants[key]
+            )
 
 
 def check_node_fields(key, node):

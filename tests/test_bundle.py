@@ -104,7 +104,16 @@ class BundleTests(unittest.TestCase):
             }
         )
         self.graph["groups"] = {
-            "both": {"name": "导出", "members": ["store", "right"], "x": 1, "y": 2},
+            "both": {
+                "name": "导出",
+                "members": ["store", "right"],
+                "x": 1,
+                "y": 2,
+                "interface": {
+                    "inputs": {"left.data": "第一张表", "right.data": "第二张表"},
+                    "params": {"left.filename": "样本文件名"},
+                },
+            },
             "store": {"name": "导出样本", "members": ["left"], "x": 3, "y": 4},
         }
         self.unpack()

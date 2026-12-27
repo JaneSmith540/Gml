@@ -1,0 +1,47 @@
+.interface-editor { --gutter: 22px; color: var(--ink); background: var(--panel);
+  width: min(585px, 95vw); max-height: min(685px, 92dvh); border: 1px solid var(--rim);
+  padding: 0; border-radius: 16px; box-shadow: 0 24px 84px #0009 }
+.interface-editor[open] { display: flex; flex-direction: column }
+.interface-editor::backdrop { background: #090807a8 }
+.interface-editor header, .interface-editor footer, .interface-editor nav {
+  display: flex; gap: 9px; align-items: center; padding-inline: var(--gutter) }
+.interface-editor header { padding-block: 15px 12px }
+.interface-editor h2 { margin: 0; font-size: 16px; flex: none }
+.interface-editor header > svg { width: 19px; color: var(--accent); flex: none }
+.interface-editor header span, .interface-row small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.interface-editor header span { color: var(--muted); font-size: 13px; margin-right: auto }
+.interface-editor button { font-size: 13px; white-space: nowrap; padding: 7px 14px }
+.interface-editor header button, .interface-editor nav button, .interface-editor footer button:first-child {
+  border-color: transparent; background: transparent; color: var(--muted) }
+.interface-editor header button { padding: 6px }
+.interface-editor nav { border-bottom: 1px solid var(--line); gap: 16px }
+.interface-editor nav button { border-radius: 0; padding: 9px 3px; border-bottom-width: 2px }
+.interface-editor nav span { font-size: 12px; font-variant-numeric: tabular-nums }
+.interface-editor nav button[aria-pressed=true] { color: var(--accent); border-bottom-color: currentColor }
+.interface-editor p { font-size: 13px; margin: 16px var(--gutter) }
+.interface-table { padding: 0 var(--gutter) 8px; overflow: auto; overscroll-behavior: contain }
+.interface-columns, .interface-row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: center }
+.interface-search { padding: 0 var(--gutter) 13px; font-size: 13px }
+.interface-columns { color: var(--muted); font-size: 12px; padding: 0 var(--gutter) 7px }
+.interface-row { padding-block: 11px; border-top: 1px solid #ffffff10 }
+.interface-row label { display: flex; align-items: center; gap: 12px; font-size: 13px; min-width: 0; overflow-wrap: anywhere }
+.interface-row label span { min-width: 0 }
+.interface-row small { margin-top: 2px }
+.interface-row svg { width: 15px; flex: none; color: var(--accent) }
+.interface-row input[type=checkbox] { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent) }
+.interface-row input[type=checkbox]:not(:disabled), .interface-row label:has(input:enabled) { cursor: pointer }
+.interface-row > input { font-size: 13px; text-overflow: ellipsis }
+.interface-row > input::placeholder { color: var(--muted) }
+.interface-row > input:disabled { opacity: .52 }
+.interface-editor p[role=alert] { color: #ffb399; overflow-wrap: anywhere; margin-block: 6px 12px }
+.interface-editor footer { padding-block: 14px; border-top: 1px solid var(--line) }
+.interface-editor footer button:first-child { margin-right: auto; padding-inline: 5px }
+.interface-editor .apply-interface { background: var(--accent); color: var(--on-accent); font-weight: 650; padding-inline: 22px }
+.interface-editor .apply-interface:not(:disabled):hover { background: var(--accent-hover) }
+@media (max-width: 530px) {
+  .interface-editor { --gutter: 14px }
+  .interface-editor nav { gap: 10px }
+  .interface-columns, .interface-row { gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
+  .interface-row label { gap: 7px }
+  .interface-row label svg { display: none }
+}

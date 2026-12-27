@@ -5,7 +5,7 @@ import ast
 from package.nodes.catalog import bind
 from package.shared._error import python_view as checks
 from package.shared._error.workflow import check_node_id
-from package.shared.protocol.workflow import check_graph_size, validate_graph
+from package.shared.protocol.workflow import check_graph_size, ref_id, validate_graph
 
 from ..steps import NAMES
 from .comments import attach_comments
@@ -106,10 +106,25 @@ def _node(call, nodes):
     return node
 
 
+def _keep_interface(interface, unchanged_types):
+    # 换成其他类型后，即使变量名没变，原端口和参数的含义也可能不同。
+    kept = {}
+    for section, entries in interface.items():
+        fields = {
+            ref: label
+            for ref, label in entries.items()
+            if ref_id(ref) in unchanged_types
+        }
+        if fields or not entries:
+            kept[section] = fields
+    return kept
+
+
 def _keep_layout(graph, base):
     check_graph_size(base)
     validate_graph(base, draft=True)
     layout = {}
+    unchanged_types = set()
     for key, node in graph["nodes"].items():
         prior = base["nodes"].get(key)
         if prior is None:
@@ -117,6 +132,7 @@ def _keep_layout(graph, base):
         if key in base.get("layout", {}):
             layout[key] = base["layout"][key].copy()
         if prior["type"] == node["type"]:
+            unchanged_types.add(key)
             for field in ("name", "inputCount"):
                 if field in prior:
                     node[field] = prior[field]
@@ -130,7 +146,12 @@ def _keep_layout(graph, base):
         graph["groups"] = {}
         for key, group in groups.items():
             members = [item for item in group["members"] if item in retained]
-            graph["groups"][key] = {**group, "members": members}
+            updated = {**group, "members": members}
+            if interface := group.get("interface"):
+                updated["interface"] = _keep_interface(interface, unchanged_types)
+                if not updated["interface"]:
+                    del updated["interface"]
+            graph["groups"][key] = updated
 
 
 def parse_python(source: str, *, base=None) -> dict:

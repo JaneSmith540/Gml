@@ -72,6 +72,41 @@ class PythonImportTests(unittest.TestCase):
         with self.assertRaisesRegex(GmlError, "outer"):
             parse_python(source + "\nouter = ml.read_table()", base=base)
 
+    def test_python_edits_keep_only_matching_interface_entries(self):
+        source = (
+            HEADER
+            + "raw = ml.read_table(file='样本.csv')\n"
+            + "head = ml.first_rows(raw, count=3)\n"
+            + "other = ml.first_rows(raw, count=4)\n"
+        )
+        base = parse_python(source)
+        base["groups"] = {
+            "outer": {
+                "name": "抽样",
+                "members": ["raw", "inner"],
+                "x": 1,
+                "y": 2,
+                "interface": {
+                    "params": {"raw.file": "文件", "head.count": "样本数"},
+                    "outputs": {"head.output": "样本", "other.output": None},
+                },
+            },
+            "inner": {
+                "name": "分支",
+                "members": ["head", "other"],
+                "x": 3,
+                "y": 4,
+                "interface": {"inputs": {"head.data": "数据", "other.data": None}},
+            },
+        }
+        self.assertEqual(parse_python(generate_python(base), base=base), base)
+        edited = HEADER + "raw = ml.read_table(file='新表.csv')\nhead = ml.read_table()"
+        groups = parse_python(edited, base=base)["groups"]
+        self.assertEqual(groups["outer"]["interface"], {"params": {"raw.file": "文件"}})
+        self.assertNotIn("interface", groups["inner"])
+        self.assertEqual(groups["inner"]["members"], ["head"])
+        self.assertIn("head.count", base["groups"]["outer"]["interface"]["params"])
+
     def test_edit_preserves_only_relevant_fields(self):
         base = {
             "schemaVersion": 1,

@@ -181,6 +181,66 @@ class WorkflowTests(unittest.TestCase):
             validate_graph({**self.graph, "groups": groups}), validate_graph(self.graph)
         )
 
+    def test_interface_references_only_descendant_pieces(self):
+        groups = {
+            "outer": {"name": "预处理", "members": ["inner", "特征"], "x": 0, "y": 0},
+            "inner": {"name": "划分", "members": ["split"], "x": 1, "y": 1},
+        }
+        graph = {**self.graph, "groups": groups}
+        groups["outer"]["interface"] = {
+            "inputs": {"split.data": "训练数据", "特征.other": None},
+            "outputs": {"特征.prepared": "特征表", "特征.rules": None},
+            "params": {"split.seed": "随机种子"},
+        }
+        self.assertEqual(validate_graph(graph), validate_graph(self.graph))
+        cases = [
+            None,
+            {"extra": {}},
+            {"inputs": []},
+            {"outputs": {"inner.output": "不能引用组合"}},
+            {"inputs": {"source.data": None}},
+            {"inputs": {"missing.data": "不存在"}},
+            {"inputs": {"split": "缺少字段名"}},
+            {"inputs": {"split.": "空字段"}},
+            {"params": {"split.seed.extra": "多余的点"}},
+            {"outputs": {"split.first:0": "不应有序号"}},
+            {"params": {"split.seed:0": "不应有序号"}},
+            {"params": {"split.seed": None}},
+            {"inputs": {"split.data": " "}},
+            {"inputs": {"split.data": True}},
+            {"outputs": {"split.first": "名" * 41}},
+            {"outputs": {"split.first": "第一张表\n"}},
+        ]
+        for interface in cases:
+            groups["outer"]["interface"] = interface
+            with self.subTest(interface=interface):
+                with self.assertRaises(GmlError) as caught:
+                    validate_graph(graph, draft=True)
+                self.assertTrue(
+                    caught.exception.field.startswith("groups.outer.interface")
+                )
+
+    def test_group_interface_multi_input_indices(self):
+        group = {"name": "合并", "members": ["merge"], "x": 0, "y": 0}
+        graph = {
+            "schemaVersion": 1,
+            "nodes": {"merge": {"type": "table.Merge@1"}},
+            "groups": {"g": group},
+        }
+        group["interface"] = {
+            "inputs": {"merge.tables:0": "左表", "merge.tables:1": "右表"}
+        }
+        self.assertEqual(validate_graph(graph, draft=True), ["merge"])
+        for suffix in ("", "-1", "01", "２", "1:2", "9007199254740992", "9" * 5000):
+            ref = "merge.tables:" + suffix
+            group["interface"] = {"inputs": {ref: "输入"}}
+            with self.subTest(suffix=suffix):
+                with self.assertRaises(GmlError) as caught:
+                    validate_graph(graph, draft=True)
+                self.assertEqual(
+                    caught.exception.field, "groups.g.interface.inputs." + ref
+                )
+
     def test_group_structure_and_membership(self):
         group = {"name": "准备", "members": ["source"], "x": 10, "y": 20}
         cases = [

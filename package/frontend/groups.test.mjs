@@ -13,7 +13,15 @@ const catalog = {
     label: '数据文件', params: {}, inputLabels: {}, outputLabels: { output: '数据表' },
     contract: { inputs: {}, outputs: { output: table } },
   },
-  [first]: { contract: { inputs: { data: [table] }, outputs: { output: table } }, multipleInputs: {} },
+  [first]: {
+    inputLabels: { data: '原始表格' }, outputLabels: { output: '截取后的表格' },
+    params: { count: { label: '保留行数', kind: 'int' } }, multipleInputs: {},
+    contract: { inputs: { data: [table] }, outputs: { output: table } },
+  },
+  'table.Merge@1': {
+    inputLabels: { tables: '数据表' }, outputLabels: { output: '合并表' },
+    params: {}, multipleInputs: { tables: 2 }, contract: { inputs: { tables: [table] }, outputs: { output: table } },
+  },
 }
 const file = { type: 'dataset.File@1' }
 const group = (...members) => ({ members, name: '预处理', x: 10, y: -25 })
@@ -40,6 +48,62 @@ test('组合与普通拼图共用 ID 空间，每个成员只能属于一个组�
   const deep = Object.fromEntries(Array.from({ length: 256 }, (_, i) => ['g' + i, group(i ? 'g' + (i - 1) : 'raw')]))
   assert.deepEqual(leafIds(parse(deep), ['g255']), ['raw'])
   assert.throws(() => parse({ ...deep, another: group('g255') }), /256/)
+})
+
+function withInterface(fields) {
+  return parseWorkflow(JSON.stringify({
+    schemaVersion: 1,
+    nodes: { raw: file, cut: { type: first }, merge: { type: 'table.Merge@1' }, other: file },
+    groups: {
+      outer: { ...group('raw', 'cut', 'inner'), interface: fields },
+      inner: { ...group('merge'), interface: { inputs: { 'merge.tables:0': '第一张表' } } },
+    },
+  }), catalog)
+}
+
+test('公开接口只能引用本组合内普通拼图的已声明字段，多输入用序号区分', () => {
+  const fields = { inputs: { 'merge.tables:2': null }, outputs: { 'cut.output': '结果' }, params: { 'cut.count': '行数' } }
+  assert.deepEqual(withInterface(fields).groups.outer.interface, fields)
+  for (const invalid of [
+    null, { extra: {} }, { params: [] }, { inputs: null }, { inputs: { 'cut.data:0': null } },
+    { outputs: { 'merge.output:0': '合并表' } }, { outputs: { 'cut.unknown': null } },
+    { outputs: { 'inner.output': '子组合' } }, { outputs: { 'other.output': '组外' } },
+    { params: { 'cut.count': null } }, { params: { 'cut.toString': '文本' } },
+    { params: { 'cut.count': ' ' } }, { params: { 'cut.count': '列'.repeat(41) } },
+    { outputs: { 'raw.output': '结果\n表' } }, { inputs: { 'merge.tables': '漏写序号' } },
+    ...['01', '-1', '2.5', '2:3', '9007199254740992'].map(index => ({ inputs: { ['merge.tables:' + index]: null } })),
+  ]) assert.throws(() => withInterface(invalid), /groups\.outer\.interface/)
+})
+
+test('副本重写每层接口引用，删除内部成员时保留其他成员的设置', () => {
+  const source = withInterface({
+    inputs: { 'merge.tables:0': '特征', 'cut.data': null },
+    outputs: { 'merge.output': null }, params: { 'cut.count': '行数' },
+  })
+  const { graph } = pastePieces(source, copyPieces(source, ['outer']))
+  assert.deepEqual(graph.groups.outer2.interface, {
+    inputs: { 'merge2.tables:0': '特征', 'cut2.data': null },
+    outputs: { 'merge2.output': null }, params: { 'cut2.count': '行数' },
+  })
+  assert.deepEqual(graph.groups.inner2.interface.inputs, { 'merge2.tables:0': '第一张表' })
+  const removed = removeBlocks(graph, ['merge2'])
+  assert.equal(removed.groups.inner2.interface, undefined)
+  assert.deepEqual(removed.groups.outer2.interface, { inputs: { 'cut2.data': null }, params: { 'cut2.count': '行数' } })
+  assert.deepEqual(removed.groups.outer.interface, source.groups.outer.interface)
+  assert.deepEqual(parseWorkflow(JSON.stringify(removed), catalog), removed)
+})
+
+test('再次封装保留上层的公开接口，解除内层封装不改动上层设置', () => {
+  const source = withInterface({
+    inputs: { 'merge.tables:0': '特征', 'cut.data': null },
+    outputs: { 'raw.output': '原表', 'cut.output': '样本' }, params: { 'cut.count': '行数' },
+  })
+  const { graph, id } = groupPieces(source, ['inner', 'cut'])
+  assert.deepEqual(graph.groups[id].interface, {
+    inputs: { 'merge.tables:0': '特征' }, outputs: { 'cut.output': '样本' }, params: { 'cut.count': '行数' },
+  })
+  assert.deepEqual(ungroup(graph, id).groups.outer, source.groups.outer)
+  assert.deepEqual(ungroup(source, 'inner').groups.outer.interface, source.groups.outer.interface)
 })
 
 test('在子画布封装、解封只改变组合层级，保留内部和跨层连线', () => {

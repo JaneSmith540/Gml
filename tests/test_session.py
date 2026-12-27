@@ -39,6 +39,13 @@ class SessionTests(unittest.TestCase):
         self.assertIs(self.session.run(self.graph, target="head"), result)
         self.assertEqual(self.session.executed, [])
         self.assertEqual(self.session.reused, ["raw", "pick", "head"])
+        self.graph["groups"]["outer"]["interface"] = {
+            "inputs": {"pick.data": "原始表格"},
+            "outputs": {"head.output": "样本表"},
+            "params": {"head.count": "样本数"},
+        }
+        self.assertIs(self.session.run(self.graph, target="head"), result)
+        self.assertEqual(self.session.executed, [])
         # 不依赖缓存时，跨层连线也应得到同样的执行结果。
         self.assertTrue(
             run(self.graph, target="head", directory=self.root).equals(result)
