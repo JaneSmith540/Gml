@@ -88,6 +88,7 @@ export function PieceCard({ id, data, selected }: NodeProps<CardNode>) {
       </svg>
       <PieceIcon type={type} />
       <strong>{name}</strong>
+      {card.version && <small className="call-version">第 {card.version} 版</small>}
     </div>
     {inputs.map(({ id: slot, label }, i) =>
       <Handle key={slot} id={slot} type="target" position={reverse ? Position.Right : Position.Left}

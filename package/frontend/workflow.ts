@@ -1,4 +1,4 @@
-import { readDraft } from './graphValidation.ts'
+import { readDraft, validateCalls } from './graphValidation.ts'
 import { descendants, removeMembers } from './groups.ts'
 import { positions } from './placement.ts'
 import { canConnect, type PortContract } from './ports.ts'
@@ -31,7 +31,10 @@ export type GroupInterface = {
   outputs?: Record<string, string | null>
   params?: Record<string, string>
 }
-export type Group = Point & { name: string; members: string[]; interface?: GroupInterface }
+// 调用保留展开后的拼图。bindings 从定义中的 ID 指向本次调用中的 ID。
+export type GroupCall = { definition: string; version: number; bindings: Record<string, string> }
+export type Definition = { name: string; versions: Workflow[] }
+export type Group = Point & { name: string; members: string[]; interface?: GroupInterface; call?: GroupCall }
 type Inputs = Record<string, string | string[]>
 type Comments = { before?: string[]; inline?: string }
 export type Block = {
@@ -48,6 +51,7 @@ export type Workflow = {
   nodes: Record<string, Block>
   layout?: Record<string, Point>
   groups?: Record<string, Group>
+  definitions?: Record<string, Definition>
 }
 export type Link = {
   source: string
@@ -61,10 +65,26 @@ export type Link = {
 export function parseWorkflow(text: string, catalog: Catalog): Workflow {
   const graph = readDraft(text, catalog)
   checkCycles(links(graph, catalog))
+  const definitions = graph.definitions ?? {}
+  const dependencies: Dependency[] = []
+  for (const [id, { versions }] of Object.entries(definitions)) {
+    for (const [index, snapshot] of versions.entries()) {
+      try {
+        checkCycles(links(snapshot, catalog))
+        for (const source of validateCalls(snapshot, definitions)) dependencies.push({ source, target: id })
+      } catch (error) {
+        throw Error('definitions.' + id + ' 第 ' + (index + 1) + ' 版，' + (error as Error).message)
+      }
+    }
+  }
+  checkCycles(dependencies, definitions)
+  validateCalls(graph, definitions)
   return graph
 }
 
-function checkCycles(edges: Link[]) {
+type Dependency = Pick<Link, 'source' | 'target'>
+
+function checkCycles(edges: Dependency[], definitions?: Record<string, Definition>) {
   const parents = new Map<string, string[]>()
   for (const { source, target } of edges) {
     if (!parents.has(target)) parents.set(target, [])
@@ -72,7 +92,12 @@ function checkCycles(edges: Link[]) {
   }
   const visiting = new Set<string>()
   function visit(id: string) {
-    if (visiting.has(id)) throw Error(`「${id}」的连线形成循环，请断开其中一条。`)
+    if (visiting.has(id)) {
+      if (!definitions) throw Error(`「${id}」的连线形成循环，请断开其中一条。`)
+      const path = [...visiting, id]
+      const cycle = path.slice(path.indexOf(id)).map(key => definitions[key].name)
+      throw Error('组合定义形成循环，请检查 ' + cycle.join(' → ') + ' 的调用关系。')
+    }
     visiting.add(id)
     parents.get(id)?.forEach(visit)
     visiting.delete(id)

@@ -127,7 +127,7 @@ def check_node_id(key, *, field="nodes"):
         )
 
 
-def _check_name(name, path, *, node_id=None):
+def check_name(name, path, *, node_id=None):
     if (
         not isinstance(name, str)
         or not name.strip()
@@ -180,7 +180,7 @@ def _check_interface(interface, path, members):
                     field=field,
                 )
             if label is not None or section == "params":
-                _check_name(label, field)
+                check_name(label, field)
 
 
 def check_groups(groups, nodes):
@@ -203,8 +203,8 @@ def check_groups(groups, nodes):
                 field=path,
                 node_id=key,
             )
-        as_object(group, path, {"name", "x", "y", "members", "interface"})
-        _check_name(group.get("name"), f"{path}.name")
+        as_object(group, path, {"name", "x", "y", "members", "interface", "call"})
+        check_name(group.get("name"), f"{path}.name")
         check_position(group, path)
         members = group.get("members")
         if not isinstance(members, list):
@@ -251,13 +251,18 @@ def check_groups(groups, nodes):
         descendants[key] = set().union(*(descendants[k] for k in group["members"]))
         if "interface" in group:
             _check_interface(
-                group["interface"], f"groups.{key}.interface", descendants[key]
+                group["interface"],
+                f"groups.{key}.interface",
+                descendants[key] & nodes.keys(),
             )
+        # 公开项只指向普通拼图。调用与定义的对应关系还需要包括嵌套组合及其自身。
+        descendants[key].add(key)
+    return descendants
 
 
 def check_node_fields(key, node):
     if "name" in node:
-        _check_name(node["name"], f"nodes.{key}.name", node_id=key)
+        check_name(node["name"], f"nodes.{key}.name", node_id=key)
     if not isinstance(node.get("type"), str) or not node["type"].strip():
         raise GmlError(
             "MISSING_NODE_TYPE",

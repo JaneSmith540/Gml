@@ -3,6 +3,7 @@
 import json
 from graphlib import TopologicalSorter
 
+from package.shared._error import definitions
 from package.shared._error import json as json_errors
 from package.shared._error import workflow as errors
 from package.shared._error.workflow import as_number, as_object, check_fields
@@ -80,11 +81,11 @@ def _dependencies(key, node, nodes):
     return tuple(dict.fromkeys(parents))
 
 
-def validate_graph(graph, *, draft=False, target=None) -> list[str]:
-    """检查整张图，按依赖顺序返回拼图 ID。具体类型、端口和参数由执行引擎检查。"""
-    as_object(
-        graph, "工作流", {"schemaVersion", "nodes", "layout", "comments", "groups"}
-    )
+def _validate_body(graph, *, draft, target=None, snapshot=False):
+    fields = {"schemaVersion", "nodes", "layout", "groups"}
+    if not snapshot:
+        fields.update(("comments", "definitions"))
+    as_object(graph, "工作流", fields)
     errors.check_comments(graph)
     errors.check_version(graph.get("schemaVersion"))
     nodes = as_object(graph.get("nodes"), "nodes")
@@ -95,8 +96,31 @@ def validate_graph(graph, *, draft=False, target=None) -> list[str]:
     for key, point in layout.items():
         as_object(point, f"layout.{key}", {"x", "y"}, node_id=key)
         errors.check_position(point, f"layout.{key}", node_id=key)
-    if "groups" in graph:
-        errors.check_groups(graph["groups"], nodes)
+    subtrees = errors.check_groups(graph["groups"], nodes) if "groups" in graph else {}
 
     with errors.checking_cycles():
-        return list(TopologicalSorter(dependencies).static_order())
+        return list(TopologicalSorter(dependencies).static_order()), subtrees
+
+
+def validate_graph(graph, *, draft=False, target=None) -> list[str]:
+    """只按画布上的拼图排序。定义中的步骤不参与执行，也不能引用画布的连线。"""
+    order, subtrees = _validate_body(graph, draft=draft, target=target)
+    if "definitions" not in graph and not graph.get("groups"):
+        return order
+
+    # 先登记所有版本，再检查调用，允许引用排在后面的定义。
+    versions = {}
+    for key, number, snapshot in definitions.versions(graph.get("definitions", {})):
+        with definitions.at_version(key, number):
+            _, members = _validate_body(snapshot, draft=True, snapshot=True)
+            root = definitions.check_root(snapshot, members)
+            versions[key, number] = (root, snapshot["groups"], members)
+
+    dependencies = {}
+    for (key, number), (_, groups, members) in versions.items():
+        with definitions.at_version(key, number):
+            calls = definitions.check_calls(groups, members, versions)
+            dependencies.setdefault(key, set()).update(calls)
+    definitions.check_cycles(dependencies)
+    definitions.check_calls(graph.get("groups", {}), subtrees, versions)
+    return order

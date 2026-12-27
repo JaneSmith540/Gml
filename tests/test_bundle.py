@@ -116,6 +116,22 @@ class BundleTests(unittest.TestCase):
             },
             "store": {"name": "导出样本", "members": ["left"], "x": 3, "y": 4},
         }
+        # 定义里的导出步骤没有外部接线，运行包只执行画布上的两次导出。
+        snapshot = {
+            "schemaVersion": 1,
+            "nodes": {"save": {"type": "table.Export@1"}},
+            "groups": {
+                "root": {"name": "导出样本", "members": ["save"], "x": 0, "y": 0}
+            },
+        }
+        self.graph["definitions"] = {
+            "export": {"name": "导出样本", "versions": [snapshot]}
+        }
+        self.graph["groups"]["store"]["call"] = {
+            "definition": "export",
+            "version": 1,
+            "bindings": {"root": "store", "save": "left"},
+        }
         self.unpack()
         saved = json.loads((self.package / "workflow.gml.json").read_bytes())
         self.assertEqual(saved, self.graph)
