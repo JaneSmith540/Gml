@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from .registry import models_for, search_catalog
 from .specs import ModelSpec
@@ -13,6 +13,7 @@ class RegistryTests(unittest.TestCase):
     def setUp(self):
         model = ModelSpec(
             cls=object,
+            execution=Mock(),
             task="classification",
             parameters=frozenset(),
             label="测试模型",

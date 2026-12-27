@@ -60,7 +60,7 @@ SPEC = {
             "kind": "kwargs",
             "label": "额外模型参数",
             "default": None,
-            "help": "使用 sklearn 参数名。同名参数以此处的值为准。",
+            "help": "使用模型库的参数名。同名参数以此处的值为准。",
         },
     },
     "cache": True,
@@ -69,10 +69,12 @@ SPEC = {
 
 def with_estimators():
     """按需生成画布目录，保留按任务自动选型的三个原有选项。"""
-    from package.shared.ml.registry import models_for, search_catalog
-    from package.shared.training import ALIASES, LINEAR_ITERATIONS
-
-    from .parameters import parameter_fields
+    from package.shared.ml.registry import (
+        ALIASES,
+        LINEAR_ITERATIONS,
+        models_for,
+        search_catalog,
+    )
 
     params = SPEC["params"]
     field = params["algorithm"]
@@ -89,7 +91,7 @@ def with_estimators():
             "group": model.group,
             "aliases": list(model.aliases),
             "maxDepth": "max_depth" in model.parameters,
-            "fields": parameter_fields(model.cls),
+            "fields": model.execution.fields(model),
         }
     algorithm = {
         **field,

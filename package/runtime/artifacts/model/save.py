@@ -58,4 +58,6 @@ def write_model(folder: Path, value: Fitted | Preprocessor) -> dict:
         joblib.dump(value, folder / "model.joblib", compress=3)
         metadata["model"] = type(value.model).__name__
         metadata["task"] = value.task
+        if value.model_id is not None:
+            metadata.update(model_id=value.model_id, provider=value.provider)
     return metadata

@@ -37,7 +37,9 @@ def load_model(folder) -> Fitted:
         rules = getattr(model, "preprocessor", None)
         if rules is None:
             rules = model.prepared
-        return Fitted(model.model, model.task, _rules(rules, root))
+        return Fitted(
+            model.model, model.task, _rules(rules, root), model.model_id, model.provider
+        )
 
 
 def load_preprocessor(folder) -> Preprocessor:

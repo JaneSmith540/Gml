@@ -6,6 +6,21 @@ from .providers import sklearn
 from .specs import ModelSpec
 from .tasks import EXECUTION_LABELS, LEARNING_MODES, TASKS
 
+# 保留已有工作流中随任务选择模型的三个名称。
+LINEAR_ITERATIONS = sklearn.LINEAR_ITERATIONS
+ALIASES = {
+    "classification": {
+        "linear": "LogisticRegression",
+        "tree": "DecisionTreeClassifier",
+        "forest": "RandomForestClassifier",
+    },
+    "regression": {
+        "linear": "LinearRegression",
+        "tree": "DecisionTreeRegressor",
+        "forest": "RandomForestRegressor",
+    },
+}
+
 # 仅登记受信任的发现函数，加载本模块时不会导入第三方模型库。
 PROVIDERS = {"sklearn": ("scikit-learn", sklearn.estimators)}
 
