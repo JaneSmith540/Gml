@@ -10,7 +10,11 @@ export function Library({ catalog, add, close }: {
 }) {
   const [design, setDesign] = useState(false)
   const [query, search] = useState('')
-  const entries = Object.entries(catalog).filter(([type, piece]) =>
+  // 组合拼图只记录画布层级，不注册为内核中的计算步骤。
+  const entries = Object.entries({
+    group: { label: '组合拼图', category: '画布', description: '双击进入子画布（画中画），添加并封装拼图。' },
+    ...catalog,
+  }).filter(([type, piece]) =>
     [type, piece.label, piece.category, piece.description].join(' ').toLowerCase().includes(query.toLowerCase().trim()))
   return <aside className="library" aria-label="拼图库">
     <div className="row"><strong>拼图库</strong>

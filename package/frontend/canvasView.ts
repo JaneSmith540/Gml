@@ -50,7 +50,7 @@ export function canvasView(graph: Workflow, catalog: Catalog, links: Link[], sco
       id, type: group ? 'group' : block.type,
       name: group ? group.name : title(block, piece),
       point: group ? { x: group.x, y: group.y } : points.get(id)!,
-      summary: group ? members.length + ' 块拼图 · 双击进入子画布' : caption(block, piece),
+      summary: group ? group.members.length + ' 块拼图 · 双击进入子画布' : caption(block, piece),
       inputs: [], outputs: [],
     })
   }

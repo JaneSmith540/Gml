@@ -28,7 +28,7 @@ export function useCanvasHistory(initial: Workflow, catalog: Catalog, warn: (mes
       update(prev => {
         const current = prev.steps[prev.cursor]
         if (text === JSON.stringify(current.graph)) return prev
-        // 删掉最后一个成员会移除空组。返回仍然存在的最近一层。
+        // 应用 JSON 后，当前组合可能已移除。返回仍然存在的最近一层。
         let scope = current.scope
         if (scope && !Object.hasOwn(graph.groups ?? {}, scope)) {
           const parent = parents(current.graph)

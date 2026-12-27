@@ -63,7 +63,9 @@ export function GroupInspector({ graph, catalog, card, rename, changeName, enter
     </header>
     <div className="panel-body group-body">
       <button className="enter-group" onClick={() => enter()}><Layers3 />进入子画布<ChevronRight /></button>
-      <h2>内部拼图 <small>{group.members.length}</small></h2>
+      {!group.members.length
+        ? <p className="group-empty">添加内部拼图后，这里会显示可连接的端口。</p>
+        : <h2>内部拼图 <small>{group.members.length}</small></h2>}
       {group.members.map(key => {
         const block = Object.hasOwn(graph.nodes, key) ? graph.nodes[key] : undefined
         const name = block ? title(block, catalog[block.type]) : graph.groups![key].name

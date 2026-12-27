@@ -173,10 +173,10 @@ def check_groups(groups, nodes):
         _check_name(group.get("name"), f"{path}.name")
         check_position(group, path)
         members = group.get("members")
-        if not isinstance(members, list) or not members:
+        if not isinstance(members, list):
             raise GmlError(
                 "INVALID_GROUP_MEMBERS",
-                f"{path}.members 需要填写至少包含一个拼图 ID 的数组。",
+                f"{path}.members 需要填写拼图 ID 数组。空组合请填写 []。",
                 field=f"{path}.members",
             )
         for index, member in enumerate(members):

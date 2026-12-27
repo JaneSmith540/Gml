@@ -137,7 +137,7 @@ export function Board({ catalog, graph, view, enter, selected, select, apply, wi
       onDrop={event => {
         event.preventDefault()
         const type = event.dataTransfer.getData('application/gml-piece')
-        if (Object.hasOwn(catalog, type)) add(type, screenToFlowPosition({ x: event.clientX, y: event.clientY }))
+        if (type === 'group' || Object.hasOwn(catalog, type)) add(type, screenToFlowPosition({ x: event.clientX, y: event.clientY }))
       }}
       selectionKeyCode="Shift" zoomOnDoubleClick={false}
       autoPanOnNodeFocus={false} deleteKeyCode={null} multiSelectionKeyCode={null} selectNodesOnDrag={false}

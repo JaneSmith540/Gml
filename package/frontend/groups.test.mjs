@@ -25,7 +25,8 @@ test('组合与普通拼图共用 ID 空间，每个成员只能属于一个组�
   for (const [invalid, message] of [
     [{ constructor: group('raw') }, /拼图 ID/],
     [{ raw: group('raw') }, /ID/],
-    [{ g: group() }, /members/],
+    [{ g: { ...group(), members: null } }, /members/],
+    [{ g: { ...group(), members: 'raw' } }, /members/],
     [{ g: group('toString') }, /members/],
     [{ g: group('raw', 'raw') }, /重复/],
     [{ a: group('raw'), b: group('raw') }, /重复/],
@@ -72,7 +73,43 @@ test('非连续选区封装避开中间拼图，移动外层后仍保留内层�
   assert.deepEqual(original, starter('sklearn'))
 })
 
-test('删除组合清理外部引用。删空最后一个子组合时逐层清理', () => {
+test('先放空组合再进入编辑，端口跟随内容，清空后仍能再次添加', () => {
+  const empty = starter('empty')
+  const center = { x: 220, y: 125 }
+  const { graph, id } = addPiece(empty, catalog, 'group', center)
+  assert.deepEqual(graph.nodes, {})
+  assert.deepEqual(children(graph), [id])
+  assert.deepEqual(children(graph, id), [])
+  assert.deepEqual(parseWorkflow(JSON.stringify(graph), catalog), graph)
+  assert.deepEqual(ungroup(graph, id), empty)
+  const view = canvasView(graph, catalog, [])
+  assert.equal(view.cards.get(id).inputs.length, 0)
+  assert.equal(view.cards.get(id).outputs.length, 0)
+  assert.equal(canvasView(graph, catalog, [], id).cards.size, 0)
+  const added = addPiece(graph, catalog, file.type, center, undefined, undefined, id)
+  assert.deepEqual(children(added.graph, id), [added.id])
+  assert.equal(canvasView(added.graph, catalog, []).cards.get(id).outputs[0].owner, added.id)
+  const cleared = removeBlocks(added.graph, [added.id])
+  assert.deepEqual(cleared.groups, graph.groups)
+  assert.deepEqual(addPiece(cleared, catalog, file.type, center, undefined, undefined, id).graph, added.graph)
+})
+
+test('嵌套的空组合支持粘贴、取消封装和单独删除', () => {
+  const center = { x: 0, y: 0 }
+  const outer = addPiece(starter('empty'), catalog, 'group', center)
+  const { graph, id } = addPiece(outer.graph, catalog, 'group', center, undefined, undefined, outer.id)
+  assert.deepEqual(children(graph, outer.id), [id])
+  const fragment = copyPieces(graph, [outer.id])
+  const copied = pastePieces(graph, fragment)
+  assert.deepEqual(copied.ids, ['group3'])
+  assert.deepEqual(children(copied.graph, 'group3'), ['group4'])
+  assert.deepEqual(children(copied.graph, 'group4'), [])
+  assert.deepEqual(ungroup(graph, id), outer.graph)
+  assert.deepEqual(removeBlocks(graph, [id]).groups, outer.graph.groups)
+  assert.equal(removeBlocks(graph, [outer.id]).groups, undefined)
+})
+
+test('删除组合清理外部引用，清空内部拼图保留各层组合', () => {
   const outer = groupPieces(starter('sklearn'), ['split', 'prep', 'fit'])
   const { graph, id } = groupPieces(outer.graph, ['prep', 'fit'])
   const removed = removeBlocks(graph, [id])
@@ -81,8 +118,11 @@ test('删除组合清理外部引用。删空最后一个子组合时逐层清�
   assert.equal(removed.layout.prep, undefined)
   const last = removeBlocks(graph, ['split', 'prep'])
   assert.deepEqual(children(last, id), ['fit'])
-  assert.deepEqual(removeBlocks(last, ['fit']), removeBlocks(graph, [outer.id]))
-  assert.equal(removeBlocks(last, ['fit']).groups, undefined)
+  const cleared = removeBlocks(last, ['fit'])
+  assert.deepEqual(children(cleared, id), [])
+  assert.deepEqual(children(cleared, outer.id), [id])
+  assert.deepEqual(removeBlocks(cleared, [outer.id]), removeBlocks(graph, [outer.id]))
+  assert.equal(removeBlocks(graph, [outer.id]).groups, undefined)
 })
 
 test('复制嵌套组合时重建成员 ID 和出口引用，单独复制内部拼图时去掉父级', () => {

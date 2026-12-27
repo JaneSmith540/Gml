@@ -280,7 +280,7 @@ function Workspace({ catalog, start, switchTo }: Props) {
             {scope && <CanvasPath graph={graph} path={path}
               back={level => openCanvas(path[level - 1], path[level])} />}
           </div>
-          {!Object.keys(graph.nodes).length && <button className="first" onClick={() => showLibrary(true)}>
+          {!view.ids.length && <button className="first" onClick={() => showLibrary(true)}>
             <Plus />添加第一块拼图</button>}
           <span className="counter" role="status">
             {clipboard.status ? <strong>{clipboard.status} · </strong>

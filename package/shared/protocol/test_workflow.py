@@ -168,6 +168,19 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(GmlError, "不存在"):
             validate_graph(graph)
 
+    def test_nested_empty_groups_are_editable_without_adding_execution_steps(self):
+        groups = {
+            "外层": {"name": "准备", "members": ["内层"], "x": 1, "y": 2},
+            "内层": {"name": "划分", "members": [], "x": 3, "y": 4},
+        }
+        draft = {"schemaVersion": 1, "nodes": {}, "groups": groups}
+        self.assertEqual(validate_graph(draft, draft=True), [])
+        with self.assertRaisesRegex(GmlError, "工作流为空"):
+            validate_graph(draft)
+        self.assertEqual(
+            validate_graph({**self.graph, "groups": groups}), validate_graph(self.graph)
+        )
+
     def test_group_structure_and_membership(self):
         group = {"name": "准备", "members": ["source"], "x": 10, "y": 20}
         cases = [
@@ -180,7 +193,7 @@ class WorkflowTests(unittest.TestCase):
             ({"g": {**group, "name": "名" * 41}}, "groups.g.name"),
             ({"g": {**group, "x": False}}, "groups.g.x"),
             ({"g": {**group, "y": -1000001}}, "groups.g.y"),
-            ({"g": {**group, "members": []}}, "groups.g.members"),
+            ({"g": {**group, "members": None}}, "groups.g.members"),
             ({"g": {**group, "members": "split"}}, "groups.g.members"),
             ({"g": {**group, "members": [["split"]]}}, "groups.g.members[0]"),
             ({"g": {**group, "members": ["missing"]}}, "groups.g.members[0]"),

@@ -123,20 +123,14 @@ def _keep_layout(graph, base):
     if layout:
         graph["layout"] = layout
 
-    if groups := base.get("groups"):
-        # Python 视图只列出计算步骤。按保留的拼图向上查找所属组合，跳过空组。
-        parent = {
-            item: key for key, group in groups.items() for item in group["members"]
-        }
-        retained = graph["nodes"].keys() & base["nodes"].keys()
-        for member in tuple(retained):
-            while member in parent and parent[member] not in retained:
-                member = parent[member]
-                retained.add(member)
+    if "groups" in base:
+        # Python 视图只列出计算步骤。删除步骤后，空组合及其层级仍需保留。
+        groups = base["groups"]
+        retained = graph["nodes"].keys() | groups.keys()
+        graph["groups"] = {}
         for key, group in groups.items():
-            if key in retained:
-                members = [item for item in group["members"] if item in retained]
-                graph.setdefault("groups", {})[key] = {**group, "members": members}
+            members = [item for item in group["members"] if item in retained]
+            graph["groups"][key] = {**group, "members": members}
 
 
 def parse_python(source: str, *, base=None) -> dict:

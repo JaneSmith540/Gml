@@ -1,4 +1,4 @@
-import { children, descendants } from './groups.ts'
+import { addGroup, children, descendants } from './groups.ts'
 import { boxes, height, offsetFor, positions, type Measure } from './placement.ts'
 import { cardWidth, cardHeight, columnStep } from './starter.ts'
 import { connect, removeBlocks, uniqueConnection, type Catalog, type Point, type Workflow } from './workflow.ts'
@@ -29,6 +29,12 @@ function insertInto(graph: Workflow, ids: string[], scope?: string): Workflow {
 }
 
 export function addPiece(graph: Workflow, catalog: Catalog, type: string, center: Point, source?: string, at?: Point, scope?: string, measure?: Measure) {
+  const point = at ?? center
+  let origin = { x: point.x - cardWidth / 2, y: point.y - cardHeight / 2 }
+  // 首块拼图跟随组合的位置，解除封装后仍在同一处。
+  const parent = scope && graph.groups?.[scope]
+  if (!at && parent && !parent.members.length) origin = { x: parent.x, y: parent.y }
+  if (type === 'group') return addGroup(graph, origin, scope, measure)
   if (Object.keys(graph.nodes).length >= 256) throw Error('工作流最多包含 256 块拼图。')
   const stem = type.split('.')[1].split('@')[0].toLowerCase()
   let id = stem
@@ -36,8 +42,6 @@ export function addPiece(graph: Workflow, catalog: Catalog, type: string, center
   const layer = children(graph, scope)
   const ports = !at && source && layer.includes(source) && Object.hasOwn(graph.nodes, source)
     ? uniqueConnection(catalog[graph.nodes[source].type], catalog[type]) : undefined
-  const point = at ?? center
-  let origin = { x: point.x - cardWidth / 2, y: point.y - cardHeight / 2 }
   if (ports && source) {
     const from = positions(graph)[source]
     origin = { x: from.x + columnStep, y: from.y }
@@ -53,8 +57,8 @@ export function addPiece(graph: Workflow, catalog: Catalog, type: string, center
 
 export function pastePieces(graph: Workflow, fragment: Workflow, point?: Point, scope?: string, measure?: Measure) {
   const ids = Object.keys(fragment.nodes)
-  if (!ids.length) return { graph, ids: [] }
   const groupIds = Object.keys(fragment.groups ?? {})
+  if (!ids.length && !groupIds.length) return { graph, ids: [] }
   if (Object.keys(graph.nodes).length + ids.length > 256) throw Error('工作流最多包含 256 块拼图，请减少要粘贴的数量。')
   if (Object.keys(graph.groups ?? {}).length + groupIds.length > 256) throw Error('工作流最多包含 256 个组合拼图。')
 

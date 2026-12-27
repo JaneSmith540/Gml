@@ -91,9 +91,7 @@ function validateGroups(groups: unknown, nodes: object) {
     record(group, path, ['name', 'members', 'x', 'y'])
     validateName(group.name, path)
     validatePosition(group, path)
-    if (!Array.isArray(group.members) || !group.members.length) {
-      throw Error(path + '.members 需要至少一个拼图 ID。')
-    }
+    if (!Array.isArray(group.members)) throw Error(path + '.members 需要拼图 ID 数组。')
     for (const member of group.members) {
       if (typeof member !== 'string' || !(Object.hasOwn(nodes, member) || Object.hasOwn(groups, member))) {
         throw Error(path + '.members 只能填写已有拼图的 ID。')

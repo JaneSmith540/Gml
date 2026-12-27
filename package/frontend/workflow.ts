@@ -1,5 +1,5 @@
 import { readDraft } from './graphValidation.ts'
-import { leafIds, pruneGroups } from './groups.ts'
+import { descendants, removeMembers } from './groups.ts'
 import { positions } from './placement.ts'
 import { canConnect, type PortContract } from './ports.ts'
 
@@ -179,7 +179,7 @@ export function disconnect(graph: Workflow, link: Link): Workflow {
 }
 
 export function removeBlocks(graph: Workflow, ids: string[]): Workflow {
-  const removed = new Set(leafIds(graph, ids))
+  const removed = descendants(graph, ids)
   const keep = (ref: string) => !removed.has(ref.split('.')[0])
   const nodes = { ...graph.nodes }
   // 子画布的隐式位置也按整张图的索引计算，删除时固定位置，避免其他层的成员跳动。
@@ -199,5 +199,5 @@ export function removeBlocks(graph: Workflow, ids: string[]): Workflow {
     }
     nodes[id] = { ...node, inputs }
   }
-  return pruneGroups(layout ? { ...graph, nodes, layout } : { ...graph, nodes })
+  return removeMembers(layout ? { ...graph, nodes, layout } : { ...graph, nodes }, removed)
 }

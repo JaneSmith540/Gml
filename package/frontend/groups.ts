@@ -39,18 +39,12 @@ function withGroups(graph: Workflow, groups: Record<string, Group>) {
   return next
 }
 
-// 仅保留仍含普通拼图的组合。移除最后一个成员时，一并清理空的上层组合。
-export function pruneGroups(graph: Workflow): Workflow {
+// 清空内容时保留组合。只有明确删除组合本身时才移除它及其所有成员。
+export function removeMembers(graph: Workflow, removed: Set<string>): Workflow {
   if (!graph.groups) return graph
-  const parent = parents(graph)
-  const kept = new Set(Object.keys(graph.nodes))
-  for (const id of kept) {
-    const scope = parent.get(id)
-    if (scope) kept.add(scope)
-  }
   const groups: Record<string, Group> = {}
   for (const [id, group] of Object.entries(graph.groups)) {
-    if (kept.has(id)) groups[id] = { ...group, members: group.members.filter(key => kept.has(key)) }
+    if (!removed.has(id)) groups[id] = { ...group, members: group.members.filter(key => !removed.has(key)) }
   }
   return withGroups(graph, groups)
 }
@@ -59,30 +53,34 @@ export function groupPieces(graph: Workflow, ids: string[], measure?: Measure) {
   const selected = new Set(ids)
   if (selected.size < 2) throw Error('请至少选中两块拼图再封装。')
   const scope = parents(graph).get(ids[0])
-  const layer = children(graph, scope)
-  const members = layer.filter(key => selected.has(key))
+  const members = children(graph, scope).filter(key => selected.has(key))
   if (members.length !== selected.size) throw Error('只能封装同一层画布上的拼图。')
-  const groups = { ...graph.groups }
-  if (Object.keys(groups).length >= 256) throw Error('工作流最多包含 256 个组合拼图。')
-  let id = 'group'
-  for (let i = 2; Object.hasOwn(graph.nodes, id) || Object.hasOwn(groups, id); i++) id = 'group' + i
-
   const points = boxes(graph, members)
   function middle(axis: keyof Point) {
     const values = points.map(box => box[axis])
     return (Math.min(...values) + Math.max(...values)) / 2
   }
+  return addGroup(graph, { x: middle('x'), y: middle('y') }, scope, measure, members)
+}
+
+export function addGroup(graph: Workflow, point: Point, scope?: string, measure?: Measure, members: string[] = []) {
+  const layer = children(graph, scope)
+  const groups = { ...graph.groups }
+  if (Object.keys(groups).length >= 256) throw Error('工作流最多包含 256 个组合拼图。')
+  let id = 'group'
+  for (let i = 2; Object.hasOwn(graph.nodes, id) || Object.hasOwn(groups, id); i++) id = 'group' + i
+
+  const selected = new Set(members)
   const remaining = layer.filter(key => !selected.has(key))
   groups[id] = { x: 0, y: 0, name: '组合拼图', members }
   if (scope) {
     const keys = [...remaining]
-    keys.splice(layer.indexOf(members[0]), 0, id)
+    keys.splice(members.length ? layer.indexOf(members[0]) : keys.length, 0, id)
     groups[scope] = { ...groups[scope], members: keys }
   }
   const next = { ...graph, groups }
   const cards = measure?.(next, scope)
-  const center = { x: middle('x'), y: middle('y') }
-  const at = offsetFor(boxes(next, [id], cards), boxes(next, remaining, cards), center)
+  const at = offsetFor(boxes(next, [id], cards), boxes(next, remaining, cards), point)
   groups[id] = { ...groups[id], ...at }
   return { graph: next, id }
 }
@@ -114,6 +112,7 @@ export function ungroup(graph: Workflow, id: string, measure?: Measure): Workflo
     groups[scope] = { ...groups[scope], members: layer.flatMap(key => key === id ? members : [key]) }
   }
   const next = withGroups(graph, groups)
+  if (!members.length) return next
   // 封装后原位置可能新增了拼图。整体避让，保留组内布局。
   const cards = measure?.(next, scope)
   const blocks = boxes(next, members, cards)

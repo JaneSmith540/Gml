@@ -1,6 +1,7 @@
 """封装只改变画布层级，内部拼图、参数和跨层连线仍可使用。"""
 
 import json
+import re
 
 from playwright.sync_api import expect
 
@@ -10,6 +11,64 @@ from check_run import ServiceCase
 
 
 class SubcanvasTests(CanvasCase):
+    def test_add_empty_group_then_build_inside(self):
+        page = self.page
+        page.get_by_label("工作流起点").select_option("empty")
+        self.click("添加第一块拼图")
+        page.get_by_placeholder("搜索拼图或功能").fill("封装拼图")
+        self.click("组合拼图")
+        group = self.node("group")
+        expect(group).to_be_visible()
+        expect(group.locator(".react-flow__handle")).to_have_count(0)
+        first = page.get_by_role("button", name="添加第一块拼图")
+        expect(first).to_be_hidden()
+        enter(page, "拼图名称", "我的分类器")
+        page.reload()
+        expect(group).to_contain_text("我的分类器")
+        group.dblclick()
+        expect(first).to_be_visible()
+        first.click()
+        self.click("训练模型")
+        expect(self.node("fit")).to_be_visible()
+        self.click("返回上层")
+        expect(group.locator(".target")).to_have_count(1)
+        expect(group.get_by_title("训练模型 · 预测表", exact=True)).to_be_visible()
+        group.dblclick()
+        self.node("fit").click()
+        page.keyboard.press("Delete")
+        expect(first).to_be_visible()
+        expect(page.get_by_label("画布路径")).to_contain_text("我的分类器")
+        page.keyboard.press("Control+z")
+        expect(self.node("fit")).to_be_visible()
+        self.click("返回上层")
+        page.reload()
+        group.dblclick()
+        expect(self.node("fit")).to_be_visible()
+
+    def test_drag_empty_group_into_existing_workflow(self):
+        page = self.page
+        expect(self.node("report")).to_be_in_viewport(ratio=0.9)
+        self.click("添加拼图")
+        page.get_by_placeholder("搜索拼图或功能").fill("画中画")
+        pane = page.locator(".react-flow__pane")
+        box = pane.bounding_box()
+        page.get_by_role("button", name="组合拼图", exact=True).drag_to(
+            pane, target_position={"x": box["width"] * 0.75, "y": box["height"] * 0.8}
+        )
+        group = self.node("group")
+        expect(group).to_be_visible()
+        group.dblclick()
+        self.click("添加第一块拼图")
+        self.click("取前几行")
+        self.click("返回上层")
+        expect(group.locator(".target")).to_have_count(1)
+        self.node("split").locator(".source").first.drag_to(group.locator(".target"))
+        expect(page.locator(".react-flow__edge")).to_have_count(7)
+        group.dblclick()
+        self.node("firstrows").click()
+        page.locator(".incoming > summary").click()
+        expect(page.get_by_label("原始表格", exact=True)).to_have_value("split.first")
+
     def test_box_selection_preserves_connections_and_undo(self):
         page = self.page
         expect(self.node("report")).to_be_in_viewport(ratio=0.9)
@@ -123,6 +182,30 @@ class SubcanvasTests(CanvasCase):
 
 
 class SubcanvasRunTests(ServiceCase):
+    def test_empty_group_survives_python_and_clipboard(self):
+        page = self.page
+        self.click("添加拼图")
+        self.click("组合拼图")
+        group = self.node("group")
+        expect(group).to_be_visible()
+        page.keyboard.press("Control+c")
+        expect(page.get_by_text("已复制 1 块拼图", exact=False)).to_be_visible()
+        page.keyboard.press("Control+v")
+        expect(self.node("group2")).to_be_visible()
+        self.click("Python")
+        draft = page.get_by_label("工作流 Python 草稿")
+        expect(draft).to_have_value(re.compile("load_iris"), timeout=30_000)
+        self.click("应用到画布")
+        expect(self.node("group2")).to_be_visible()
+        group.dblclick()
+        self.click("添加第一块拼图")
+        self.click("组合拼图")
+        self.node("group3").dblclick()
+        expect(page.get_by_role("button", name="添加第一块拼图")).to_be_visible()
+        self.click("主画布")
+        expect(self.node("group3")).to_have_count(0)
+        expect(group).to_be_visible()
+
     def metrics(self):
         self.click("全部运行")
         picker = self.result.get_by_label("查看拼图结果")
