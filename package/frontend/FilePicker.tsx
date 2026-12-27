@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { FileUp } from 'lucide-react'
-import { send } from './runtime'
+import { projectName, send } from './runtime'
 
 type Props = { id: string; name: string; save: (value: string) => void }
 
@@ -43,6 +43,6 @@ export function FilePicker({ id, name, save }: Props) {
     </button>
     {name && <small className="chosen-file" title={name}>{name.replace(/^[0-9a-f]{12}-/, '')}</small>}
     {error && <small role="alert">{error}</small>}
-    <small>文件只复制到本机服务。停止服务后需要重新选择。</small>
+    <small>{projectName ? '文件会复制到项目中，重新打开时仍可使用。' : '文件只复制到本机服务。停止服务后需要重新选择。'}</small>
   </>
 }

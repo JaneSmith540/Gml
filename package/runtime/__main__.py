@@ -15,7 +15,12 @@ def main():
         "--port", type=int, default=8769, help="本机端口，0 表示自动选择"
     )
     parser.add_argument(
-        "--data-dir", dest="directory", help="读取已有目录中的文件，停用临时上传"
+        "--project-dir",
+        dest="project_directory",
+        help="在已有项目文件夹内保存画布、上传文件和对象版本",
+    )
+    parser.add_argument(
+        "--data-dir", dest="directory", help="读取已有目录中的文件，停用上传"
     )
     parser.add_argument(
         "--pieces-dir",
@@ -33,6 +38,10 @@ def main():
         parser.error("计算时限必须大于 0 秒。")
     open_browser = vars(args).pop("open")
     with launching(parser), create_server(**vars(args)) as server:
+        if server.project:
+            print(
+                f"项目「{server.project.name}」的画布、上传文件和对象版本会保留在项目的 .gml 目录。"
+            )
         print(
             f"GML 已启动，请打开 http://{server.address}/ ，按 Ctrl+C 停止。",
             flush=True,

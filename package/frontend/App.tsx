@@ -9,7 +9,8 @@ import { canvasView } from './canvasView'
 import { groupPieces, parents, ungroup } from './groups'
 import { CanvasPath, GroupInspector } from './Subcanvas'
 import { ResultPanel } from './ResultPanel'
-import { downloadBundle, useRuntime } from './runtime'
+import { downloadBundle, projectName, useRuntime } from './runtime'
+import { useDraft, useSaveDraft, type Draft } from './useDraft'
 import { Board } from './Board'
 import { BoardMenu, type MenuLocation } from './BoardMenu'
 import { WorkflowPanel, type Language } from './WorkflowPanel'
@@ -17,21 +18,9 @@ import { ObjectShelf, MirrorDetails } from './ObjectShelf'
 import { displayGraph, mirrorEntry, mirrorKind, objectVersion } from './objectRefs'
 import { Library } from './Library'
 import { Inspector } from './Inspector'
-import { starter, title, type Start } from './starter'
-import { connect, disconnect, links, parseWorkflow, removeBlocks,
+import { title, type Start } from './starter'
+import { connect, disconnect, links, removeBlocks,
   type Block, type Catalog, type Link, type Point, type Workflow } from './workflow'
-
-const key = (start: Start) => 'gml.canvas.' + start
-
-function openDraft(catalog: Catalog, start: Start) {
-  try {
-    const saved = localStorage.getItem(key(start))
-    return { graph: saved ? parseWorkflow(saved, catalog) : starter(start), writable: true }
-  } catch {
-    // 保留无法解析的草稿。例如构建环境可能暂时缺少某个数据源。
-    return { graph: starter(start), writable: false }
-  }
-}
 
 export function App({ catalog }: { catalog: Catalog }) {
   const hasSklearn = Boolean(catalog['dataset.Sklearn@1'])
@@ -39,7 +28,7 @@ export function App({ catalog }: { catalog: Catalog }) {
   const [start, setStart] = useState<Start>(chosen === 'empty' ? 'empty'
     : chosen === 'local' || !hasSklearn ? 'local' : 'sklearn')
   return <ReactFlowProvider key={start}>
-    <Workspace catalog={catalog} start={start} switchTo={value => {
+    <OpenWorkspace catalog={catalog} start={start} switchTo={value => {
       const url = new URL(location.href)
       url.searchParams.set('template', value)
       history.replaceState(null, '', url)
@@ -49,9 +38,27 @@ export function App({ catalog }: { catalog: Catalog }) {
 }
 
 type Props = { catalog: Catalog; start: Start; switchTo: (value: Start) => void }
-function Workspace({ catalog, start, switchTo }: Props) {
-  const [initial] = useState(() => openDraft(catalog, start))
-  const [saved, setSaved] = useState(initial.writable)
+function OpenWorkspace(props: Props) {
+  const { draft, error, retry } = useDraft(props.catalog, props.start)
+  if (draft) return <Workspace {...props} initial={draft} />
+  return <div className="project-opening">
+    <h2><Folder size={18} /> {projectName}</h2>
+    {error ? <>
+      <p role="alert">无法打开项目画布。{error}</p>
+      <button onClick={retry}>重新打开</button>
+      <Starts {...props} disabled={false} />
+    </> : <p role="status">正在打开项目画布…</p>}
+  </div>
+}
+
+function Starts({ start, switchTo, catalog, disabled }: Props & { disabled: boolean }) {
+  return <select aria-label="工作流起点" disabled={disabled} value={start} onChange={e => switchTo(e.target.value as Start)}>
+    {catalog['dataset.Sklearn@1'] && <option value="sklearn">sklearn 内置数据集</option>}
+    <option value="local">本地表格</option><option value="empty">空白工作流</option>
+  </select>
+}
+
+function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Draft }) {
   const [editing, setEditing] = useState<Language>()
   const [library, showLibrary] = useState<boolean | Point | 'objects'>(false)
   const [menu, openMenu] = useState<MenuLocation>()
@@ -60,6 +67,7 @@ function Workspace({ catalog, start, switchTo }: Props) {
   const board = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition, fitView } = useReactFlow()
   const { graph, selected, select, navigate, scope, move, apply, canUndo, canRedo } = useCanvasHistory(initial.graph, catalog, warn)
+  const draft = useSaveDraft(start, initial, graph)
   const runtime = useRuntime(start, graph)
   const display = useMemo(() => displayGraph(graph, runtime.objects), [graph, runtime.objects])
   const [packing, setPacking] = useState(false)
@@ -158,14 +166,6 @@ function Workspace({ catalog, start, switchTo }: Props) {
     catch (e) { warn((e as Error).message) }
   }
 
-  useEffect(() => {
-    if (!initial.writable) return
-    try {
-      localStorage.setItem(key(start), JSON.stringify(graph))
-      setSaved(true)
-    } catch { setSaved(false) }
-  }, [start, graph, initial])
-
   function remove() {
     if (!selected.length) return
     apply(removeBlocks(graph, selected), [])
@@ -258,11 +258,12 @@ function Workspace({ catalog, start, switchTo }: Props) {
     <header className="header">
       <span className="brand"><img src="./mark.svg" alt="" />GML</span>
       <Folder size={17} />
-      <select aria-label="工作流起点" disabled={locked} value={start} onChange={e => switchTo(e.target.value as Start)}>
-        {catalog['dataset.Sklearn@1'] && <option value="sklearn">sklearn 内置数据集</option>}
-        <option value="local">本地表格</option><option value="empty">空白工作流</option>
-      </select>
-      <span className="saved">{saved ? <><Check size={15} />画布已保存到此浏览器</> : '草稿未保存，请检查浏览器存储或拼图依赖'}</span>
+      <Starts start={start} switchTo={switchTo} catalog={catalog} disabled={locked || draft.pending} />
+      {projectName ? <span role="status" className="saved project-status" title={projectName}>
+        {!draft.pending && <Check size={15} />}
+        <b>{projectName}</b>
+        {draft.status}
+      </span> : <span className="saved">{draft.saved ? <><Check size={15} />画布已保存到此浏览器</> : '草稿未保存，请检查浏览器存储或拼图依赖'}</span>}
       {runtime.enabled && <button aria-label="重启内核" title="重启内核" onClick={runtime.reset} disabled={locked}>
         <RotateCw /><span>重启内核</span>
       </button>}
@@ -338,7 +339,10 @@ function Workspace({ catalog, start, switchTo }: Props) {
               {runtime.result.targets.map(ref => <option key={ref} value={ref}>{resultName(ref)} · {ref}</option>)}
             </select> : undefined}
             busy={runtime.busy} onSave={runtime.save} onPage={runtime.page} onClose={runtime.close} />}
-          {alert && <div role="alert" className="notice">{alert}<button aria-label="关闭提示"
+          {draft.pending && draft.error ? <div role="alert" className="notice project-warning">
+            <span>画布未保存。{draft.error} 可先导出 JSON 保留修改。</span>
+            <button onClick={draft.retry}>重试保存</button>
+          </div> : alert && <div role="alert" className="notice">{alert}<button aria-label="关闭提示"
             onClick={() => notice ? warn('') : runtime.close()}><X /></button></div>}
         </div>
         {id && group && <GroupInspector key={id} graph={graph} catalog={catalog} card={view.cards.get(id)!}

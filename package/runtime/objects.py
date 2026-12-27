@@ -1,11 +1,14 @@
 """按工作区保存公开的表和独立模型，重启内核后仍可读取原版本。"""
 
 from contextlib import closing, contextmanager
+from hashlib import sha256
+import hmac
 import json
 from pathlib import Path
 import pickle
 import re
 import sqlite3
+import sys
 from uuid import uuid4
 from weakref import WeakKeyDictionary, WeakValueDictionary
 
@@ -14,6 +17,8 @@ import polars as pl
 from package.nodes.catalog import bind
 from package.nodes.split.execute import Split
 from package.shared._error import artifacts, mirror, objects
+from package.shared._error.node import importing_sklearn
+from package.shared._error.storage import check_files
 from package.shared._error.workflow import check_groups, check_name
 from package.shared.folds import FoldSource
 from package.shared.ml.registry import models_for
@@ -131,10 +136,45 @@ def _restore(state):
     return table
 
 
-class ObjectStore:
-    """目录由 LocalKernel 在私有临时目录中创建，调用端只能传入对象 ID。"""
+def _header(kind):
+    # 格式、Python 主次版本和依赖版本共同决定能否还原对象。
+    versions = ["gml-object-v1", sys.version_info[:2], pl.__version__]
+    if kind == "model":
+        with importing_sklearn():
+            import sklearn
 
-    def __init__(self, directory: Path):
+        versions.append(sklearn.__version__)
+    return json.dumps(versions).encode() + b"\n"
+
+
+def _signature(key, fields, *chunks):
+    # 绑定版本和来源，防止调换两条记录。用户可修改的名称和别名不参与签名。
+    mac = hmac.new(key, json.dumps(fields).encode() + b"\n", sha256)
+    for chunk in chunks:
+        mac.update(chunk)
+    return mac.digest()
+
+
+def _verified_payload(key, fields, kind, payload):
+    # 先验证同一份字节，再检查环境和反序列化，避免重新读盘。
+    size = sha256().digest_size
+    if not isinstance(payload, bytes) or len(payload) <= size:
+        objects.invalid_signature()
+    content = memoryview(payload)[size:]
+    if not hmac.compare_digest(payload[:size], _signature(key, fields, content)):
+        objects.invalid_signature()
+    header = _header(kind)
+    if not payload.startswith(header, size):
+        objects.incompatible_version()
+    return content[len(header) :]
+
+
+class ObjectStore:
+    """持久目录使用项目密钥。只有本次服务独占的临时目录可以省略密钥。"""
+
+    def __init__(self, directory: Path, *, signing_key: bytes | None = None):
+        objects.check_key(signing_key)
+        self._signing_key = signing_key
         self._path = Path(directory) / "objects.sqlite"
         self._known = WeakValueDictionary()
         self._cache = WeakValueDictionary()
@@ -155,8 +195,11 @@ class ObjectStore:
 
     @contextmanager
     def _open(self):
-        with objects.storage(), closing(sqlite3.connect(self._path)) as db, db:
-            yield db
+        with objects.storage():
+            check_files(self._path, "OBJECT_STORE_FAILED", "对象")
+            with closing(sqlite3.connect(self._path)) as db, db:
+                db.execute("PRAGMA trusted_schema = OFF")
+                yield db
 
     def _dump(self, value, node):
         if isinstance(value, Fitted):
@@ -171,7 +214,6 @@ class ObjectStore:
         return pickle.dumps((_frame(value), fold), protocol=5)
 
     def _load(self, kind, payload):
-        # 仅还原本服务写入私有库的内容。工作流、上传文件和用户目录都不能提供字节或路径。
         if kind == "model":
             value, _params = pickle.loads(payload)
             artifacts.require_loaded(isinstance(value, Fitted), "模型")
@@ -209,16 +251,15 @@ class ObjectStore:
                 ).fetchone()
                 kind = "model" if isinstance(value, Fitted) else "data"
                 node = graph["nodes"][ref_id(info["output"])]
+                fields = (uuid4().hex, family, kind, version, json.dumps(info))
+                payload = self._dump(value, node)
+                if self._signing_key is not None:
+                    header = _header(kind)
+                    tag = _signature(self._signing_key, fields, header, payload)
+                    payload = b"".join((tag, header, payload))
                 db.execute(
                     "INSERT INTO objects VALUES (?, ?, ?, ?, NULL, ?, ?)",
-                    (
-                        uuid4().hex,
-                        family,
-                        kind,
-                        version,
-                        json.dumps(info),
-                        self._dump(value, node),
-                    ),
+                    (*fields, payload),
                 )
                 pending[key] = value
         # 事务失败时不发布任何 ID。弱引用避免对象栏长期占用执行缓存中的内存。
@@ -233,13 +274,17 @@ class ObjectStore:
             return cached
         with self._open() as db:
             row = db.execute(
-                "SELECT payload FROM objects WHERE id = ? AND kind = ?",
+                """SELECT id, family, kind, version, info, payload FROM objects
+                   WHERE id = ? AND kind = ?""",
                 (object_id, kind),
             ).fetchone()
         if row is None:
             mirror.unavailable(object_id)
         with artifacts.loading("对象"):
-            result = self._load(kind, row[0])
+            *fields, payload = row
+            if self._signing_key is not None:
+                payload = _verified_payload(self._signing_key, fields, kind, payload)
+            result = self._load(kind, payload)
         self._cache[kind, object_id] = result
         return result
 
@@ -263,13 +308,13 @@ class ObjectStore:
             )
             return [
                 {
+                    **objects.catalog_info(info),
                     "id": key,
                     "kind": kind,
                     "family": family,
                     "name": name,
                     "version": version,
                     **({"alias": alias} if alias else {}),
-                    **json.loads(info),
                 }
                 for key, kind, family, name, version, alias, info in rows
             ]

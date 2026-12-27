@@ -15,7 +15,7 @@ from package.shared._error.parameters import check_integer
 from .comparison import compare_reports
 from .download import write_download
 from .engine import WorkflowSession
-from .objects import ObjectStore
+from .project import ObjectDirectory
 from .preview import preview_result, result_table
 from .save import artifact_kind, save_result
 
@@ -127,7 +127,7 @@ class _Workspace:
         return response
 
 
-def _serve(connection, directory, output_directory, pieces, store_root):
+def _serve(connection, directory, output_directory, pieces, stores):
     workspaces = {}
     with connection, checks.serving(), use_pieces(pieces):
         while True:
@@ -135,7 +135,7 @@ def _serve(connection, directory, output_directory, pieces, store_root):
             key = request.get("workspace", "empty")
             if key not in workspaces:
                 workspaces[key] = _Workspace(
-                    directory, output_directory, ObjectStore(store_root / key)
+                    directory, output_directory, stores.open(key)
                 )
             reply = checks.reply(workspaces[key].handle, action, request, transfer)
             connection.send_bytes(json.dumps(reply, allow_nan=False).encode())
@@ -145,21 +145,30 @@ class LocalKernel:
     """按需启动一个独立的 Python 进程。每个起点各自保留会话和最近一次结果。"""
 
     def __init__(
-        self, *, directory=None, output_directory=None, timeout=300, pieces=None
+        self,
+        *,
+        directory=None,
+        output_directory=None,
+        timeout=300,
+        pieces=None,
+        project_objects=None,
     ):
         self.directory = directory
         self.output_directory = output_directory
         self.timeout = timeout
         self.pieces = current_pieces() if pieces is None else pieces
-        # 对象随本机服务保留。重启计算进程只清空缓存，关闭服务再清理私有目录。
+        # 只有临时对象目录随本机服务关闭而清理。
+        self._project_objects = project_objects
         self._objects = None
         self._lock = Lock()
         self._process = self._connection = None
 
-    def _store_root(self):
+    def _stores(self):
+        if self._project_objects is not None:
+            return self._project_objects
         if self._objects is None:
             self._objects = TemporaryDirectory(prefix="gml-objects-")
-        return Path(self._objects.name)
+        return ObjectDirectory(Path(self._objects.name))
 
     def _start(self):
         context = get_context("spawn")
@@ -168,8 +177,11 @@ class LocalKernel:
             self._process = context.Process(
                 target=_serve,
                 args=(
-                    child, self.directory, self.output_directory, self.pieces,
-                    self._store_root(),
+                    child,
+                    self.directory,
+                    self.output_directory,
+                    self.pieces,
+                    self._stores(),
                 ),
                 daemon=True,
             )
@@ -211,9 +223,13 @@ class LocalKernel:
                 return None
             if action in ("objects", "rename-object"):
                 # 只读写目录信息，不为打开对象栏启动计算进程。
-                if self._objects is None and action == "objects":
+                if (
+                    self._objects is None
+                    and self._project_objects is None
+                    and action == "objects"
+                ):
                     return {"objects": []}
-                store = ObjectStore(self._store_root() / payload.get("workspace", "empty"))
+                store = self._stores().open(payload.get("workspace", "empty"))
                 if action == "rename-object":
                     store.rename(payload.get("id"), payload.get("name"))
                 return {"objects": store.list()}

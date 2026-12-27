@@ -12,9 +12,19 @@ from package.runtime.engine import WorkflowSession
 from package.runtime.objects import ObjectStore
 from package.shared._error import GmlError
 
+_KEY = b"x" * 32
+
 
 def _group(*members, **extra):
     return {"name": "预处理", "members": list(members), "x": 0, "y": 0, **extra}
+
+
+def _check_rejected(test, store, item, code):
+    with patch("package.runtime.objects.pickle.loads") as loads:
+        with test.assertRaises(GmlError) as error:
+            store.read(item["kind"], item["id"])
+        loads.assert_not_called()
+    test.assertEqual(error.exception.code, code)
 
 
 class ObjectStoreTests(unittest.TestCase):
@@ -91,6 +101,7 @@ class ObjectStoreTests(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
     def test_training_versions_fold_identity_and_restore(self):
+        self.store = ObjectStore(self.root, signing_key=_KEY)
         graph = {
             "schemaVersion": 1,
             "nodes": {
@@ -123,7 +134,7 @@ class ObjectStoreTests(unittest.TestCase):
         model = items["fit.fitted"]
         self.assertEqual(model["algorithm"], "DecisionTreeClassifier")
         self.assertFalse(model["custom"])
-        other = ObjectStore(self.root)
+        other = ObjectStore(self.root, signing_key=_KEY)
         other.rename(model["family"], "分类器")
         other.rename(model["id"], "基准")
         for params in ({}, {"max_depth": 4}, {"algorithm": "linear"}):
@@ -136,6 +147,8 @@ class ObjectStoreTests(unittest.TestCase):
         self.assertNotIn("alias", newer)
         self.assertNotEqual(base["family"], linear["family"])
         self.assertEqual(linear["version"], 1)
+        with patch("sklearn.__version__", "0.0"):
+            _check_rejected(self, other, base, "OBJECT_VERSION_MISMATCH")
         old = other.read("model", base["id"])
         self.assertIs(old, other.read("model", base["id"]))
         self.assertEqual(old.model.max_depth, 2)
@@ -197,3 +210,84 @@ class ObjectStoreTests(unittest.TestCase):
         self.assertEqual((a["version"], b["version"]), (1, 2))
         self.assertEqual((b["name"], b["definitionVersion"]), ("分类器", 1))
         self.assertEqual((a["source"], b["source"]), ("one", "two"))
+
+
+class SignedObjectStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.graph = {"nodes": {"raw": {"type": "dataset.File@1"}}}
+        self.store = ObjectStore(self.root, signing_key=_KEY)
+        self.store.record(self.graph, {"raw": pl.DataFrame({"列": [1]})})
+        [self.item] = self.store.list()
+
+    def test_unsigned_and_wrong_key_never_reach_pickle(self):
+        with self.assertRaises(GmlError):
+            ObjectStore(self.root, signing_key=b"")
+        other = ObjectStore(self.root, signing_key=b"y" * 32)
+        _check_rejected(self, other, self.item, "OBJECT_INTEGRITY_FAILED")
+        temporary = ObjectStore(self.root)
+        temporary.record(self.graph, {"raw": pl.DataFrame({"列": [2]})})
+        first, unsigned = self.store.list()
+        _check_rejected(self, self.store, unsigned, "OBJECT_INTEGRITY_FAILED")
+        self.assertEqual(self.store.read("data", first["id"]).item(), 1)
+
+    def test_modified_payload_or_identity_never_reaches_pickle(self):
+        with self.store._open() as db:
+            (original,) = db.execute("SELECT payload FROM objects").fetchone()
+        key = self.item["id"]
+        for label, fields in (
+            ("截断", (key, "data", 1, original[:-1])),
+            ("追加", (key, "data", 1, original + b"!")),
+            ("丢失", (key, "data", 1, None)),
+            ("替换 ID", ("f" * 32, "data", 1, original)),
+            ("替换类型", (key, "model", 1, original)),
+            ("替换版本", (key, "data", 5, original)),
+        ):
+            with self.subTest(label=label):
+                with self.store._open() as db:
+                    db.execute(
+                        "UPDATE objects SET id = ?, kind = ?, version = ?, payload = ?",
+                        fields,
+                    )
+                [item] = self.store.list()
+                _check_rejected(self, self.store, item, "OBJECT_INTEGRITY_FAILED")
+
+    def test_environment_change_only_blocks_reading_old_versions(self):
+        with patch("package.runtime.objects.sys.version_info", (3, 99)):
+            _check_rejected(self, self.store, self.item, "OBJECT_VERSION_MISMATCH")
+        with patch("polars.__version__", "0.0"):
+            reopened = ObjectStore(self.root, signing_key=_KEY)
+            _check_rejected(self, reopened, self.item, "OBJECT_VERSION_MISMATCH")
+            reopened.record(self.graph, {"raw": pl.DataFrame({"列": [2]})})
+            first, second = reopened.list()
+            self.assertEqual(first, self.item)
+            self.assertEqual(second["version"], 2)
+            self.assertEqual(reopened.read("data", second["id"]).item(), 2)
+
+    def test_broken_info_does_not_hide_other_versions(self):
+        with self.store._open() as db:
+            db.execute("UPDATE objects SET info = '{'")
+        self.store.record(self.graph, {"raw": pl.DataFrame({"列": [2]})})
+        broken, newer = self.store.list()
+        self.assertEqual(broken["output"], "对象说明已损坏")
+        _check_rejected(self, self.store, broken, "OBJECT_INTEGRITY_FAILED")
+        self.assertEqual(self.store.read("data", newer["id"]).item(), 2)
+
+    def test_recheck_database_and_side_files_before_each_open(self):
+        database = self.root / "objects.sqlite"
+        with self.store._open() as db:
+            self.assertEqual(db.execute("PRAGMA trusted_schema").fetchone(), (0,))
+        for suffix in ("-journal", "-wal", "-shm", ".copy"):
+            with self.subTest(suffix=suffix):
+                origin = self.root / "other"
+                if suffix == ".copy":
+                    origin = database
+                else:
+                    origin.write_bytes(b"test")
+                link = self.root / ("objects.sqlite" + suffix)
+                link.hardlink_to(origin)
+                with self.assertRaises(GmlError) as error:
+                    self.store.list()
+                self.assertEqual(error.exception.code, "OBJECT_STORE_FAILED")
+                link.unlink()
+        self.assertEqual(self.store.list(), [self.item])

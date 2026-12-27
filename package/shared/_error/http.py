@@ -75,6 +75,7 @@ def responding(send):
         status = {
             "FORBIDDEN": 403,
             "BODY_TOO_LARGE": 413,
+            "DRAFT_CONFLICT": 409,
             "KERNEL_BUSY": 409,
             "KERNEL_TIMEOUT": 504,
         }

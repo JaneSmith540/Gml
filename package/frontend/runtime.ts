@@ -5,6 +5,7 @@ import type { ObjectEntry } from './objectRefs'
 import type { Workflow } from './workflow'
 
 const token = document.querySelector<HTMLMetaElement>('meta[name="gml-token"]')?.content
+export const projectName = document.querySelector<HTMLMetaElement>('meta[name="gml-project"]')?.content
 export const canUpload = Boolean(token && document.querySelector('meta[name="gml-upload"]'))
 
 async function post(action: string, data: File | object) {
