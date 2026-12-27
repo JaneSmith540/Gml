@@ -123,6 +123,21 @@ def _keep_layout(graph, base):
     if layout:
         graph["layout"] = layout
 
+    if groups := base.get("groups"):
+        # Python 视图只列出计算步骤。按保留的拼图向上查找所属组合，跳过空组。
+        parent = {
+            item: key for key, group in groups.items() for item in group["members"]
+        }
+        retained = graph["nodes"].keys() & base["nodes"].keys()
+        for member in tuple(retained):
+            while member in parent and parent[member] not in retained:
+                member = parent[member]
+                retained.add(member)
+        for key, group in groups.items():
+            if key in retained:
+                members = [item for item in group["members"] if item in retained]
+                graph.setdefault("groups", {})[key] = {**group, "members": members}
+
 
 def parse_python(source: str, *, base=None) -> dict:
     """把显式的 ml 函数调用转换成工作流，保留同一画布上未变的拼图信息。"""

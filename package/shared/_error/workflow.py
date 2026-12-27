@@ -2,7 +2,7 @@
 
 import re
 from contextlib import contextmanager
-from graphlib import CycleError
+from graphlib import CycleError, TopologicalSorter
 
 from .base import GmlError
 from .node import require_target
@@ -112,36 +112,106 @@ def check_nodes(nodes, *, draft, target):
         )
 
 
-def check_node_id(key):
+def check_node_id(key, *, field="nodes"):
     if key in {"__proto__", "constructor", "prototype"}:
         raise GmlError(
             "RESERVED_NODE_ID",
             f"拼图 ID {key!r} 是保留名称，请换一个 ID。",
-            field="nodes",
+            field=field,
         )
     if not _NODE_ID.fullmatch(key):
         raise GmlError(
             "INVALID_NODE_ID",
             "请将拼图 ID 改为 1 到 64 个字母、汉字、数字、下划线或短横线。",
-            field="nodes",
+            field=field,
         )
+
+
+def _check_name(name, path, *, node_id=None):
+    if (
+        not isinstance(name, str)
+        or not name.strip()
+        or len(name) > 40
+        or not name.isprintable()
+    ):
+        raise GmlError(
+            "INVALID_NODE_NAME",
+            f"{path} 需要 1 到 40 个可显示字符，不能全是空格。",
+            field=path,
+            node_id=node_id,
+        )
+
+
+def check_position(point, path, *, node_id=None):
+    for axis in ("x", "y"):
+        as_number(
+            point.get(axis), f"{path}.{axis}", -1_000_000, 1_000_000, node_id=node_id
+        )
+
+
+def check_groups(groups, nodes):
+    """组合拼图可以嵌套。这里仅检查成员关系，不改变实际的连线。"""
+    as_object(groups, "groups")
+    if len(groups) > 256:
+        raise GmlError(
+            "TOO_MANY_GROUPS", "工作流最多包含 256 个组合拼图。", field="groups"
+        )
+
+    assigned = set()
+    nesting = TopologicalSorter()
+    for key, group in groups.items():
+        check_node_id(key, field="groups")
+        path = f"groups.{key}"
+        if key in nodes:
+            raise GmlError(
+                "DUPLICATE_GROUP_ID",
+                f"组合拼图「{key}」与已有拼图使用相同的 ID，请换一个 ID。",
+                field=path,
+                node_id=key,
+            )
+        as_object(group, path, {"name", "x", "y", "members"})
+        _check_name(group.get("name"), f"{path}.name")
+        check_position(group, path)
+        members = group.get("members")
+        if not isinstance(members, list) or not members:
+            raise GmlError(
+                "INVALID_GROUP_MEMBERS",
+                f"{path}.members 需要填写至少包含一个拼图 ID 的数组。",
+                field=f"{path}.members",
+            )
+        for index, member in enumerate(members):
+            field = f"{path}.members[{index}]"
+            if not isinstance(member, str) or (
+                member not in nodes and member not in groups
+            ):
+                raise GmlError(
+                    "UNKNOWN_GROUP_MEMBER",
+                    f"{field} 需要填写已有拼图或组合拼图的 ID。",
+                    field=field,
+                )
+            if member in assigned:
+                raise GmlError(
+                    "DUPLICATE_GROUP_MEMBER",
+                    f"「{member}」只能属于一个直接上级，请移除 {field} 的重复引用。",
+                    field=field,
+                )
+            assigned.add(member)
+        nesting.add(key, *members)
+    try:
+        nesting.prepare()
+    except CycleError as exc:
+        cycle = exc.args[1]
+        raise GmlError(
+            "GROUP_CYCLE",
+            "组合拼图嵌套形成循环，请检查 " + " → ".join(cycle) + " 的成员。",
+            field=f"groups.{cycle[0]}.members",
+            details={"cycle": cycle},
+        ) from exc
 
 
 def check_node_fields(key, node):
     if "name" in node:
-        name = node["name"]
-        if (
-            not isinstance(name, str)
-            or not name.strip()
-            or len(name) > 40
-            or not name.isprintable()
-        ):
-            raise GmlError(
-                "INVALID_NODE_NAME",
-                f"{key}.name 需要 1 到 40 个可显示字符，不能全是空格。",
-                field=f"nodes.{key}.name",
-                node_id=key,
-            )
+        _check_name(node["name"], f"nodes.{key}.name", node_id=key)
     if not isinstance(node.get("type"), str) or not node["type"].strip():
         raise GmlError(
             "MISSING_NODE_TYPE",

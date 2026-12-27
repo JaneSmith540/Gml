@@ -66,13 +66,13 @@ export function position(graph: Workflow, id: string, index: number) {
 
 type Socket = { key: string; label: string; slot: string; index?: number }
 
-export function slots(block: Block, piece: Piece): Socket[] {
+export function slots(block: Block, piece: Piece, allowAppend = false): Socket[] {
   return Object.entries(piece.inputLabels).flatMap<Socket>(([key, label]) => {
     const minimum = piece.multipleInputs[key]
     if (!minimum) return [{ key, label, slot: key }]
     const connected = block.inputs?.[key]?.length ?? 0
     // 草稿中的空位按需显示，防止一个超大的 inputCount 挤满画布。
-    const count = Math.max(minimum, connected, Math.min(connected + 256, block.inputCount ?? 0))
+    const count = Math.max(minimum, allowAppend ? connected + 1 : connected, Math.min(connected + 256, block.inputCount ?? 0))
     return Array.from({ length: count }, (_, index) => ({
       key, label: '数据表 ' + (index + 1), slot: key + ':' + index, index,
     }))

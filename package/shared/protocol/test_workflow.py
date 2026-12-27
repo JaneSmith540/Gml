@@ -153,6 +153,66 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "256 块"):
             validate_graph({**empty, "nodes": nodes}, draft=True)
 
+    def test_groups_do_not_add_execution_steps_or_change_dependencies(self):
+        order = validate_graph(self.graph)
+        groups = {
+            "外层": {"name": "准备", "members": ["内层", "特征"], "x": 1.5, "y": -5},
+            "内层": {"name": "划分", "members": ["split"], "x": 3, "y": 6},
+        }
+        graph = {**self.graph, "groups": groups}
+        self.assertEqual(validate_graph(graph), order)
+        self.assertEqual(validate_graph(graph, target="split"), order)
+        with self.assertRaisesRegex(GmlError, "target"):
+            validate_graph(graph, target="外层")
+        graph["nodes"]["特征"]["inputs"]["data"] = "内层"
+        with self.assertRaisesRegex(GmlError, "不存在"):
+            validate_graph(graph)
+
+    def test_group_structure_and_membership(self):
+        group = {"name": "准备", "members": ["source"], "x": 10, "y": 20}
+        cases = [
+            (None, "groups"),
+            ({"source": group}, "groups.source"),
+            ({"__proto__": group}, "groups"),
+            ({"a.b": group}, "groups"),
+            ({"g": {**group, "extra": 1}}, "groups.g"),
+            ({"g": {**group, "name": "   "}}, "groups.g.name"),
+            ({"g": {**group, "name": "名" * 41}}, "groups.g.name"),
+            ({"g": {**group, "x": False}}, "groups.g.x"),
+            ({"g": {**group, "y": -1000001}}, "groups.g.y"),
+            ({"g": {**group, "members": []}}, "groups.g.members"),
+            ({"g": {**group, "members": "split"}}, "groups.g.members"),
+            ({"g": {**group, "members": [["split"]]}}, "groups.g.members[0]"),
+            ({"g": {**group, "members": ["missing"]}}, "groups.g.members[0]"),
+            ({"g": {**group, "members": ["split", "split"]}}, "groups.g.members[1]"),
+            ({"g": group, "h": group}, "groups.h.members[0]"),
+        ]
+        for omitted in group:
+            incomplete = group.copy()
+            del incomplete[omitted]
+            cases.append(({"g": incomplete}, "groups.g." + omitted))
+        for groups, path in cases:
+            with self.subTest(groups=groups):
+                with self.assertRaises(GmlError) as caught:
+                    validate_graph({**self.graph, "groups": groups}, draft=True)
+                self.assertEqual(caught.exception.field, path)
+
+    def test_group_cycles_and_limit_are_independent_of_execution(self):
+        group = {"name": "组合", "members": ["source"], "x": 0, "y": 0}
+        for count in (1, 2, 256):
+            groups = {"g0": group.copy()}
+            for i in range(1, count):
+                groups[f"g{i}"] = {**group, "members": [f"g{i - 1}"]}
+            graph = {**self.graph, "groups": groups}
+            self.assertEqual(validate_graph(graph), ["source", "split", "特征"])
+            groups["g0"]["members"] = [f"g{count - 1}"]
+            with self.assertRaises(GmlError) as caught:
+                validate_graph(graph)
+            self.assertEqual(caught.exception.code, "GROUP_CYCLE")
+        groups["g256"] = group
+        with self.assertRaisesRegex(GmlError, "256 个组合拼图"):
+            validate_graph(graph)
+
     def test_reject_invalid_fields_and_coordinates(self):
         for path, value, message in (
             ("extra", {}, "未知字段"),

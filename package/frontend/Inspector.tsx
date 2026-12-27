@@ -5,6 +5,7 @@ import { slots, title, type Start } from './starter'
 import { Parameters } from './Parameters'
 import { PieceIcon } from './PieceCard'
 import { RunControls } from './RunControls'
+import type { CanvasView } from './canvasView'
 import type { Block, Catalog, Link, Workflow } from './workflow'
 
 type Props = {
@@ -15,7 +16,7 @@ type Props = {
   catalog: Catalog
   graph: Workflow
   id: string
-  edges: Link[]
+  view: CanvasView
   change: (patch: Partial<Block>) => void
   wire: (link: Link, remove?: boolean) => void
   close: () => void
@@ -24,16 +25,16 @@ type Props = {
   run?: (target: string) => void
 }
 
-export function Inspector({ duplicate, select, workspace, catalog, graph, id, edges, change, wire, close, remove, busy, run, rename }: Props) {
+export function Inspector({ duplicate, select, workspace, catalog, graph, id, view, change, wire, close, remove, busy, run, rename }: Props) {
   const block = graph.nodes[id]
   const piece = catalog[block.type]
   const inputs = slots(block, piece)
   const outputs = Object.entries(piece.outputLabels)
   const connections = inputs.map(({ key, index, ...input }) => {
-    const active = edges.find(e => e.target === id && e.input === key && e.index === index)
-    const from = active && graph.nodes[active.source]
-    const source = from && catalog[from.type]
-    const name = from && source && title(from, source)
+    const wire = view.wires.find(({ link }) => link.target === id && link.input === key && link.index === index)
+    const active = wire?.link
+    const source = active && catalog[graph.nodes[active.source].type]
+    const name = wire && view.cards.get(wire.source)?.name
     const warning = active && source && connectionWarning(source.contract, active.output, piece.contract, key)
     const required = !piece.optionalInputs.includes(key) && (index === undefined || index < piece.multipleInputs[key])
     const missing = !active && required
@@ -80,14 +81,15 @@ export function Inspector({ duplicate, select, workspace, catalog, graph, id, ed
                 else if (active) wire(active, true)
               }}>
               <option value="">{active ? '断开连线' : '选择输入拼图…'}</option>
-              {Object.entries(graph.nodes).filter(([other]) => other !== id).map(([other, from]) => {
-                const src = catalog[from.type]
-                return Object.entries(src.outputLabels).map(([output, text]) =>
-                  canConnect(src.contract, output, piece.contract, key) &&
-                    <option key={other + '.' + output} value={other + '.' + output}>
-                      {title(from, src)} · {text} ({other})
-                    </option>)
-              })}
+              {[...view.cards.values()].filter(card => card.id !== id).map(card =>
+                card.outputs.map(({ owner, port, label }) => {
+                  // 跨层的原有输入可以断开。更换上游时回到上层连接组合拼图。
+                  if (card.boundary && (owner !== active?.source || port !== active.output)) return null
+                  const src = catalog[graph.nodes[owner].type]
+                  if (!canConnect(src.contract, port, piece.contract, key)) return null
+                  const ref = owner + '.' + port
+                  return <option key={ref} value={ref}>{card.name} · {label} ({owner})</option>
+                }))}
             </select>
             {missing && <small role="status">请连接上游拼图</small>}
             {warning && <small role="status" className="warning">{warning}</small>}

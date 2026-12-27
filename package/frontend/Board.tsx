@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Background, Controls, MarkerType, ReactFlow, useNodesInitialized, useNodesState, useReactFlow,
+  Background, Controls, MarkerType, ReactFlow, useNodesInitialized, useNodesState, useReactFlow, useStoreApi,
   type Edge, type Connection,
 } from '@xyflow/react'
 import { PieceCard, type CardNode } from './PieceCard'
 import type { MenuLocation } from './BoardMenu'
-import { position, slots } from './starter'
+import { resolveWire, type CanvasView } from './canvasView'
+import { movePieces } from './groups'
 import type { Catalog, Link, Point, Workflow } from './workflow'
 
 const types = { piece: PieceCard }
 type Props = {
   catalog: Catalog
   graph: Workflow
-  links: Link[]
+  view: CanvasView
+  enter: (id: string) => void
   selected: string[]
   select: (ids: string[]) => void
   wire: (link: Link, remove?: boolean) => void
@@ -21,10 +23,11 @@ type Props = {
   openMenu: (menu: MenuLocation) => void
 }
 
-export function Board({ catalog, graph, links, selected, select, apply, wire, add, openMenu }: Props) {
+export function Board({ catalog, graph, view, enter, selected, select, apply, wire, add, openMenu }: Props) {
   const [nodes, setNodes, onNodesChange] = useNodesState<CardNode>([])
   const [line, setLine] = useState<Link>()
-  const { screenToFlowPosition, fitView } = useReactFlow()
+  const { screenToFlowPosition, fitView, getNodes } = useReactFlow()
+  const store = useStoreApi()
   const measured = useNodesInitialized()
   const shown = useRef(0)
   useEffect(() => {
@@ -38,27 +41,36 @@ export function Board({ catalog, graph, links, selected, select, apply, wire, ad
   }, [measured, nodes.length, fitView])
 
   useEffect(() => {
-    const points = Object.fromEntries(Object.keys(graph.nodes).map((id, i) => [id, position(graph, id, i)]))
-    setNodes(Object.entries(graph.nodes).map(([id, block]) => {
-      const piece = catalog[block.type]
-      const parent = links.find(edge => edge.target === id)
-      const child = links.find(edge => edge.source === id)
-      // 折返的流程让出口朝向下游，避免连线穿过拼图。
-      const reverse = child ? points[child.target].x < points[id].x
-        : Boolean(parent && points[parent.source].x >= points[id].x)
-      const addInput = () => {
-        const inputCount = slots(block, piece).length + 1
-        apply({ ...graph, nodes: { ...graph.nodes, [id]: { ...block, inputCount } } })
-      }
-      return { id, type: 'piece', position: points[id], selected: selected.includes(id),
-        data: { block, piece, reverse, addInput } }
-    }))
-  }, [graph, catalog, links, selected, setNodes, apply])
+    setNodes(previous => {
+      // 保留已测量的尺寸，避免第一次点击刷新选区后，卡片短暂从指针下消失。
+      const measured = new Map(previous.map(node => [node.id, node.measured]))
+      return [...view.cards.values()].map(card => {
+        const { id, point } = card
+        const parent = view.wires.find(edge => edge.target === id)
+        const child = view.wires.find(edge => edge.source === id)
+        // 折返的流程让出口朝向下游，避免连线穿过拼图。
+        const reverse = child ? view.cards.get(child.target)!.point.x < point.x
+          : Boolean(parent && view.cards.get(parent.source)!.point.x >= point.x)
+        const piece = catalog[card.type]
+        const addInput = piece && Object.keys(piece.multipleInputs).length ? () => {
+          const inputCount = card.inputs.length + 1
+          apply({ ...graph, nodes: { ...graph.nodes, [id]: { ...graph.nodes[id], inputCount } } })
+        } : undefined
+        return { id, type: 'piece', position: point, measured: measured.get(id), selected: selected.includes(id),
+          selectable: !card.boundary, draggable: !card.boundary, focusable: !card.boundary,
+          data: { card, reverse, addInput } }
+      })
+    })
+  }, [graph, view, catalog, selected, setNodes, apply])
 
   useEffect(() => {
     if (selected.length) setLine(undefined)
-  }, [selected])
-  useEffect(() => setLine(undefined), [links])
+    // 框选后 React Flow 会留下拖动选区的遮罩。封装成单块后要让双击直接落在拼图上。
+    if (selected.length < 2 && store.getState().nodesSelectionActive) {
+      store.setState({ nodesSelectionActive: false })
+    }
+  }, [selected, store])
+  useEffect(() => setLine(undefined), [view])
   useEffect(() => {
     if (!line) return
     function removeLine(event: KeyboardEvent) {
@@ -72,18 +84,16 @@ export function Board({ catalog, graph, links, selected, select, apply, wire, ad
     window.addEventListener('keydown', removeLine)
     return () => window.removeEventListener('keydown', removeLine)
   }, [line, wire])
-  const edges = useMemo<Edge[]>(() => links.map((item, i) => {
-    const { source, target, output, input, index } = item
-    const focus = line === item || selected.includes(source) || selected.includes(target)
+  const edges = useMemo<Edge[]>(() => view.wires.map(({ source, target, sourceHandle, targetHandle, link }, i) => {
+    const focus = line === link || selected.includes(source) || selected.includes(target)
     const color = focus ? 'var(--accent)' : 'var(--wire)'
     return {
-      id: String(i), source, target, sourceHandle: output,
-      targetHandle: index === undefined ? input : input + ':' + index,
+      id: String(i), source, target, sourceHandle, targetHandle,
       type: 'smoothstep', pathOptions: { offset: 24, borderRadius: 14 },
       style: { stroke: color, strokeWidth: focus ? 2.1 : 1.6 },
       markerEnd: { type: MarkerType.ArrowClosed, color }, interactionWidth: 18,
     }
-  }), [links, line, selected])
+  }), [view, line, selected])
 
   function context(event: React.MouseEvent | MouseEvent, target: MenuLocation['target']) {
     event.preventDefault()
@@ -94,38 +104,42 @@ export function Board({ catalog, graph, links, selected, select, apply, wire, ad
 
   function onConnect({ source, sourceHandle, target, targetHandle }: Connection) {
     if (!sourceHandle || !targetHandle) return
-    const [input, slot] = targetHandle.split(':')
-    wire({ source, target, output: sourceHandle, input, index: slot ? Number(slot) : undefined })
+    const link = resolveWire(view, source, sourceHandle, target, targetHandle)
+    if (link) wire(link)
   }
 
   return <>
     <ReactFlow<CardNode> nodes={nodes} edges={edges} nodeTypes={types}
       onNodesChange={onNodesChange} onConnect={onConnect}
-      onNodeDragStop={(_, _node, moved) => {
-        const layout = { ...graph.layout }
-        for (const item of moved) layout[item.id] = item.position
-        apply({ ...graph, layout })
-      }}
+      onNodeDragStop={(_, _node, moved) =>
+        apply(movePieces(graph, Object.fromEntries(moved.map(item => [item.id, item.position]))))}
+      onSelectionEnd={() => select(getNodes().filter(n => n.selected && n.selectable).map(n => n.id))}
+      onSelectionContextMenu={event => context(event, 'piece')}
+      onNodeDoubleClick={(_, node) => { if (node.data.card.type === 'group') enter(node.id) }}
       onNodeClick={(event, node) => {
+        if (node.data.card.boundary) return
         setLine(undefined)
         const toggle = event.ctrlKey || event.metaKey
+        if (!toggle && selected.length === 1 && selected[0] === node.id) return
         select(toggle ? selected.includes(node.id) ? selected.filter(id => id !== node.id)
           : [...selected, node.id] : [node.id])
       }}
       onPaneClick={() => { select([]); setLine(undefined) }}
-      onEdgeClick={(_, edge) => { select([]); setLine(links[Number(edge.id)]) }}
+      onEdgeClick={(_, edge) => { select([]); setLine(view.wires[Number(edge.id)].link) }}
       onNodeContextMenu={(event, node) => {
+        if (node.data.card.boundary) return event.preventDefault()
         if (!selected.includes(node.id)) select([node.id])
         context(event, 'piece')
       }}
       onPaneContextMenu={event => context(event, 'pane')}
-      onEdgeContextMenu={(event, edge) => context(event, links[Number(edge.id)])}
+      onEdgeContextMenu={(event, edge) => context(event, view.wires[Number(edge.id)].link)}
       onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' }}
       onDrop={event => {
         event.preventDefault()
         const type = event.dataTransfer.getData('application/gml-piece')
         if (Object.hasOwn(catalog, type)) add(type, screenToFlowPosition({ x: event.clientX, y: event.clientY }))
       }}
+      selectionKeyCode="Shift" zoomOnDoubleClick={false}
       autoPanOnNodeFocus={false} deleteKeyCode={null} multiSelectionKeyCode={null} selectNodesOnDrag={false}
       ariaLabelConfig={{ 'controls.ariaLabel': '画布视图', 'controls.zoomIn.ariaLabel': '放大',
         'controls.zoomOut.ariaLabel': '缩小', 'controls.fitView.ariaLabel': '显示全部拼图' }}

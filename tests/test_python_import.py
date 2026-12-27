@@ -37,6 +37,32 @@ class PythonImportTests(unittest.TestCase):
         }
         self.assertEqual(parse_python(generate_python(graph), base=graph), graph)
 
+    def test_python_edits_keep_nested_groups_and_drop_empty_branches(self):
+        base = {
+            "schemaVersion": 1,
+            "nodes": {key: {"type": "dataset.File@1"} for key in ("a", "b", "c")},
+            "groups": {
+                "outer": {"name": "输入", "members": ["sub", "a"], "x": 1, "y": 2},
+                "sub": {"name": "其他", "members": ["b", "inner"], "x": 3, "y": 4},
+                "inner": {"name": "对照", "members": ["c"], "x": 5, "y": 6},
+            },
+        }
+        source = generate_python(base)
+        same = parse_python(source, base=base)
+        self.assertEqual(same, base)
+        self.assertEqual(list(same["groups"]), list(base["groups"]))
+        self.assertNotIn("groups", parse_python(source))
+        edited = HEADER + "a = ml.read_table(file='数据.csv')\nd = ml.first_rows(a)"
+        result = parse_python(edited, base=base)
+        self.assertEqual(
+            result["groups"],
+            {"outer": {"name": "输入", "members": ["a"], "x": 1, "y": 2}},
+        )
+        self.assertEqual(base["groups"]["outer"]["members"], ["sub", "a"])
+        self.assertNotIn("groups", parse_python(HEADER, base=base))
+        with self.assertRaisesRegex(GmlError, "outer"):
+            parse_python(source + "\nouter = ml.read_table()", base=base)
+
     def test_edit_preserves_only_relevant_fields(self):
         base = {
             "schemaVersion": 1,
