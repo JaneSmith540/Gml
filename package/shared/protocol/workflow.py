@@ -82,7 +82,9 @@ def _dependencies(key, node, nodes):
 
 def validate_graph(graph, *, draft=False, target=None) -> list[str]:
     """检查整张图，按依赖顺序返回拼图 ID。具体类型、端口和参数由执行引擎检查。"""
-    as_object(graph, "工作流", {"schemaVersion", "nodes", "layout", "comments"})
+    as_object(
+        graph, "工作流", {"schemaVersion", "nodes", "layout", "comments", "groups"}
+    )
     errors.check_comments(graph)
     errors.check_version(graph.get("schemaVersion"))
     nodes = as_object(graph.get("nodes"), "nodes")
@@ -92,14 +94,9 @@ def validate_graph(graph, *, draft=False, target=None) -> list[str]:
     layout = as_object(graph.get("layout", {}), "layout", nodes.keys())
     for key, point in layout.items():
         as_object(point, f"layout.{key}", {"x", "y"}, node_id=key)
-        for axis in ("x", "y"):
-            as_number(
-                point.get(axis),
-                f"layout.{key}.{axis}",
-                -1_000_000,
-                1_000_000,
-                node_id=key,
-            )
+        errors.check_position(point, f"layout.{key}", node_id=key)
+    if "groups" in graph:
+        errors.check_groups(graph["groups"], nodes)
 
     with errors.checking_cycles():
         return list(TopologicalSorter(dependencies).static_order())

@@ -103,7 +103,13 @@ class BundleTests(unittest.TestCase):
                 "right": _export("other", "b.csv"),
             }
         )
+        self.graph["groups"] = {
+            "both": {"name": "导出", "members": ["store", "right"], "x": 1, "y": 2},
+            "store": {"name": "导出样本", "members": ["left"], "x": 3, "y": 4},
+        }
         self.unpack()
+        saved = json.loads((self.package / "workflow.gml.json").read_bytes())
+        self.assertEqual(saved, self.graph)
         data = self.root / "输入"
         data.mkdir()
         (data / "样本.csv").write_bytes(b"x\n1\n")

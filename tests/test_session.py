@@ -30,6 +30,26 @@ class SessionTests(unittest.TestCase):
         }
         self.graph = {"schemaVersion": 1, "nodes": self.nodes}
 
+    def test_nested_groups_keep_runtime_values_and_cache(self):
+        result = self.session.run(self.graph, target="head")
+        self.graph["groups"] = {
+            "outer": {"name": "预览", "members": ["inner", "head"], "x": 5, "y": 6},
+            "inner": {"name": "改名", "members": ["pick"], "x": 7, "y": 8},
+        }
+        self.assertIs(self.session.run(self.graph, target="head"), result)
+        self.assertEqual(self.session.executed, [])
+        self.assertEqual(self.session.reused, ["raw", "pick", "head"])
+        # 不依赖缓存时，跨层连线也应得到同样的执行结果。
+        self.assertTrue(
+            run(self.graph, target="head", directory=self.root).equals(result)
+        )
+        self.assertEqual(
+            self.session.cached_columns(self.graph, "head")["columns"], ["score"]
+        )
+        self.pairs[0][1] = "新列"
+        self.assertEqual(self.session.run(self.graph, target="head").columns, ["新列"])
+        self.assertEqual(self.session.executed, ["pick", "head"])
+
     def test_column_hints_do_not_run_or_reuse_stale_data(self):
         from package.runtime.column_hints import infer_columns
 

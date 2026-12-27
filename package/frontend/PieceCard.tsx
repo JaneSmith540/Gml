@@ -1,12 +1,14 @@
 import { useEffect, useId } from 'react'
 import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from '@xyflow/react'
-import { BarChart3, BrainCircuit, Database, GitFork, ScanLine, Table2, SlidersHorizontal, Plus } from 'lucide-react'
-import { slots, title, caption, cardWidth, pieceHeight, portStep } from './starter'
+import { BarChart3, BrainCircuit, Database, GitFork, ScanLine, Table2, SlidersHorizontal, Plus, Layers3, CornerDownRight } from 'lucide-react'
+import { cardWidth, pieceHeight, portStep } from './starter'
 import { canUpload } from './runtime'
-import type { Block, Piece } from './workflow'
+import type { Card } from './canvasView'
 
 export function PieceIcon({ type }: { type: string }) {
-  const [Icon, color] = type.startsWith('dataset.') ? [Database, 'accent'] as const
+  const [Icon, color] = type === 'group' ? [Layers3, 'accent'] as const
+    : type === 'boundary' ? [CornerDownRight, 'blue'] as const
+    : type.startsWith('dataset.') ? [Database, 'accent'] as const
     : type.includes('Split') ? [GitFork, 'blue'] as const
     : type.includes('Fit') ? [BrainCircuit, 'red'] as const
     : type.includes('Prepare') ? [SlidersHorizontal, 'gold'] as const
@@ -17,10 +19,9 @@ export function PieceIcon({ type }: { type: string }) {
 }
 
 export type CardNode = Node<{
-  block: Block
-  piece: Piece
+  card: Card
   reverse: boolean
-  addInput: () => void
+  addInput?: () => void
 }, 'piece'>
 
 // 从上到下排列端口。轮廓与拖线手柄共用这些中心点。
@@ -58,22 +59,19 @@ function side(ys: number[], height: number, output: boolean) {
 }
 
 export function PieceCard({ id, data, selected }: NodeProps<CardNode>) {
-  const { block, piece, reverse } = data
-  const inputs = slots(block, piece)
-  const outputs = Object.entries(piece.outputLabels)
+  const { card, reverse } = data
+  const { name, type, inputs, outputs, summary: text } = card
   const refresh = useUpdateNodeInternals()
-  useEffect(() => { refresh(id) }, [id, reverse, inputs.length, block.type, refresh])
-  const spread = Object.keys(piece.multipleInputs).length > 0
-  const text = caption(block, piece)
-  const summary = canUpload && block.type === 'dataset.File@1' ? text.replace(/^[0-9a-f]{12}-/, '') : text
+  useEffect(() => { refresh(id) }, [id, reverse, inputs, outputs, refresh])
+  const summary = canUpload && type === 'dataset.File@1' ? text.replace(/^[0-9a-f]{12}-/, '') : text
   const height = pieceHeight(Math.max(inputs.length, outputs.length))
   const left = centers(inputs.length, height)
   const right = centers(outputs.length, height)
   const inlet = side(left, height, false)
   const outlet = side(right, height, true)
   const gradient = useId()
-  const name = title(block, piece)
-  return <article style={{ width: cardWidth }} className={'piece' + (selected ? ' active' : '')}>
+  const variant = type === 'group' ? ' grouped' : card.boundary ? ' boundary' : ''
+  return <article style={{ width: cardWidth }} className={'piece' + variant + (selected ? ' active' : '')}>
     <div className="piece-head" style={{ height }} title={`${name} · ${id}\n${summary}`}>
       <svg className="outline" width={cardWidth} height={height} aria-hidden="true"
         style={{ transform: reverse ? 'scaleX(-1)' : undefined }}>
@@ -81,22 +79,22 @@ export function PieceCard({ id, data, selected }: NodeProps<CardNode>) {
           <stop stopColor="var(--top)" /><stop offset="1" stopColor="var(--bottom)" />
         </linearGradient>
         <path d={`M${cardWidth / 2} 1 ${outlet.path} ${inlet.path} Z`} fill={`url(#${gradient})`} />
-        {inlet.arcs.map((d, i) => <path key={inputs[i].slot} d={d} stroke="var(--inlet)" />)}
+        {inlet.arcs.map((d, i) => <path key={inputs[i].id} d={d} stroke="var(--inlet)" />)}
         {outlet.arcs.map((d, i) => {
-          const key = outputs[i][0]
-          const color = piece.contract.outputs[key].kind === 'Model' ? '#e99d80' : 'var(--outlet)'
+          const key = outputs[i].id
+          const color = outputs[i].model ? '#e99d80' : 'var(--outlet)'
           return <g key={key} stroke={color}><path d={d} /><circle cx={cardWidth + 3} cy={right[i]} r={1.7} fill={color} stroke="none" /></g>
         })}
       </svg>
-      <PieceIcon type={block.type} />
+      <PieceIcon type={type} />
       <strong>{name}</strong>
     </div>
-    {inputs.map(({ slot, label }, i) =>
+    {inputs.map(({ id: slot, label }, i) =>
       <Handle key={slot} id={slot} type="target" position={reverse ? Position.Right : Position.Left}
-        style={{ top: left[i] }} title={label} />)}
-    {outputs.map(([key, label], i) =>
+        isConnectable={!card.boundary} style={{ top: left[i] }} title={label} />)}
+    {outputs.map(({ id: key, label }, i) =>
       <Handle key={key} id={key} type="source" position={reverse ? Position.Left : Position.Right}
-        style={{ top: right[i] }} title={label} />)}
-    {spread && <button className="more nodrag" onClick={data.addInput}><Plus size={14} />添加输入</button>}
+        isConnectable={!card.boundary} style={{ top: right[i] }} title={label} />)}
+    {data.addInput && <button className="more nodrag" onClick={data.addInput}><Plus size={14} />添加输入</button>}
   </article>
 }

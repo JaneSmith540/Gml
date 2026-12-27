@@ -1,4 +1,6 @@
 import { readDraft } from './graphValidation.ts'
+import { descendants, removeMembers } from './groups.ts'
+import { positions } from './placement.ts'
 import { canConnect, type PortContract } from './ports.ts'
 
 export type Param = {
@@ -23,6 +25,7 @@ export type Piece = {
 }
 export type Catalog = Record<string, Piece>
 export type Point = { x: number; y: number }
+export type Group = Point & { name: string; members: string[] }
 type Inputs = Record<string, string | string[]>
 type Comments = { before?: string[]; inline?: string }
 export type Block = {
@@ -38,6 +41,7 @@ export type Workflow = {
   comments?: Comments & { after?: string[] }
   nodes: Record<string, Block>
   layout?: Record<string, Point>
+  groups?: Record<string, Group>
 }
 export type Link = {
   source: string
@@ -175,10 +179,11 @@ export function disconnect(graph: Workflow, link: Link): Workflow {
 }
 
 export function removeBlocks(graph: Workflow, ids: string[]): Workflow {
-  const removed = new Set(ids)
+  const removed = descendants(graph, ids)
   const keep = (ref: string) => !removed.has(ref.split('.')[0])
   const nodes = { ...graph.nodes }
-  const layout = graph.layout && { ...graph.layout }
+  // 子画布的隐式位置也按整张图的索引计算，删除时固定位置，避免其他层的成员跳动。
+  const layout = graph.groups ? positions(graph) : graph.layout && { ...graph.layout }
   for (const id of removed) {
     delete nodes[id]
     if (layout) delete layout[id]
@@ -194,5 +199,5 @@ export function removeBlocks(graph: Workflow, ids: string[]): Workflow {
     }
     nodes[id] = { ...node, inputs }
   }
-  return layout ? { ...graph, nodes, layout } : { ...graph, nodes }
+  return removeMembers(layout ? { ...graph, nodes, layout } : { ...graph, nodes }, removed)
 }

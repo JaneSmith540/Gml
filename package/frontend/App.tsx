@@ -2,8 +2,11 @@ import { useCanvasHistory } from './useCanvasHistory'
 import { editingText, useCanvasClipboard } from './useCanvasClipboard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
-import { Braces, Check, Code2, CopyPlus, FileArchive, Folder, Play, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
+import { Braces, Check, Group, Code2, CopyPlus, FileArchive, Folder, Play, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
 import { addPiece, copyPieces, pastePieces } from './selection'
+import { canvasView } from './canvasView'
+import { groupPieces, parents, ungroup } from './groups'
+import { CanvasPath, GroupInspector } from './Subcanvas'
 import { ResultPanel } from './ResultPanel'
 import { downloadBundle, useRuntime } from './runtime'
 import { Board } from './Board'
@@ -53,7 +56,7 @@ function Workspace({ catalog, start, switchTo }: Props) {
   const [notice, warn] = useState('')
   const board = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition, fitView } = useReactFlow()
-  const { graph, selected, select, move, apply, canUndo, canRedo } = useCanvasHistory(initial.graph, catalog, warn)
+  const { graph, selected, select, navigate, scope, move, apply, canUndo, canRedo } = useCanvasHistory(initial.graph, catalog, warn)
   const runtime = useRuntime(start, graph)
   const [packing, setPacking] = useState(false)
   const locked = Boolean(editing) || runtime.busy || packing
@@ -94,8 +97,40 @@ function Workspace({ catalog, start, switchTo }: Props) {
     return () => cancelAnimationFrame(frame)
   }, [hasPanel, fitView, editing])
   const edges = useMemo(() => links(graph, catalog), [graph, catalog])
+  const view = useMemo(() => canvasView(graph, catalog, edges, scope), [graph, catalog, edges, scope])
+  const parent = useMemo(() => parents(graph), [graph])
+  const path = useMemo(() => {
+    const keys: string[] = []
+    for (let key = scope; key; key = parent.get(key)) keys.unshift(key)
+    return keys
+  }, [scope, parent])
   const id = selected.length === 1 ? selected[0] : undefined
-  const block = id ? graph.nodes[id] : undefined
+  const block = id && Object.hasOwn(graph.nodes, id) ? graph.nodes[id] : undefined
+  const group = id && Object.hasOwn(graph.groups ?? {}, id) ? graph.groups![id] : undefined
+
+  function openCanvas(key: string | undefined, focus?: string) {
+    showLibrary(false)
+    openMenu(undefined)
+    navigate(key, focus ? [focus] : [])
+  }
+
+  // 封装、解封或粘贴后，可见端口数量会变化。按目标画布的实际卡片大小预留位置。
+  function measure(next: Workflow, level?: string) {
+    return next === graph && level === scope ? view.cards : canvasView(next, catalog, links(next, catalog), level).cards
+  }
+
+  function wrap() {
+    try {
+      const next = groupPieces(graph, selected, measure)
+      apply(next.graph, [next.id])
+    } catch (e) { warn((e as Error).message) }
+  }
+
+  function unwrap() {
+    if (!id || !group) return
+    try { apply(ungroup(graph, id, measure), group.members) }
+    catch (e) { warn((e as Error).message) }
+  }
 
   useEffect(() => {
     if (!initial.writable) return
@@ -112,7 +147,7 @@ function Workspace({ catalog, start, switchTo }: Props) {
 
   function insert(fragment: Workflow, point?: Point) {
     try {
-      const next = pastePieces(graph, fragment, point)
+      const next = pastePieces(graph, fragment, point, scope, measure)
       if (next.ids.length) apply(next.graph, next.ids)
     } catch (e) { warn((e as Error).message) }
   }
@@ -148,7 +183,13 @@ function Workspace({ catalog, start, switchTo }: Props) {
       }
       if (key === 'a') {
         e.preventDefault()
-        select(Object.keys(graph.nodes))
+        select(view.ids)
+      } else if (key === 'g' && (e.shiftKey ? group : selected.length > 1)) {
+        e.preventDefault()
+        if (!e.repeat) {
+          if (e.shiftKey) unwrap()
+          else wrap()
+        }
       } else if (key === 'd' && selected.length && !e.shiftKey) {
         e.preventDefault()
         if (!e.repeat) duplicate()
@@ -168,7 +209,7 @@ function Workspace({ catalog, start, switchTo }: Props) {
     const rect = board.current!.getBoundingClientRect()
     const center = screenToFlowPosition({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 })
     try {
-      const next = addPiece(graph, catalog, type, center, id, at)
+      const next = addPiece(graph, catalog, type, center, block ? id : undefined, at, scope, measure)
       apply(next.graph, [next.id])
       showLibrary(false)
     } catch (e) { warn((e as Error).message) }
@@ -209,35 +250,42 @@ function Workspace({ catalog, start, switchTo }: Props) {
     <main>
       {editing ? <WorkflowPanel language={editing} graph={graph} catalog={catalog} onClose={() => setEditing(undefined)}
         onApply={next => {
-          apply(next, Object.keys(next.nodes).slice(0, 1))
+          apply(next)
           setEditing(undefined)
         }} /> : <>
         <div className="board" ref={board}>
-          <Board catalog={catalog} graph={graph} links={edges} selected={selected}
+          <Board key={scope ?? ''} catalog={catalog} graph={graph} view={view} selected={selected}
+            enter={key => openCanvas(key)}
             openMenu={location => { showLibrary(false); openMenu(location) }}
             select={select} wire={wire} apply={apply} add={add} />
           {menu && <BoardMenu location={menu} close={() => openMenu(undefined)}
             add={() => showLibrary(screenToFlowPosition(menu))}
-            selectAll={() => select(Object.keys(graph.nodes))}
+            selectAll={() => select(view.ids)}
+            group={selected.length > 1 ? wrap : undefined}
+            enter={group ? () => openCanvas(id) : undefined} ungroup={group ? unwrap : undefined}
             copy={() => void clipboard.copy()} cut={() => void clipboard.copy(true)}
             paste={() => void clipboard.paste(screenToFlowPosition(menu))}
             duplicate={duplicate} remove={remove} disconnect={link => wire(link, true)}
             rename={id ? () => { rename.current?.focus(); rename.current?.select() } : undefined}
-            run={id && runtime.enabled && !runtime.busy ? () => { warn(''); void runtime.run(id) } : undefined}
+            run={id && block && runtime.enabled && !runtime.busy ? () => { warn(''); void runtime.run(id) } : undefined}
             undo={canUndo ? () => move(-1) : undefined} redo={canRedo ? () => move(1) : undefined} />}
           <div className="toolbar">
             <button className="primary" onClick={() => showLibrary(!library)}><Plus />添加拼图</button>
             <button disabled={!canUndo} aria-label="撤销" title="撤销 Ctrl+Z" onClick={() => move(-1)}><Undo2 /></button>
             <button disabled={!canRedo} aria-label="重做" title="重做 Ctrl+Shift+Z" onClick={() => move(1)}><Redo2 /></button>
             {selected.length > 0 && <button aria-label="创建副本" title="创建副本 Ctrl+D" onClick={duplicate}><CopyPlus /></button>}
+            {selected.length > 1 && <button className="group-action" onClick={wrap}
+              aria-label="封装为组合拼图" title="封装为组合拼图 Ctrl+G"><Group />封装为组合拼图</button>}
             {selected.length > 1 && <button onClick={remove}><Trash2 />删除 {selected.length} 块</button>}
+            {scope && <CanvasPath graph={graph} path={path}
+              back={level => openCanvas(path[level - 1], path[level])} />}
           </div>
-          {!Object.keys(graph.nodes).length && <button className="first" onClick={() => showLibrary(true)}>
+          {!view.ids.length && <button className="first" onClick={() => showLibrary(true)}>
             <Plus />添加第一块拼图</button>}
           <span className="counter" role="status">
             {clipboard.status ? <strong>{clipboard.status} · </strong>
               : selected.length > 1 && <strong>已选 {selected.length} 块 · </strong>}
-            {Object.keys(graph.nodes).length} 块拼图 · {edges.length} 条连线
+            {view.ids.length} 块拼图 · {view.wires.length} 条连线
           </span>
           {library && <Library catalog={catalog} close={() => showLibrary(false)}
             add={type => add(type, typeof library === 'object' ? library : undefined)} />}
@@ -250,10 +298,13 @@ function Workspace({ catalog, start, switchTo }: Props) {
           {alert && <div role="alert" className="notice">{alert}<button aria-label="关闭提示"
             onClick={() => notice ? warn('') : runtime.close()}><X /></button></div>}
         </div>
+        {id && group && <GroupInspector key={id} graph={graph} catalog={catalog} card={view.cards.get(id)!}
+          rename={rename} enter={member => openCanvas(id, member)} ungroup={unwrap} close={() => select([])}
+          changeName={name => apply({ ...graph, groups: { ...graph.groups, [id]: { ...group, name } } })} />}
         {id && block && <Inspector duplicate={duplicate} select={key => {
-          select([key])
+          openCanvas(parent.get(key), key)
           requestAnimationFrame(() => document.getElementById('param-' + key + '-target')?.scrollIntoView({ block: 'center' }))
-        }} key={id} id={id} workspace={start} catalog={catalog} graph={graph} edges={edges} rename={rename}
+        }} key={id} id={id} workspace={start} catalog={catalog} graph={graph} view={view} rename={rename}
           busy={runtime.busy} run={runtime.enabled ? target => { warn(''); void runtime.run(target) } : undefined}
           change={patch => apply({ ...graph, nodes: { ...graph.nodes, [id]: { ...block, ...patch } } })}
           close={() => select([])} remove={remove} wire={wire} />}

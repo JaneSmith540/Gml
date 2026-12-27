@@ -1,15 +1,14 @@
-import { position, cardWidth, cardHeight, columnStep, pieceHeight } from './starter.ts'
-import { connect, removeBlocks, uniqueConnection, type Block, type Catalog, type Point, type Workflow } from './workflow.ts'
-
-// 数字 ID 会改变对象枚举顺序。删减或加入拼图前先固定画布上的默认位置。
-function positions(graph: Workflow): Record<string, Point> {
-  return Object.fromEntries(Object.keys(graph.nodes).map((id, index) => [id, position(graph, id, index)]))
-}
+import { addGroup, children, descendants } from './groups.ts'
+import { boxes, height, offsetFor, positions, type Measure } from './placement.ts'
+import { cardWidth, cardHeight, columnStep } from './starter.ts'
+import { connect, removeBlocks, uniqueConnection, type Catalog, type Point, type Workflow } from './workflow.ts'
 
 export function copyPieces(graph: Workflow, ids: string[]): Workflow {
-  const selected = new Set(ids)
+  const selected = descendants(graph, ids)
   const outside = Object.keys(graph.nodes).filter(id => !selected.has(id))
-  const fragment = removeBlocks({ ...graph, layout: positions(graph) }, outside)
+  // 在子画布复制成员时，不把所在的上层组合也带到目标画布。
+  const groups = Object.fromEntries(Object.entries(graph.groups ?? {}).filter(([id]) => selected.has(id)))
+  const fragment = removeBlocks({ ...graph, groups, layout: positions(graph) }, outside)
   delete fragment.comments
   return structuredClone(fragment)
 }
@@ -23,92 +22,55 @@ function nextId(id: string, taken: Set<string>) {
   }
 }
 
-// 普通卡片留出拖动间距。合并列还需要容纳「添加输入」和额外的端口行。
-function height(block: Block) {
-  if (block.type !== 'table.Merge@1') return cardHeight + 26
-  const connected = block.inputs?.tables?.length ?? 0
-  const count = Math.max(2, connected, Math.min(connected + 256, block.inputCount ?? 0))
-  return pieceHeight(count) + 58
+function insertInto(graph: Workflow, ids: string[], scope?: string): Workflow {
+  if (!scope) return graph
+  const members = [...children(graph, scope), ...ids]
+  return { ...graph, groups: { ...graph.groups, [scope]: { ...graph.groups![scope], members } } }
 }
 
-type Box = Point & { height: number }
-type Interval = [number, number]
-
-// 每对卡片只产生一段不能使用的偏移量。优先向下或向右找空位，触及边界时再反向找。
-function freeOffset(initial: number, min: number, max: number, blocked: Interval[]) {
-  let offset = initial
-  for (const [lo, hi] of blocked.sort((a, b) => a[0] - b[0])) {
-    if (lo < offset && offset < hi) offset = hi
-  }
-  if (offset <= max) return offset
-  offset = initial
-  for (const [lo, hi] of blocked.sort((a, b) => b[1] - a[1])) {
-    if (lo < offset && offset < hi) offset = lo
-  }
-  if (offset >= min) return offset
-}
-
-function offsetFor(group: Box[], existing: Box[], point?: Point) {
-  const bounds = (axis: keyof Point) => {
-    const values = group.map(box => box[axis])
-    const first = Math.min(...values)
-    const min = -1_000_000 - first
-    const max = 1_000_000 - Math.max(...values)
-    const initial = Math.max(min, Math.min(max, (point?.[axis] ?? first) - first))
-    return { initial, min, max }
-  }
-  const x = bounds('x'), y = bounds('y')
-  const clearance = cardWidth + 22
-  const vertical: Interval[] = [], horizontal: Interval[] = []
-  for (const box of group) {
-    for (const other of existing) {
-      const dx = other.x - box.x, dy = other.y - box.y
-      if (Math.abs(dx - x.initial) < clearance) vertical.push([dy - box.height, dy + other.height])
-      if (dy - box.height < y.initial && y.initial < dy + other.height) horizontal.push([dx - clearance, dx + clearance])
-    }
-  }
-  const dy = freeOffset(y.initial, y.min, y.max, vertical)
-  if (dy !== undefined) return { x: x.initial, y: dy }
-  const dx = freeOffset(x.initial, x.min, x.max, horizontal)
-  if (dx !== undefined) return { x: dx, y: y.initial }
-  throw Error('画布边界附近空间不足，请移动拼图或缩小选区。')
-}
-
-function boxes(points: Record<string, Point>, blocks: Workflow['nodes']) {
-  return Object.entries(points).map(([id, at]) => ({ ...at, height: height(blocks[id]) }))
-}
-
-export function addPiece(graph: Workflow, catalog: Catalog, type: string, center: Point, source?: string, at?: Point) {
-  const taken = new Set(Object.keys(graph.nodes))
-  if (taken.size >= 256) throw Error('工作流最多包含 256 块拼图。')
-  const stem = type.split('.')[1].split('@')[0].toLowerCase()
-  let id = stem
-  for (let n = 2; taken.has(id); n++) id = stem + n
-  const ports = !at && source ? uniqueConnection(catalog[graph.nodes[source].type], catalog[type]) : undefined
+export function addPiece(graph: Workflow, catalog: Catalog, type: string, center: Point, source?: string, at?: Point, scope?: string, measure?: Measure) {
   const point = at ?? center
   let origin = { x: point.x - cardWidth / 2, y: point.y - cardHeight / 2 }
-  if (!at) {
-    const points = positions(graph)
-    if (ports && source) origin = { x: points[source].x + columnStep, y: points[source].y }
-    origin = offsetFor([{ x: 0, y: 0, height: height({ type }) }], boxes(points, graph.nodes), origin)
+  // 首块拼图跟随组合的位置，解除封装后仍在同一处。
+  const parent = scope && graph.groups?.[scope]
+  if (!at && parent && !parent.members.length) origin = { x: parent.x, y: parent.y }
+  if (type === 'group') return addGroup(graph, origin, scope, measure)
+  if (Object.keys(graph.nodes).length >= 256) throw Error('工作流最多包含 256 块拼图。')
+  const stem = type.split('.')[1].split('@')[0].toLowerCase()
+  let id = stem
+  for (let n = 2; Object.hasOwn(graph.nodes, id) || Object.hasOwn(graph.groups ?? {}, id); n++) id = stem + n
+  const layer = children(graph, scope)
+  const ports = !at && source && layer.includes(source) && Object.hasOwn(graph.nodes, source)
+    ? uniqueConnection(catalog[graph.nodes[source].type], catalog[type]) : undefined
+  if (ports && source) {
+    const from = positions(graph)[source]
+    origin = { x: from.x + columnStep, y: from.y }
   }
-  const next = { ...graph, nodes: { ...graph.nodes, [id]: { type } }, layout: { ...graph.layout, [id]: origin } }
+  if (!at || graph.groups) {
+    origin = offsetFor([{ x: 0, y: 0, height: height({ type }) }], boxes(graph, layer, measure?.(graph, scope)), origin)
+  }
+  const next = insertInto({
+    ...graph, nodes: { ...graph.nodes, [id]: { type } }, layout: { ...graph.layout, [id]: origin },
+  }, [id], scope)
   return { id, graph: ports && source ? connect(next, catalog, { source, target: id, ...ports }) : next }
 }
 
-export function pastePieces(graph: Workflow, fragment: Workflow, point?: Point) {
+export function pastePieces(graph: Workflow, fragment: Workflow, point?: Point, scope?: string, measure?: Measure) {
   const ids = Object.keys(fragment.nodes)
-  if (!ids.length) return { graph, ids: [] }
-  const taken = new Set(Object.keys(graph.nodes))
-  if (taken.size + ids.length > 256) throw Error('工作流最多包含 256 块拼图，请减少要粘贴的数量。')
+  const groupIds = Object.keys(fragment.groups ?? {})
+  if (!ids.length && !groupIds.length) return { graph, ids: [] }
+  if (Object.keys(graph.nodes).length + ids.length > 256) throw Error('工作流最多包含 256 块拼图，请减少要粘贴的数量。')
+  if (Object.keys(graph.groups ?? {}).length + groupIds.length > 256) throw Error('工作流最多包含 256 个组合拼图。')
 
   // 预留不冲突的原 ID，再一次性重写组内引用。被引用的拼图可能排在下游之后。
-  for (const id of ids) taken.add(id)
+  const taken = new Set([...Object.keys(graph.nodes), ...Object.keys(graph.groups ?? {})])
+  const incoming = [...ids, ...groupIds]
+  const reserved = new Set([...taken, ...incoming])
   const mapping = new Map<string, string>()
-  for (const id of ids) {
-    const key = Object.hasOwn(graph.nodes, id) ? nextId(id, taken) : id
+  for (const id of incoming) {
+    const key = taken.has(id) ? nextId(id, reserved) : id
     mapping.set(id, key)
-    taken.add(key)
+    reserved.add(key)
   }
   function remap(ref: string) {
     const id = ref.split('.')[0]
@@ -117,17 +79,29 @@ export function pastePieces(graph: Workflow, fragment: Workflow, point?: Point) 
 
   const nodes = { ...graph.nodes }
   const layout = positions(graph)
-  const from = positions(fragment)
-  const offset = offsetFor(boxes(from, fragment.nodes), boxes(layout, nodes), point)
-  for (const [id, key] of mapping) {
+  const from = { ...positions(fragment), ...fragment.groups }
+  const roots = children(fragment)
+  const incomingBoxes = boxes(fragment, roots, measure?.(fragment))
+  const existing = boxes(graph, children(graph, scope), measure?.(graph, scope))
+  const offset = offsetFor(incomingBoxes, existing, point, Object.values(from))
+  const at = (id: string) => ({ x: from[id].x + offset.x, y: from[id].y + offset.y })
+  for (const id of ids) {
     const block = structuredClone(fragment.nodes[id])
     if (block.inputs) {
       for (const [port, ref] of Object.entries(block.inputs)) {
         block.inputs[port] = Array.isArray(ref) ? ref.map(remap) : remap(ref)
       }
     }
-    nodes[key] = block
-    layout[key] = { x: from[id].x + offset.x, y: from[id].y + offset.y }
+    nodes[remap(id)] = block
+    layout[remap(id)] = at(id)
   }
-  return { graph: { ...graph, nodes, layout }, ids: [...mapping.values()] }
+  const next = { ...graph, nodes, layout }
+  if (fragment.groups) {
+    next.groups = { ...graph.groups }
+    for (const [id, group] of Object.entries(fragment.groups)) {
+      next.groups[remap(id)] = { ...group, ...at(id), members: group.members.map(remap) }
+    }
+  }
+  const pasted = roots.map(remap)
+  return { graph: insertInto(next, pasted, scope), ids: pasted }
 }

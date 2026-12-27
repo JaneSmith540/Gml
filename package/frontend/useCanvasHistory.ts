@@ -1,21 +1,25 @@
 import { useCallback, useState } from 'react'
+import { children, parents } from './groups'
 import { parseWorkflow, type Catalog, type Workflow } from './workflow'
 
-type Frame = { graph: Workflow; selected: string[] }
+type Frame = { graph: Workflow; selected: string[]; scope?: string }
 
 export function useCanvasHistory(initial: Workflow, catalog: Catalog, warn: (message: string) => void) {
-  const [{ steps, cursor }, update] = useState(() => ({
-    steps: [{ graph: initial, selected: Object.keys(initial.nodes).slice(0, 1) }], cursor: 0,
+  const [{ steps, cursor }, update] = useState<{ steps: Frame[]; cursor: number }>(() => ({
+    steps: [{ graph: initial, selected: children(initial).slice(0, 1) }], cursor: 0,
   }))
 
   // 选中拼图只更新当前记录。撤销一次就能同时恢复拼图、连线和选区。
-  const select = useCallback((selected: string[]) => {
+  const navigate = useCallback((scope: string | undefined, selected: string[] = []) => {
     update(({ steps, cursor }) => {
       const next = steps.slice()
-      next[cursor] = { ...steps[cursor], selected }
+      next[cursor] = { ...steps[cursor], scope, selected }
       return { steps: next, cursor }
     })
   }, [])
+
+  const scope = steps[cursor].scope
+  const select = useCallback((selected: string[]) => navigate(scope, selected), [navigate, scope])
 
   const apply = useCallback((next: Workflow, selection?: string[]) => {
     try {
@@ -24,8 +28,15 @@ export function useCanvasHistory(initial: Workflow, catalog: Catalog, warn: (mes
       update(prev => {
         const current = prev.steps[prev.cursor]
         if (text === JSON.stringify(current.graph)) return prev
-        const selected = (selection ?? current.selected).filter(id => Object.hasOwn(graph.nodes, id))
-        const frame: Frame = { graph, selected }
+        // 应用 JSON 后，当前组合可能已移除。返回仍然存在的最近一层。
+        let scope = current.scope
+        if (scope && !Object.hasOwn(graph.groups ?? {}, scope)) {
+          const parent = parents(current.graph)
+          do { scope = parent.get(scope) } while (scope && !Object.hasOwn(graph.groups ?? {}, scope))
+        }
+        const visible = new Set(children(graph, scope))
+        const selected = (selection ?? current.selected).filter(id => visible.has(id))
+        const frame: Frame = { graph, selected, scope }
         const steps = [...prev.steps.slice(0, prev.cursor + 1), frame].slice(-51)
         return { steps, cursor: steps.length - 1 }
       })
@@ -40,5 +51,5 @@ export function useCanvasHistory(initial: Workflow, catalog: Catalog, warn: (mes
     warn('')
   }
 
-  return { ...steps[cursor], select, apply, move, canUndo: cursor > 0, canRedo: cursor < steps.length - 1 }
+  return { ...steps[cursor], select, navigate, apply, move, canUndo: cursor > 0, canRedo: cursor < steps.length - 1 }
 }

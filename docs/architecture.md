@@ -68,6 +68,14 @@ flowchart TD
 
 [sklearn 适配模块](../package/shared/ml/providers/sklearn.py)按需发现模型，只缓存声明。构建画布时，[训练拼图](../package/nodes/train/definition.py)把筛选信息和参数声明交给前端。运行时，[训练函数](../package/shared/training.py)根据本机环境和实际标签检查模型能力。新增适配模块时，还要更新[独立运行包的源码清单](../package/runtime/bundle/__init__.py)。
 
+## 组合拼图如何保存和运行
+
+[封装拼图](canvas.md#封装为组合拼图)时，工作流在可选字段 `groups` 中记录每个组合的名称 `name`、位置 `x` 和 `y`、直接成员 `members`。成员可以是普通拼图或另一个组合。每个成员最多属于一个直接上级。先在拼图库添加组合时，`members` 为空数组。前端和 Python 都会检查成员是否存在，并拒绝重复归属和循环嵌套。旧工作流没有 `groups` 时，所有拼图都在主画布上。
+
+[画布](../package/frontend/canvasView.ts)只显示当前层的拼图，把跨层连线画到组合的端口上。拖线时，画布按端口找到实际的拼图和输入位置。工作流仍用 `nodes` 和 `inputs` 记录计算步骤和连线。封装和解除封装都不会改变这些依赖，也不会让缓存失效。
+
+工作流 JSON 和独立运行包保留组合。将 Python 视图的编辑应用到原画布时，编辑器按拼图 ID 恢复所属组合，移除已删除的成员，保留空组合。单独的 Python 脚本只描述计算步骤。
+
 ## 哪些内容会保留
 
 | 位置 | 内容 | 何时更新 |

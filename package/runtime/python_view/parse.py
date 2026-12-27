@@ -123,6 +123,15 @@ def _keep_layout(graph, base):
     if layout:
         graph["layout"] = layout
 
+    if "groups" in base:
+        # Python 视图只列出计算步骤。删除步骤后，空组合及其层级仍需保留。
+        groups = base["groups"]
+        retained = graph["nodes"].keys() | groups.keys()
+        graph["groups"] = {}
+        for key, group in groups.items():
+            members = [item for item in group["members"] if item in retained]
+            graph["groups"][key] = {**group, "members": members}
+
 
 def parse_python(source: str, *, base=None) -> dict:
     """把显式的 ml 函数调用转换成工作流，保留同一画布上未变的拼图信息。"""

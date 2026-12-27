@@ -40,10 +40,8 @@ export function useCanvasClipboard({ enabled, graph, selected, catalog, insert, 
     if (new Blob([text]).size > 1024 * 1024) throw Error('剪贴板内容超过 1 MiB，请分批复制拼图。')
     // 先独立校验选区，避免外部引用误连目标画布中的同名拼图。
     const fragment = parseWorkflow(text, catalog)
-    if (Object.keys(fragment.nodes).length) {
-      show('')
-      insert(fragment, point)
-    }
+    show('')
+    insert(fragment, point)
   }
 
   function copied(cut: boolean) {
