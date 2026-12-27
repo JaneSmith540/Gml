@@ -61,6 +61,8 @@ export function GroupInspector({ graph, catalog, card, rename, change, changeMem
   const definition = call && graph.definitions![call.definition]
   const choices = { ...card.choices!, params: parameterChoices(graph, catalog, card.id, availableParameters) }
   const fields = publishedFields(choices.params, group.interface)
+  const models = card.outputs.filter(port =>
+    graph.nodes[port.owner].type === 'table.Fit@1' && port.port === 'fitted')
   return <aside className="inspector" aria-label="组合拼图详情">
     <header className="panel-title">
       <PieceIcon type="group" />
@@ -81,7 +83,20 @@ export function GroupInspector({ graph, catalog, card, rename, change, changeMem
         <Settings2 />设置公开项<ChevronRight />
       </button>}
       {editing && <InterfaceEditor graph={graph} catalog={catalog} group={group} choices={choices}
-        close={() => edit(false)} save={(settings, onError) => change({ interface: settings }, onError)} />}
+        close={() => edit(false)} save={(settings, onError) => {
+          const ref = group.modelOutput
+          const modelOutput = ref && settings?.outputs?.[ref] === null ? undefined : ref
+          return change({ interface: settings, modelOutput }, onError)
+        }} />}
+      {models.length > 0 && <label className="model-output">自定义模型出口
+        <select aria-label="自定义模型出口" value={group.modelOutput ?? ''}
+          onChange={e => change({ modelOutput: e.target.value || undefined })}>
+          <option value="">不登记为自定义模型</option>
+          {models.map(port => <option key={port.id} value={port.id}>
+            {port.label}{models.length > 1 ? ' · ' + port.owner : ''}
+          </option>)}
+        </select>
+      </label>}
       {call && definition ? <section className="definition">
         <div>
           <LibraryBig /><strong title={definition.name}>{definition.name}</strong>

@@ -5,6 +5,7 @@ import { ColumnPicker, ColumnSelect, columnMode, targetContext, useColumns, type
 import { FilePicker } from './FilePicker'
 import { ModelParameters } from './ModelParameters'
 import { modelFields, type ModelCatalog } from './modelFields'
+import { mirrorKind } from './objectRefs'
 import { canUpload } from './runtime'
 import type { Start } from './starter'
 import type { Block, Param, Piece, Workflow } from './workflow.ts'
@@ -132,6 +133,7 @@ function parameterContext(graph: Workflow, id: string, piece: Piece, publicOnly:
 }
 
 export function availableParameters(graph: Workflow, id: string, piece: Piece): Record<string, Param> {
+  if (mirrorKind(graph.nodes[id].type)) return {}
   return Object.fromEntries(parameterContext(graph, id, piece, true).entries)
 }
 

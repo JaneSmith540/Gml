@@ -1,0 +1,44 @@
+.toolbar button[aria-pressed=true] { color: var(--accent); background: var(--accent-soft) }
+.object-shelf { width: min(354px, 92%); display: flex; flex-direction: column; overflow: hidden }
+.object-shelf .row > svg { color: var(--accent) }
+.object-tabs { display: flex; gap: 4px; background: var(--base); border-radius: 10px; padding: 4px; margin: 12px 14px 0 }
+.object-tabs button { flex: 1; background: transparent; border: none; font-size: 13px; color: var(--muted); padding: 6px 0 }
+.object-tabs button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); font-weight: 600 }
+.object-tabs small { font-size: 12px }
+.object-shelf .search { margin: 10px 14px 14px }
+.object-list { padding: 0 12px 8px; min-height: 80px; overflow: auto }
+.object-list article { border: 1px solid var(--line); border-radius: 9px; margin-bottom: 10px; overflow: hidden }
+.object-list h2 { font-size: 12px }
+.object-list p { font-size: 13px; line-height: 1.8; padding-top: 8px }
+.object-row, .object-shelf form { display: flex; align-items: center; padding: 3px; gap: 1px }
+.object-row.family { background: color-mix(in srgb, var(--surface) 72%, var(--panel)) }
+.object-row + .version { border-top: 1px solid #ffffff0c }
+.object-row button, .object-shelf form button { border: 0; background: transparent; color: var(--muted); padding: 7px; font-size: 13px; border-radius: 6px }
+.object-row button:hover, .object-row button[aria-pressed=true] { color: var(--accent); background: var(--accent-soft) }
+.object-row button[aria-pressed] { flex: 1; min-width: 0; justify-content: flex-start; color: var(--ink) }
+.object-row button[aria-pressed] span, .object-row small { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+.object-row small { margin-left: auto; color: var(--muted); max-width: 58%; font: 12px/1.5 'Segoe UI', 'Microsoft YaHei', sans-serif }
+.object-row.family span { font-weight: 600 }
+.object-row.version button:first-child { cursor: grab; color: var(--secondary) }
+.object-row button:focus-visible { outline-offset: -2px }
+.object-row svg { flex: none; width: 15px; height: 15px }
+.object-row.family svg, .object-row.version button:last-child { color: var(--accent) }
+.object-shelf form { flex-wrap: wrap }
+.object-shelf form input { flex: 1; min-width: 0; font-size: 13px; padding: 6px 8px }
+.object-shelf form small { width: 100%; margin: 3px 7px }
+.object-shelf [role=alert], .mirror-detail [role=alert] { color: #ffb399 }
+.object-shelf footer { line-height: 1.7; padding: 10px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; text-align: center }
+.piece .mirror-version { position: absolute; top: 100%; left: 10%; width: 80%; font-size: 12px; color: #98b8c8;
+  text-align: center; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; pointer-events: none }
+.piece.mirror { --top: #2a333a; --bottom: #23292e; --edge: #728d9e }
+.piece.mirror.active { --top: #384a55; --bottom: #2a333a; --edge: #9fcced }
+.mirror-detail { font-size: 13px; overflow-wrap: anywhere }
+.mirror-detail h2 { font-size: 15px; color: var(--ink); margin: 0 }
+.mirror-detail p { margin: 6px 0 12px; color: var(--muted) }
+.mirror-detail button { width: 100%; margin: 10px 0 4px; justify-content: flex-start }
+.mirror-detail button code { margin-left: auto; overflow: hidden; text-overflow: ellipsis }
+.mirror-detail select { margin-top: 5px }
+@media (max-width: 800px) {
+  .object-shelf { position: fixed; top: 126px; max-height: calc(100dvh - 140px) }
+  .toolbar button.object-toggle span { display: none }
+}

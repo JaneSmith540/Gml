@@ -106,6 +106,8 @@ class _Handler(BaseHTTPRequestHandler):
                 "/api/save",
                 "/api/download",
                 "/api/bundle",
+                "/api/objects",
+                "/api/rename-object",
                 "/api/reset",
                 "/api/python/generate",
                 "/api/python/parse",

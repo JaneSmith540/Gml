@@ -137,7 +137,7 @@ export function Board({ catalog, graph, view, enter, selected, select, apply, wi
       onDrop={event => {
         event.preventDefault()
         const type = event.dataTransfer.getData('application/gml-piece')
-        if (type === 'group' || type.startsWith('definition:') || Object.hasOwn(catalog, type)) {
+        if (type === 'group' || type.startsWith('definition:') || type.startsWith('mirror:') || Object.hasOwn(catalog, type)) {
           add(type, screenToFlowPosition({ x: event.clientX, y: event.clientY }))
         }
       }}

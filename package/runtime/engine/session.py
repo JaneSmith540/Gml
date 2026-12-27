@@ -54,14 +54,16 @@ def _file_stamp(directory, node):
 class WorkflowSession:
     """串行运行一个工作流。返回的对象供读取，修改输入后重新运行即可更新结果。"""
 
-    def __init__(self, directory=None, output_directory=None):
+    def __init__(self, directory=None, output_directory=None, *, object_reader=None):
         self.directory = directory
         self.output_directory = output_directory
+        self._object_reader = object_reader
         self.clear()
 
     def clear(self):
         """释放保留的结果。下次运行会重新读取文件或生成样本。"""
         self._cache: dict[str, _Entry] = {}
+        self.last_values: dict[str, object] = {}
         self.executed: list[str] = []
         self.reused: list[str] = []
 
@@ -119,6 +121,8 @@ class WorkflowSession:
     def _execute(self, graph, target, *, all_nodes=False, reading_columns=False):
         self.executed = []
         self.reused = []
+        self.last_values = {}
+        observed = {}
         staged = {}
 
         def wrap(key, fn, cacheable):
@@ -139,11 +143,14 @@ class WorkflowSession:
                     and not _depends_on(node, self.executed)
                 ):
                     self.reused.append(key)
-                    return cached.value
-                self.executed.append(key)
-                result = fn(**kwargs)
-                if cacheable:
-                    staged[key] = _Entry(config, stamp, result)
+                    result = cached.value
+                else:
+                    self.executed.append(key)
+                    result = fn(**kwargs)
+                    if cacheable:
+                        staged[key] = _Entry(config, stamp, result)
+                if not reading_columns:
+                    observed[key] = result
                 return result
 
             return compute
@@ -165,6 +172,7 @@ class WorkflowSession:
             wrap,
             read_output,
             all_nodes=all_nodes,
+            object_reader=self._object_reader,
         )
         # 只在所有计算和出口读取都成功后提交。未运行的分支也要丢弃已变化上游的结果。
         changed = set(self.executed)
@@ -182,4 +190,6 @@ class WorkflowSession:
             else:
                 staged[key] = cached
         self._cache = staged
+        # 只向对象栏提供成功运行实际经过的节点，保留完整结果，不读取延迟出口。
+        self.last_values = {key: observed[key] for key in order if key in observed}
         return result

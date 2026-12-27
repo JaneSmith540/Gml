@@ -19,6 +19,7 @@ export type Card = {
   name: string
   summary: string
   version?: number
+  mirror?: string
   point: Point
   inputs: Socket[]
   outputs: Socket[]

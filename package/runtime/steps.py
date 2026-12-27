@@ -8,6 +8,7 @@ from package.nodes.expression.execute import expression as expression
 from package.nodes.first_rows.execute import first_rows as first_rows
 from package.nodes.infer.execute import infer_table as infer_table
 from package.nodes.merge.execute import merge_columns as merge_columns
+from package.nodes.mirror.execute import read_object
 from package.nodes.predict.execute import predict_table as predict_table
 from package.nodes.prepare.execute import prepare_table as prepare_table
 from package.nodes.profile.execute import profile_table as profile_table
@@ -34,6 +35,16 @@ def custom(kind, /, *args, **kwargs):
         {key: key for key in values if key not in spec["params"]}, spec["inputs"]
     )
     return execute(**values)
+
+
+def data_object(*, object_id=""):
+    """保留数据对象引用。执行镜像需要原工作台的对象栏。"""
+    return read_object("data", object_id=object_id)
+
+
+def model_object(*, object_id=""):
+    """保留模型版本引用。执行镜像需要原工作台的对象栏。"""
+    return read_object("model", object_id=object_id)
 
 
 def read_table(*, file="", text_columns=""):
@@ -64,6 +75,8 @@ def sklearn_dataset(*, dataset="load_iris", kwargs=None):
 
 # 公共调用名独立于底层函数的别名和目录绑定方式。
 NAMES = {
+    "object.Data@1": "data_object",
+    "object.Model@1": "model_object",
     "dataset.File@1": "read_table",
     "dataset.Sklearn@1": "sklearn_dataset",
     "table.FirstRows@1": "first_rows",

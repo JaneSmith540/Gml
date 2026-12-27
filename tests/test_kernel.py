@@ -51,6 +51,52 @@ class KernelTests(unittest.TestCase):
             )
         self.assertEqual(caught.exception.code, "RESULT_EXPIRED")
 
+    def test_data_object_survives_reset_and_is_scoped_to_workspace(self):
+        def directory(workspace):
+            return self.kernel.request("objects", {"workspace": workspace})["objects"]
+
+        self.assertEqual(directory("local"), [])
+        self.assertIsNone(self.kernel._process)
+        result = self.execute()
+        [saved] = result["objects"]
+        self.assertNotIn("payload", saved)
+        self.assertEqual(saved["rows"], 31)
+        self.assertEqual(directory("empty"), [])
+        self.assertEqual(self.execute()["objects"], [saved])
+        self.kernel.request(
+            "rename-object",
+            {"workspace": "local", "id": saved["family"], "name": "验证表"},
+        )
+        self.kernel.request(
+            "rename-object",
+            {"workspace": "local", "id": saved["id"], "name": "基准"},
+        )
+        [updated] = self.execute()["objects"]
+        self.assertEqual(updated, {**saved, "name": "验证表", "alias": "基准"})
+        self.kernel.request("reset", {})
+        self.assertEqual(directory("local"), [updated])
+        self.assertIsNone(self.kernel._process)
+
+        # 模拟工作区中相同的文件名已经换成另一份表，镜像必须使用旧版本。
+        (self.directory / "样本.csv").write_text("编号\n999\n", encoding="utf-8")
+        self.graph["nodes"] = {
+            "mirror": {"type": "object.Data@1", "params": {"object_id": saved["id"]}}
+        }
+        restored = self.execute("mirror")
+        self.assertEqual(restored["preview"], result["preview"])
+        self.assertEqual(restored["objects"], [updated])
+        with self.assertRaises(GmlError) as caught:
+            self.execute("mirror", workspace="empty")
+        self.assertEqual(caught.exception.code, "OBJECT_UNAVAILABLE")
+        with self.assertRaises(GmlError):
+            self.kernel.request(
+                "rename-object",
+                {"workspace": "empty", "id": saved["id"], "name": "别的起点"},
+            )
+        self.assertEqual(directory("local"), [updated])
+        self.kernel.close()
+        self.assertEqual(directory("local"), [])
+
     def test_read_next_page_does_not_write_twice(self):
         item = self.execute("export")
         self.assertTrue((self.directory / "data.csv").exists())

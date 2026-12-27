@@ -41,8 +41,13 @@ function withGroups(graph: Workflow, groups: Record<string, Group>) {
 
 // 接口指向普通拼图。在复制、删除和嵌套封装时同步更新引用，保留字段名和多输入序号。
 export function mapInterface(group: Group, remap: (ref: string, label: string | null) => string | undefined): Group {
-  if (!group.interface) return group
   const next = { ...group }
+  if (group.modelOutput) {
+    const ref = remap(group.modelOutput, '自定义模型出口')
+    if (ref) next.modelOutput = ref
+    else delete next.modelOutput
+  }
+  if (!group.interface) return next
   const sections = Object.entries(group.interface).flatMap(([kind, fields]) => {
     const entries = Object.entries(fields)
     const mapped = entries.flatMap(([ref, label]) => {
@@ -100,10 +105,14 @@ export function addGroup(graph: Workflow, point: Point, scope?: string, measure?
   groups[id] = { x: 0, y: 0, name: '组合拼图', members }
   if (scope) {
     // 再次封装时将上层已公开的接口传到新层，隐藏设置仍只作用在原层。
-    const published = groups[scope].interface
-    if (published && members.length) {
+    const { interface: published, modelOutput } = groups[scope]
+    if ((published || modelOutput) && members.length) {
       const inside = descendants(graph, members)
-      groups[id] = mapInterface({ ...groups[id], interface: published }, (ref, label) =>
+      const outputs = { ...published?.outputs }
+      // 把内部训练和预测一起封装时，对上层已指定的出口继续公开，不重复登记模型。
+      if (modelOutput) outputs[modelOutput] ??= '训练好的模型'
+      const settings = modelOutput ? { ...published, outputs } : published
+      groups[id] = mapInterface({ ...groups[id], interface: settings }, (ref, label) =>
         label !== null && inside.has(ref.split('.')[0]) ? ref : undefined)
     }
     const keys = [...remaining]

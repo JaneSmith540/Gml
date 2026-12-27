@@ -16,6 +16,8 @@ class PythonImportTests(unittest.TestCase):
     def test_round_trip_all_available_pieces_as_drafts(self):
         for kind, _ in specifications():
             graph = {"schemaVersion": 1, "nodes": {"node": {"type": kind}}}
+            if kind.startswith("object."):
+                graph["nodes"]["node"]["params"] = {"object_id": "a" * 32}
             with self.subTest(kind=kind):
                 self.assertEqual(parse_python(generate_python(graph)), graph)
         self.assertEqual(parse_python(HEADER), {"schemaVersion": 1, "nodes": {}})
@@ -71,6 +73,26 @@ class PythonImportTests(unittest.TestCase):
         self.assertEqual(parse_python(generate_python(empty), base=empty), empty)
         with self.assertRaisesRegex(GmlError, "outer"):
             parse_python(source + "\nouter = ml.read_table()", base=base)
+
+    def test_model_output_survives_only_matching_training_steps(self):
+        graph = {
+            "schemaVersion": 1,
+            "nodes": {"fit": {"type": "table.Fit@1"}},
+            "groups": {
+                "g": {
+                    "name": "模型",
+                    "members": ["fit"],
+                    "x": 0,
+                    "y": 1,
+                    "modelOutput": "fit.fitted",
+                }
+            },
+        }
+        self.assertEqual(parse_python(generate_python(graph), base=graph), graph)
+        for source in (HEADER, HEADER + "fit = ml.read_table()"):
+            changed = parse_python(source, base=graph)
+            self.assertNotIn("modelOutput", changed["groups"]["g"])
+        self.assertEqual(graph["groups"]["g"]["modelOutput"], "fit.fitted")
 
     def test_python_edits_keep_only_matching_interface_entries(self):
         source = (

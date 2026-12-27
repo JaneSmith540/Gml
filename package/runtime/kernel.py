@@ -2,6 +2,8 @@
 
 import json
 from multiprocessing import get_context
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Lock
 from uuid import uuid4
 
@@ -13,6 +15,7 @@ from package.shared._error.parameters import check_integer
 from .comparison import compare_reports
 from .download import write_download
 from .engine import WorkflowSession
+from .objects import ObjectStore
 from .preview import preview_result, result_table
 from .save import artifact_kind, save_result
 
@@ -20,9 +23,12 @@ PAGE_SIZE = 25
 
 
 class _Workspace:
-    def __init__(self, directory, output_directory):
+    def __init__(self, directory, output_directory, objects=None):
+        self.objects = objects
         self.session = WorkflowSession(
-            directory=directory, output_directory=output_directory
+            directory=directory,
+            output_directory=output_directory,
+            object_reader=objects.read if objects else None,
         )
         self.latest = None
 
@@ -99,7 +105,7 @@ class _Workspace:
         info = self.latest.copy()
         values = info.pop("values")
         custom = target.partition(".")[0] in info.pop("custom")
-        return {
+        response = {
             **info,
             "target": target,
             "targets": list(values),
@@ -114,16 +120,23 @@ class _Workspace:
                 custom=custom,
             ),
         }
+        if action in ("run", "run-all") and self.objects is not None:
+            # 只登记运行和预览均已成功的对象。翻页、查询列名不产生新版本。
+            self.objects.record(graph, self.session.last_values)
+            response["objects"] = self.objects.list()
+        return response
 
 
-def _serve(connection, directory, output_directory, pieces):
+def _serve(connection, directory, output_directory, pieces, store_root):
     workspaces = {}
     with connection, checks.serving(), use_pieces(pieces):
         while True:
             action, request, transfer = json.loads(connection.recv_bytes())
             key = request.get("workspace", "empty")
             if key not in workspaces:
-                workspaces[key] = _Workspace(directory, output_directory)
+                workspaces[key] = _Workspace(
+                    directory, output_directory, ObjectStore(store_root / key)
+                )
             reply = checks.reply(workspaces[key].handle, action, request, transfer)
             connection.send_bytes(json.dumps(reply, allow_nan=False).encode())
 
@@ -138,8 +151,15 @@ class LocalKernel:
         self.output_directory = output_directory
         self.timeout = timeout
         self.pieces = current_pieces() if pieces is None else pieces
+        # 对象随本机服务保留。重启计算进程只清空缓存，关闭服务再清理私有目录。
+        self._objects = None
         self._lock = Lock()
         self._process = self._connection = None
+
+    def _store_root(self):
+        if self._objects is None:
+            self._objects = TemporaryDirectory(prefix="gml-objects-")
+        return Path(self._objects.name)
 
     def _start(self):
         context = get_context("spawn")
@@ -147,7 +167,10 @@ class LocalKernel:
         with child:
             self._process = context.Process(
                 target=_serve,
-                args=(child, self.directory, self.output_directory, self.pieces),
+                args=(
+                    child, self.directory, self.output_directory, self.pieces,
+                    self._store_root(),
+                ),
                 daemon=True,
             )
             self._process.start()
@@ -174,6 +197,9 @@ class LocalKernel:
     def close(self):
         with self._lock:
             self._stop()
+            if self._objects is not None:
+                self._objects.cleanup()
+                self._objects = None
 
     def request(self, action, payload, *, transfer=None):
         checks.check_request(action, payload)
@@ -183,6 +209,14 @@ class LocalKernel:
                 self._process is None or not self._process.is_alive()
             ):
                 return None
+            if action in ("objects", "rename-object"):
+                # 只读写目录信息，不为打开对象栏启动计算进程。
+                if self._objects is None and action == "objects":
+                    return {"objects": []}
+                store = ObjectStore(self._store_root() / payload.get("workspace", "empty"))
+                if action == "rename-object":
+                    store.rename(payload.get("id"), payload.get("name"))
+                return {"objects": store.list()}
             if action == "reset":
                 self._stop()
                 return {}

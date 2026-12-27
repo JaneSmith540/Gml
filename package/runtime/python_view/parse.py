@@ -156,6 +156,11 @@ def _keep_layout(graph, base):
                 updated["interface"] = _keep_interface(interface, unchanged_types)
                 if not updated["interface"]:
                     del updated["interface"]
+            if (
+                "modelOutput" in group
+                and ref_id(group["modelOutput"]) not in unchanged_types
+            ):
+                del updated["modelOutput"]
             if call := group.get("call"):
                 bindings = {
                     source: target

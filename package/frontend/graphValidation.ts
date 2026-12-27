@@ -1,5 +1,7 @@
+import { mirrorKind } from './objectRefs.ts'
 import { children, descendants, parents } from './groups.ts'
-import type { Catalog, Definition, Workflow } from './workflow.ts'
+import { outputConnections } from './groupInterface.ts'
+import type { Catalog, Definition, Link, Workflow } from './workflow.ts'
 
 function record(value: unknown, path: string, keys?: string[]): asserts value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -55,6 +57,13 @@ function validateNodes(nodes: unknown, catalog: Catalog): asserts nodes is Workf
     }
     if ('params' in node) record(node.params, id + '.params')
     if ('inputs' in node) record(node.inputs, id + '.inputs')
+    if (mirrorKind(node.type)) {
+      record(node.params, id + '.params', ['object_id'])
+      const key = node.params.object_id
+      if (typeof key !== 'string' || !/^[a-f0-9]{32}$/.test(key)) {
+        throw Error('镜像「' + id + '」的对象 ID 无效，请从对象栏重新添加。')
+      }
+    }
     if ('name' in node) validateName(node.name, id + '.name')
     if ('inputCount' in node && (typeof node.inputCount !== 'number'
       || !Number.isSafeInteger(node.inputCount) || node.inputCount < 0)) {
@@ -115,7 +124,7 @@ function validateGroups(groups: unknown, nodes: Workflow['nodes'], catalog: Cata
     validateId(id)
     if (Object.hasOwn(nodes, id)) throw Error('组合拼图「' + id + '」和普通拼图不能共用 ID。')
     const path = 'groups.' + id
-    record(group, path, ['name', 'members', 'x', 'y', 'interface', 'call'])
+    record(group, path, ['name', 'members', 'x', 'y', 'interface', 'modelOutput', 'call'])
     if ('interface' in group) interfaces.set(id, group.interface)
     validateName(group.name, path + '.name')
     validatePosition(group, path)
@@ -177,6 +186,32 @@ function validateDefinitions(value: unknown, catalog: Catalog) {
         throw Error(path + ' 第 ' + (index + 1) + ' 版，' + (error as Error).message)
       }
     }
+  }
+}
+
+export function validateModelOutputs(graph: Workflow, links: Link[]) {
+  const models = Object.entries(graph.groups ?? {}).filter(([, group]) => 'modelOutput' in group)
+  if (!models.length) return
+  const parent = parents(graph)
+  const connections = outputConnections(links, parent)
+  for (const [id, group] of models) {
+    const ref = group.modelOutput
+    const owner = typeof ref === 'string' ? ref.split('.')[0] : ''
+    if (ref !== owner + '.fitted' || graph.nodes[owner]?.type !== 'table.Fit@1') {
+      throw Error('groups.' + id + '.modelOutput 需要组内训练好的模型，例如 fit.fitted。')
+    }
+    const outside = connections.get(ref)
+    let layer = parent.get(owner)
+    while (layer) {
+      const current = graph.groups![layer]
+      const alias = current.interface?.outputs?.[ref]
+      if (alias === null || (!alias && outside && !outside.has(layer) && current.modelOutput !== ref)) {
+        throw Error('请在「' + current.name + '」中公开模型出口，或取消「' + group.name + '」的自定义模型出口。')
+      }
+      if (layer === id) break
+      layer = parent.get(layer)
+    }
+    if (!layer) throw Error('groups.' + id + '.modelOutput 只能指定组内训练好的模型。')
   }
 }
 

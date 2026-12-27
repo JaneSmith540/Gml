@@ -1,4 +1,4 @@
-import { readDraft, validateCalls } from './graphValidation.ts'
+import { readDraft, validateCalls, validateModelOutputs } from './graphValidation.ts'
 import { descendants, removeMembers } from './groups.ts'
 import { positions } from './placement.ts'
 import { canConnect, type PortContract } from './ports.ts'
@@ -34,7 +34,13 @@ export type GroupInterface = {
 // 调用保留展开后的拼图。bindings 从定义中的 ID 指向本次调用中的 ID。
 export type GroupCall = { definition: string; version: number; bindings: Record<string, string> }
 export type Definition = { name: string; versions: Workflow[] }
-export type Group = Point & { name: string; members: string[]; interface?: GroupInterface; call?: GroupCall }
+export type Group = Point & {
+  name: string
+  members: string[]
+  interface?: GroupInterface
+  modelOutput?: string
+  call?: GroupCall
+}
 type Inputs = Record<string, string | string[]>
 type Comments = { before?: string[]; inline?: string }
 export type Block = {
@@ -63,14 +69,20 @@ export type Link = {
 
 /** 草稿可以保留空入口。已有的连线要能在画布中唯一定位。 */
 export function parseWorkflow(text: string, catalog: Catalog): Workflow {
+  function checkSteps(graph: Workflow) {
+    const edges = links(graph, catalog)
+    checkCycles(edges)
+    validateModelOutputs(graph, edges)
+  }
+
   const graph = readDraft(text, catalog)
-  checkCycles(links(graph, catalog))
+  checkSteps(graph)
   const definitions = graph.definitions ?? {}
   const dependencies: Dependency[] = []
   for (const [id, { versions }] of Object.entries(definitions)) {
     for (const [index, snapshot] of versions.entries()) {
       try {
-        checkCycles(links(snapshot, catalog))
+        checkSteps(snapshot)
         for (const source of validateCalls(snapshot, definitions)) dependencies.push({ source, target: id })
       } catch (error) {
         throw Error('definitions.' + id + ' 第 ' + (index + 1) + ' 版，' + (error as Error).message)

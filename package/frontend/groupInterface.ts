@@ -37,7 +37,9 @@ export function portChoice(
 ): Choice | undefined {
   for (let layer = parent.get(owner); layer; layer = parent.get(layer)) {
     const connected = incoming || !!connections?.has(layer)
-    const item = { key, owner, label, connected, auto: connected || !connections }
+    // 已指定的模型可同时供组内预测和组外调用，新增组内连线时仍保留出口。
+    const model = direction === 'outputs' && graph.groups![layer].modelOutput === key
+    const item = { key, owner, label, connected, auto: connected || !connections || model }
     if (layer === id) return item
     const alias = graph.groups![layer].interface?.[direction]?.[key]
     if (!isPublic(item, alias)) return

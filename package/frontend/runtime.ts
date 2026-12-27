@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RunResult } from './ResultPanel'
 import type { Start } from './starter'
+import type { ObjectEntry } from './objectRefs'
 import type { Workflow } from './workflow'
 
 const token = document.querySelector<HTMLMetaElement>('meta[name="gml-token"]')?.content
@@ -59,11 +60,43 @@ export async function downloadBundle(graph: Workflow) {
   await deliver(response, 'gml-workflow.zip')
 }
 
+type Directory = { objects: ObjectEntry[] }
 type State = { signature: string; result?: RunResult; error?: string }
 
 export function useRuntime(workspace: Start, graph: Workflow) {
   const [busy, setBusy] = useState(false)
   const [state, setState] = useState<State>()
+  const [objects, setObjects] = useState<ObjectEntry[]>([])
+  const [objectError, setObjectError] = useState('')
+  const revision = useRef(0)
+  const refresh = useCallback(async () => {
+    if (!token) return
+    const current = ++revision.current
+    try {
+      const directory = await send<Directory>('objects', { workspace })
+      if (current === revision.current) {
+        setObjects(directory.objects)
+        setObjectError('')
+      }
+    } catch (e) {
+      if (current === revision.current) setObjectError((e as Error).message)
+    }
+  }, [workspace])
+  useEffect(() => { void refresh() }, [refresh])
+
+  async function renameObject(id: string, name: string) {
+    if (busy) throw Error('请等运行结束后再改名。')
+    setBusy(true)
+    try {
+      const directory = await send<Directory>('rename-object', { workspace, id, name })
+      revision.current++
+      setObjects(directory.objects)
+      setObjectError('')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   // 只比较影响计算的字段。移动或改名时可以继续翻页。
   const signature = useMemo(() => JSON.stringify(Object.entries(graph.nodes)
     .map(([id, node]) => [id, node.type, node.inputs, node.params])), [graph])
@@ -95,7 +128,12 @@ export function useRuntime(workspace: Start, graph: Workflow) {
     if (busy) return
     setBusy(true)
     try {
-      const result = await send<RunResult>(action, payload)
+      const result = await send<RunResult & Partial<Directory>>(action, payload)
+      if (result.objects) {
+        revision.current++
+        setObjects(result.objects)
+        setObjectError('')
+      }
       setState(action === 'reset' ? undefined : { signature, result })
     } catch (e) {
       setState({ signature, error: (e as Error).message })
@@ -105,7 +143,7 @@ export function useRuntime(workspace: Start, graph: Workflow) {
   }
 
   return {
-    enabled: Boolean(token),
+    enabled: Boolean(token), objects, objectError, refresh, renameObject,
     save,
     busy, result: current?.result, error: current?.error,
     close: () => setState(undefined),
@@ -116,7 +154,7 @@ export function useRuntime(workspace: Start, graph: Workflow) {
     }),
     view: (target: string) => request('page', { workspace, runId: current?.result?.runId, target, offset: 0 }),
     reset: () => {
-      if (window.confirm('重启会清空所有起点的运行结果。画布和已选文件会保留，确定继续吗？')) {
+      if (window.confirm('重启会清空运行缓存。对象栏、画布和已选文件会保留，确定继续吗？')) {
         void request('reset', {})
       }
     },

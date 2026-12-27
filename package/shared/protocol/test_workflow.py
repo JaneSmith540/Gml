@@ -10,6 +10,7 @@ from package.shared.protocol.workflow import (
     MAX_GRAPH_BYTES,
     check_graph_size,
     decode,
+    group_output_public,
     ref_id,
     validate_graph,
 )
@@ -180,6 +181,60 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(
             validate_graph({**self.graph, "groups": groups}), validate_graph(self.graph)
         )
+
+    def test_model_output_is_a_public_training_result(self):
+        groups = {
+            "outer": {
+                "name": "分类器",
+                "members": ["inner"],
+                "x": 1,
+                "y": 2,
+                "modelOutput": "fit.fitted",
+            },
+            "inner": {"name": "步骤", "members": ["fit", "infer"], "x": 0, "y": 0},
+        }
+        nodes = {
+            "fit": {"type": "table.Fit@1"},
+            "infer": {"type": "table.Infer@1", "inputs": {"model": "fit"}},
+            "other": {"type": "table.Fit@1"},
+        }
+        graph = {"schemaVersion": 1, "groups": groups, "nodes": nodes}
+        with self.assertRaisesRegex(GmlError, "公开"):
+            validate_graph(graph)
+        groups["inner"]["interface"] = {"outputs": {"fit.fitted": "模型"}}
+        validate_graph(graph)
+        groups["inner"]["interface"]["outputs"]["fit.fitted"] = None
+        with self.assertRaisesRegex(GmlError, "公开"):
+            validate_graph(graph)
+        del groups["inner"]["interface"]
+        groups["inner"]["modelOutput"] = "fit.fitted"
+        validate_graph(graph)
+        for ref in ("fit.predictions", "other.fitted", "infer.fitted", "fit", [], None):
+            groups["outer"]["modelOutput"] = ref
+            with self.subTest(ref=ref), self.assertRaises(GmlError) as caught:
+                validate_graph(graph)
+            self.assertEqual(caught.exception.field, "groups.outer.modelOutput")
+
+    def test_public_output_follows_predict_and_multiple_inputs(self):
+        groups = {
+            "g": {
+                "name": "预测",
+                "members": ["raw", "fit", "pred", "join"],
+                "x": 0,
+                "y": 0,
+            }
+        }
+        nodes = {
+            "raw": {"type": "dataset.File@1"},
+            "fit": {"type": "table.Fit@1"},
+            "pred": {"type": "table.Predict@1", "inputs": {"data": "fit.fitted"}},
+            "join": {"type": "table.Merge@1", "inputs": {"tables": ["raw", "pred"]}},
+        }
+        self.assertFalse(group_output_public("g", "raw.output", groups, nodes))
+        self.assertFalse(group_output_public("g", "fit.predictions", groups, nodes))
+        self.assertTrue(group_output_public("g", "fit.fitted", groups, nodes))
+        nodes["after"] = {"type": "table.FirstRows@1", "inputs": {"data": "raw"}}
+        self.assertTrue(group_output_public("g", "raw.output", groups, nodes))
 
     def test_interface_references_only_descendant_pieces(self):
         groups = {

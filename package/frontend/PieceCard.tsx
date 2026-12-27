@@ -2,11 +2,14 @@ import { useEffect, useId } from 'react'
 import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from '@xyflow/react'
 import { BarChart3, BrainCircuit, Database, GitFork, ScanLine, Table2, SlidersHorizontal, Plus, Layers3, CornerDownRight } from 'lucide-react'
 import { cardWidth, pieceHeight, portStep } from './starter'
+import { mirrorKind } from './objectRefs'
 import { canUpload } from './runtime'
 import type { Card } from './canvasView'
 
 export function PieceIcon({ type }: { type: string }) {
   const [Icon, color] = type === 'group' ? [Layers3, 'accent'] as const
+    : type === 'object.Model@1' ? [BrainCircuit, 'blue'] as const
+    : type === 'object.Data@1' ? [Database, 'blue'] as const
     : type === 'boundary' ? [CornerDownRight, 'blue'] as const
     : type.startsWith('dataset.') ? [Database, 'accent'] as const
     : type.includes('Split') ? [GitFork, 'blue'] as const
@@ -70,7 +73,7 @@ export function PieceCard({ id, data, selected }: NodeProps<CardNode>) {
   const inlet = side(left, height, false)
   const outlet = side(right, height, true)
   const gradient = useId()
-  const variant = type === 'group' ? ' grouped' : card.boundary ? ' boundary' : ''
+  const variant = mirrorKind(type) ? ' mirror' : type === 'group' ? ' grouped' : card.boundary ? ' boundary' : ''
   return <article style={{ width: cardWidth }} className={'piece' + variant + (selected ? ' active' : '')}>
     <div className="piece-head" style={{ height }} title={`${name} · ${id}\n${summary}`}>
       <svg className="outline" width={cardWidth} height={height} aria-hidden="true"
@@ -88,6 +91,7 @@ export function PieceCard({ id, data, selected }: NodeProps<CardNode>) {
       </svg>
       <PieceIcon type={type} />
       <strong>{name}</strong>
+      {card.mirror && <small className="mirror-version">{card.mirror}</small>}
       {card.version && <small className="call-version">第 {card.version} 版</small>}
     </div>
     {inputs.map(({ id: slot, label }, i) =>
