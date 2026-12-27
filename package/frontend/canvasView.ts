@@ -1,4 +1,5 @@
-import { children, leafIds } from './groups.ts'
+import { children, leafIds, parents } from './groups.ts'
+import { isPublic, outputConnections, portChoice, type Choice } from './groupInterface.ts'
 import { caption, columnStep, position, slots, title } from './starter.ts'
 import type { Catalog, Link, Point, Workflow } from './workflow.ts'
 
@@ -20,6 +21,7 @@ export type Card = {
   point: Point
   inputs: Socket[]
   outputs: Socket[]
+  choices?: { inputs: Choice[]; outputs: Choice[] }
   boundary?: boolean
 }
 
@@ -51,12 +53,13 @@ export function canvasView(graph: Workflow, catalog: Catalog, links: Link[], sco
       name: group ? group.name : title(block, piece),
       point: group ? { x: group.x, y: group.y } : points.get(id)!,
       summary: group ? group.members.length + ' 块拼图 · 双击进入子画布' : caption(block, piece),
-      inputs: [], outputs: [],
+      inputs: [], outputs: [], choices: group ? { inputs: [], outputs: [] } : undefined,
     })
   }
 
-  const internalInputs = new Set<string>(), internalOutputs = new Set<string>()
-  const externalOutputs = new Set<string>()
+  const parent = parents(graph)
+  const outputs = outputConnections(links, parent)
+  const internalInputs = new Set<string>(), externalInputs = new Set<string>()
   const wires: Wire[] = []
   for (const link of links) {
     const source = owners.get(link.source) ?? incoming
@@ -66,14 +69,27 @@ export function canvasView(graph: Workflow, catalog: Catalog, links: Link[], sco
     const input = handle(target, link.target, slot(link.input, link.index))
     if (source === target) {
       internalInputs.add(input)
-      internalOutputs.add(output)
     } else {
-      externalOutputs.add(output)
+      externalInputs.add(input)
       wires.push({ source, target, sourceHandle: output, targetHandle: input, link })
     }
   }
 
-  // 保留跨组端口和空闲端口。一个出口可同时供组内、组外使用。
+  function addPort(card: Card, direction: 'inputs' | 'outputs', socket: Socket) {
+    if (card.choices) {
+      const { owner, id, label } = socket
+      const item = portChoice(graph, parent, card.id, direction, owner, id, label,
+        direction === 'outputs' ? outputs.get(id) : undefined, direction === 'inputs' && externalInputs.has(id))
+      if (!item) return
+      card.choices[direction].push(item)
+      const alias = graph.groups![card.id].interface?.[direction]?.[id]
+      if (!isPublic(item, alias)) return
+      socket.label = alias ?? item.label
+    }
+    card[direction].push(socket)
+  }
+
+  // 内部已经接线的入口不能再从外层接线。出口可以供多个分支使用。
   for (const [owner, id] of owners) {
     const block = graph.nodes[owner]
     const piece = catalog[block.type]
@@ -83,12 +99,11 @@ export function canvasView(graph: Workflow, catalog: Catalog, links: Link[], sco
     for (const input of slots(block, piece, owner !== id)) {
       const key = handle(id, owner, input.slot)
       if (owner !== id && internalInputs.has(key)) continue
-      card.inputs.push({ id: key, label: prefix + input.label, owner, port: input.key, index: input.index })
+      addPort(card, 'inputs', { id: key, label: prefix + input.label, owner, port: input.key, index: input.index })
     }
     for (const [port, label] of Object.entries(piece.outputLabels)) {
       const key = handle(id, owner, port)
-      if (owner !== id && internalOutputs.has(key) && !externalOutputs.has(key)) continue
-      card.outputs.push({ id: key, label: prefix + label, owner, port, model: piece.contract.outputs[port].kind === 'Model' })
+      addPort(card, 'outputs', { id: key, label: prefix + label, owner, port, model: piece.contract.outputs[port].kind === 'Model' })
     }
   }
 

@@ -19,8 +19,12 @@
 .canvas-path div > button, .canvas-path span { display: block; max-width: 130px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .canvas-path span { color: var(--ink); padding: 0 6px; font-weight: 600 }
 .group-body .enter-group { width: 100%; background: var(--accent-soft); color: var(--accent); font-weight: 600; padding: 10px 12px }
+.group-body .edit-interface { width: 100%; margin-top: 8px; padding: 9px 12px }
+.group-body .edit-interface > svg:last-child { margin-left: auto; color: var(--muted) }
+.group-body .edit-interface > svg:first-child { color: var(--accent) }
+.group-body .controls { margin-top: 10px }
 .group-body .group-empty { margin: 12px 4px 0; color: var(--muted); font-size: 13px; line-height: 1.6 }
-.group-body h2 { display: flex; gap: 6px; align-items: center; margin: 22px 0 6px }
+.group-body > h2 { display: flex; gap: 6px; align-items: center; margin: 22px 0 6px }
 .group-body .group-member { width: 100%; background: transparent; border: none; justify-content: flex-start; padding: 7px 3px; gap: 10px }
 .group-body .group-member > span:nth-child(2) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .group-body .group-member > svg, .group-body .enter-group > svg:last-child { margin-left: auto; flex: none }

@@ -34,11 +34,12 @@ export function Inspector({ duplicate, select, workspace, catalog, graph, id, vi
     const wire = view.wires.find(({ link }) => link.target === id && link.input === key && link.index === index)
     const active = wire?.link
     const source = active && catalog[graph.nodes[active.source].type]
-    const name = wire && view.cards.get(wire.source)?.name
+    const card = wire && view.cards.get(wire.source)
+    const name = card?.name
     const warning = active && source && connectionWarning(source.contract, active.output, piece.contract, key)
     const required = !piece.optionalInputs.includes(key) && (index === undefined || index < piece.multipleInputs[key])
     const missing = !active && required
-    const hint = active && source && name + ' · ' + source.outputLabels[active.output]
+    const hint = card && name + ' · ' + card.outputs.find(port => port.id === wire?.sourceHandle)?.label
     return { ...input, key, index, active, name, missing, warning, hint }
   })
   const names = [...new Set(connections.map(input => input.name).filter(Boolean))]

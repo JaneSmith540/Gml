@@ -1,9 +1,12 @@
-import { Fragment, useLayoutEffect, useRef } from 'react'
-import { ArrowLeft, ArrowUpFromLine, Cable, ChevronRight, Layers3, Ungroup, X } from 'lucide-react'
+import { Fragment, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowLeft, ArrowUpFromLine, Cable, ChevronRight, Layers3, Settings2, Ungroup, X } from 'lucide-react'
 import { PieceIcon } from './PieceCard'
 import type { Card } from './canvasView'
-import { title } from './starter'
-import type { Catalog, Workflow } from './workflow'
+import { title, type Start } from './starter'
+import { availableParameters, Parameters } from './Parameters'
+import { parameterChoices, publishedFields } from './groupInterface'
+import { InterfaceEditor } from './InterfaceEditor'
+import type { Block, Catalog, Group, Workflow } from './workflow'
 import './subcanvas.css'
 
 type PathProps = {
@@ -39,14 +42,20 @@ type Props = {
   catalog: Catalog
   card: Card
   rename: React.Ref<HTMLInputElement>
-  changeName: (name: string) => void
+  change: (patch: Partial<Group>, onError?: (message: string) => void) => boolean
+  changeMember: (id: string, patch: Partial<Block>) => void
+  workspace?: Start
+  busy: boolean
   enter: (selection?: string) => void
   ungroup: () => void
   close: () => void
 }
 
-export function GroupInspector({ graph, catalog, card, rename, changeName, enter, ungroup, close }: Props) {
+export function GroupInspector({ graph, catalog, card, rename, change, changeMember, workspace, busy, enter, ungroup, close }: Props) {
+  const [editing, edit] = useState(false)
   const group = graph.groups![card.id]
+  const choices = { ...card.choices!, params: parameterChoices(graph, catalog, card.id, availableParameters) }
+  const fields = publishedFields(choices.params, group.interface)
   return <aside className="inspector" aria-label="组合拼图详情">
     <header className="panel-title">
       <PieceIcon type="group" />
@@ -56,13 +65,26 @@ export function GroupInspector({ graph, catalog, card, rename, changeName, enter
         onBlur={event => {
           const name = event.currentTarget.value.trim()
           event.currentTarget.value = group.name
-          if (name && name !== group.name) changeName(name)
+          if (name && name !== group.name) change({ name })
         }} />
       <button title="解除封装，保留内部拼图及连线" aria-label="解除封装" onClick={ungroup}><Ungroup /></button>
       <button aria-label="关闭详情" title="关闭详情" onClick={close}><X /></button>
     </header>
     <div className="panel-body group-body">
       <button className="enter-group" onClick={() => enter()}><Layers3 />进入子画布<ChevronRight /></button>
+      {group.members.length > 0 && <button className="edit-interface" onClick={() => edit(true)}>
+        <Settings2 />设置公开项<ChevronRight />
+      </button>}
+      {editing && <InterfaceEditor graph={graph} catalog={catalog} group={group} choices={choices}
+        close={() => edit(false)} save={(settings, onError) => change({ interface: settings }, onError)} />}
+      {fields.size > 0 && <>
+        <h2>公开参数</h2>
+        <div className="controls">
+          {[...fields].map(([key, published]) => <Parameters key={key} id={key} graph={graph}
+            piece={catalog[graph.nodes[key].type]} published={published} workspace={workspace}
+            busy={busy} change={patch => changeMember(key, patch)} />)}
+        </div>
+      </>}
       {!group.members.length
         ? <p className="group-empty">添加内部拼图后，这里会显示可连接的端口。</p>
         : <h2>内部拼图 <small>{group.members.length}</small></h2>}
@@ -78,7 +100,7 @@ export function GroupInspector({ graph, catalog, card, rename, changeName, enter
         if (!ports.length) return null
         return <details className="fold" key={direction}>
           <summary>{direction === 'inputs' ? <><Cable />输入</> : <><ArrowUpFromLine />输出</>}
-            <span>{ports.length}</span><ChevronRight />
+            <span>{ports.map(port => port.label).join('、')}</span><ChevronRight />
           </summary>
           {ports.map(port => <div className="out" key={port.id}>
             {port.label}<code>{port.owner}</code>

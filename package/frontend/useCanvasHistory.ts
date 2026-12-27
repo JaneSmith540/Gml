@@ -21,7 +21,7 @@ export function useCanvasHistory(initial: Workflow, catalog: Catalog, warn: (mes
   const scope = steps[cursor].scope
   const select = useCallback((selected: string[]) => navigate(scope, selected), [navigate, scope])
 
-  const apply = useCallback((next: Workflow, selection?: string[]) => {
+  const apply = useCallback((next: Workflow, selection?: string[], onError = warn) => {
     try {
       const text = JSON.stringify(next)
       const graph = parseWorkflow(text, catalog)
@@ -41,7 +41,11 @@ export function useCanvasHistory(initial: Workflow, catalog: Catalog, warn: (mes
         return { steps, cursor: steps.length - 1 }
       })
       warn('')
-    } catch (e) { warn((e as Error).message) }
+      return true
+    } catch (e) {
+      onError((e as Error).message)
+      return false
+    }
   }, [catalog, warn])
 
   function move(delta: number) {

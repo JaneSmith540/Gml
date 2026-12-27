@@ -38,11 +38,11 @@ function validateId(id: string) {
 
 function validateName(name: unknown, path: string) {
   if (typeof name !== 'string' || !name.trim() || [...name].length > 40 || /[\p{C}\p{Z}]/u.test(name.replaceAll(' ', ''))) {
-    throw Error(path + '.name 需要 1 到 40 个可显示字符。')
+    throw Error(path + ' 需要 1 到 40 个可显示字符。')
   }
 }
 
-function validateNodes(nodes: unknown, catalog: Catalog) {
+function validateNodes(nodes: unknown, catalog: Catalog): asserts nodes is Workflow['nodes'] {
   record(nodes, 'nodes')
   if (Object.keys(nodes).length > 256) throw Error('工作流最多包含 256 块拼图。')
   for (const [id, node] of Object.entries(nodes)) {
@@ -54,7 +54,7 @@ function validateNodes(nodes: unknown, catalog: Catalog) {
     }
     if ('params' in node) record(node.params, id + '.params')
     if ('inputs' in node) record(node.inputs, id + '.inputs')
-    if ('name' in node) validateName(node.name, id)
+    if ('name' in node) validateName(node.name, id + '.name')
     if ('inputCount' in node && (typeof node.inputCount !== 'number'
       || !Number.isSafeInteger(node.inputCount) || node.inputCount < 0)) {
       throw Error(id + '.inputCount 需要非负整数。')
@@ -80,16 +80,43 @@ function validateLayout(layout: unknown, nodes: object) {
   }
 }
 
-function validateGroups(groups: unknown, nodes: object) {
+function validateInterface(value: unknown, id: string, parent: Map<string, string>, nodes: Workflow['nodes'], catalog: Catalog) {
+  const path = 'groups.' + id + '.interface'
+  record(value, path, ['inputs', 'outputs', 'params'])
+  for (const [kind, entries] of Object.entries(value)) {
+    record(entries, path + '.' + kind)
+    for (const [ref, label] of Object.entries(entries)) {
+      const field = path + '.' + kind + '.' + ref
+      const parts = /^([^.]+)\.(\p{XID_Start}\p{XID_Continue}*)(?::(0|[1-9][0-9]*))?$/u.exec(ref)
+      if (!parts) throw Error(field + ' 需要填写拼图 ID 和字段名，例如 fit.algorithm。')
+      const [, owner, key, index] = parts
+      let scope = parent.get(owner)
+      while (scope && scope !== id) scope = parent.get(scope)
+      if (!scope || !Object.hasOwn(nodes, owner)) throw Error(field + ' 只能引用组合内部的普通拼图。')
+      const piece = catalog[nodes[owner].type]
+      const fields = kind === 'inputs' ? piece.inputLabels : kind === 'outputs' ? piece.outputLabels : piece.params
+      if (!Object.hasOwn(fields, key)) throw Error(field + ' 引用了不存在的端口或参数。')
+      const multiple = kind === 'inputs' && Object.hasOwn(piece.multipleInputs, key)
+      if (multiple ? !Number.isSafeInteger(Number(index)) : index !== undefined) {
+        throw Error(field + ' 只有多输入端口需要序号，请从 0 开始填写，例如 merge.tables:0。')
+      }
+      if (kind === 'params' || label !== null) validateName(label, field)
+    }
+  }
+}
+
+function validateGroups(groups: unknown, nodes: Workflow['nodes'], catalog: Catalog) {
   record(groups, 'groups')
   if (Object.keys(groups).length > 256) throw Error('工作流最多包含 256 个组合拼图。')
   const parent = new Map<string, string>()
+  const interfaces = new Map<string, unknown>()
   for (const [id, group] of Object.entries(groups)) {
     validateId(id)
     if (Object.hasOwn(nodes, id)) throw Error('组合拼图「' + id + '」和普通拼图不能共用 ID。')
     const path = 'groups.' + id
-    record(group, path, ['name', 'members', 'x', 'y'])
-    validateName(group.name, path)
+    record(group, path, ['name', 'members', 'x', 'y', 'interface'])
+    if ('interface' in group) interfaces.set(id, group.interface)
+    validateName(group.name, path + '.name')
     validatePosition(group, path)
     if (!Array.isArray(group.members)) throw Error(path + '.members 需要拼图 ID 数组。')
     for (const member of group.members) {
@@ -110,6 +137,8 @@ function validateGroups(groups: unknown, nodes: object) {
       key = parent.get(key)
     }
   }
+  // 确认组合没有循环后，再沿父级检查每个接口是否属于本组合。
+  for (const [id, value] of interfaces) validateInterface(value, id, parent, nodes, catalog)
 }
 
 // 在语法检查后扫描字符串和对象边界，防止 JSON.parse 静默覆盖重复字段。
@@ -143,8 +172,8 @@ export function readDraft(text: string, catalog: Catalog): Workflow {
   if ('comments' in graph) validateComments(graph.comments)
   if (graph.schemaVersion !== 1) throw Error('工作流需要 schemaVersion 为 1。')
   validateNodes(graph.nodes, catalog)
-  if ('layout' in graph) validateLayout(graph.layout, graph.nodes as object)
-  if ('groups' in graph) validateGroups(graph.groups, graph.nodes as object)
+  if ('layout' in graph) validateLayout(graph.layout, graph.nodes)
+  if ('groups' in graph) validateGroups(graph.groups, graph.nodes, catalog)
   if (new TextEncoder().encode(JSON.stringify(graph)).length > 256 * 1024) {
     throw Error('工作流超过 256 KB，请拆分后再导入。')
   }

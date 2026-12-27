@@ -25,7 +25,13 @@ export type Piece = {
 }
 export type Catalog = Record<string, Piece>
 export type Point = { x: number; y: number }
-export type Group = Point & { name: string; members: string[] }
+// 引用格式为「拼图 ID.字段名」。未设置的端口自动显示，null 表示隐藏。
+export type GroupInterface = {
+  inputs?: Record<string, string | null>
+  outputs?: Record<string, string | null>
+  params?: Record<string, string>
+}
+export type Group = Point & { name: string; members: string[]; interface?: GroupInterface }
 type Inputs = Record<string, string | string[]>
 type Comments = { before?: string[]; inline?: string }
 export type Block = {
@@ -132,7 +138,7 @@ function withInputs(graph: Workflow, id: string, inputs: Inputs): Workflow {
   return { ...graph, nodes: { ...graph.nodes, [id]: node } }
 }
 
-/** 单入口替换连线。多入口允许替换已有位置，空位置一律按接入顺序追加。 */
+/** 单入口替换连线。多入口允许替换已有位置，空位置按接入顺序追加。 */
 export function connect(graph: Workflow, catalog: Catalog, link: Link): Workflow {
   const { source, output, target, input, index } = link
   if (!Object.hasOwn(graph.nodes, source) || !Object.hasOwn(graph.nodes, target)) {
@@ -152,6 +158,11 @@ export function connect(graph: Workflow, catalog: Catalog, link: Link): Workflow
     }
     const previous = inputs[input]
     const refs = Array.isArray(previous) ? [...previous] : []
+    // 公开项按位置绑定，跳过空位会把连线接到另一个名称甚至已隐藏的入口上。
+    if (index !== undefined && index > refs.length && Object.values(graph.groups ?? {}).some(group =>
+      Object.keys(group.interface?.inputs ?? {}).some(key => key.startsWith(target + '.' + input + ':')))) {
+      throw Error(`请先连接第 ${refs.length + 1} 个输入。若已隐藏，请在组合拼图的「设置公开项」中勾选它。`)
+    }
     refs[Math.min(index ?? refs.length, refs.length)] = ref
     inputs[input] = refs
   } else {

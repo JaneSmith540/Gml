@@ -39,12 +39,31 @@ function withGroups(graph: Workflow, groups: Record<string, Group>) {
   return next
 }
 
+// 接口指向普通拼图。在复制、删除和嵌套封装时同步更新引用，保留字段名和多输入序号。
+export function mapInterface(group: Group, remap: (ref: string, label: string | null) => string | undefined): Group {
+  if (!group.interface) return group
+  const next = { ...group }
+  const sections = Object.entries(group.interface).flatMap(([kind, fields]) => {
+    const entries = Object.entries(fields)
+    const mapped = entries.flatMap(([ref, label]) => {
+      const key = remap(ref, label)
+      return key ? [[key, label]] : []
+    })
+    return mapped.length || !entries.length ? [[kind, Object.fromEntries(mapped)]] : []
+  })
+  if (sections.length || !Object.keys(group.interface).length) next.interface = Object.fromEntries(sections)
+  else delete next.interface
+  return next
+}
+
 // 清空内容时保留组合。只有明确删除组合本身时才移除它及其所有成员。
 export function removeMembers(graph: Workflow, removed: Set<string>): Workflow {
   if (!graph.groups) return graph
   const groups: Record<string, Group> = {}
   for (const [id, group] of Object.entries(graph.groups)) {
-    if (!removed.has(id)) groups[id] = { ...group, members: group.members.filter(key => !removed.has(key)) }
+    if (removed.has(id)) continue
+    const members = group.members.filter(key => !removed.has(key))
+    groups[id] = mapInterface({ ...group, members }, ref => removed.has(ref.split('.')[0]) ? undefined : ref)
   }
   return withGroups(graph, groups)
 }
@@ -74,6 +93,13 @@ export function addGroup(graph: Workflow, point: Point, scope?: string, measure?
   const remaining = layer.filter(key => !selected.has(key))
   groups[id] = { x: 0, y: 0, name: '组合拼图', members }
   if (scope) {
+    // 再次封装时将上层已公开的接口传到新层，隐藏设置仍只作用在原层。
+    const published = groups[scope].interface
+    if (published && members.length) {
+      const inside = descendants(graph, members)
+      groups[id] = mapInterface({ ...groups[id], interface: published }, (ref, label) =>
+        label !== null && inside.has(ref.split('.')[0]) ? ref : undefined)
+    }
     const keys = [...remaining]
     keys.splice(members.length ? layer.indexOf(members[0]) : keys.length, 0, id)
     groups[scope] = { ...groups[scope], members: keys }

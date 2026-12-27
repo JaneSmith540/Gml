@@ -1,4 +1,4 @@
-import { addGroup, children, descendants } from './groups.ts'
+import { addGroup, children, descendants, mapInterface } from './groups.ts'
 import { boxes, height, offsetFor, positions, type Measure } from './placement.ts'
 import { cardWidth, cardHeight, columnStep } from './starter.ts'
 import { connect, removeBlocks, uniqueConnection, type Catalog, type Point, type Workflow } from './workflow.ts'
@@ -99,7 +99,7 @@ export function pastePieces(graph: Workflow, fragment: Workflow, point?: Point, 
   if (fragment.groups) {
     next.groups = { ...graph.groups }
     for (const [id, group] of Object.entries(fragment.groups)) {
-      next.groups[remap(id)] = { ...group, ...at(id), members: group.members.map(remap) }
+      next.groups[remap(id)] = mapInterface({ ...group, ...at(id), members: group.members.map(remap) }, remap)
     }
   }
   const pasted = roots.map(remap)

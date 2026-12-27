@@ -14,7 +14,7 @@ type Props = {
 
 export function editingText(event: Event) {
   return event.target instanceof Element
-    && Boolean(event.target.closest('input,select,textarea,[contenteditable],.gml-result'))
+    && Boolean(event.target.closest('input,select,textarea,[contenteditable],dialog,.gml-result'))
 }
 
 export function useCanvasClipboard({ enabled, graph, selected, catalog, insert, remove, warn }: Props) {

@@ -16,7 +16,7 @@ import { Library } from './Library'
 import { Inspector } from './Inspector'
 import { starter, title, type Start } from './starter'
 import { connect, disconnect, links, parseWorkflow, removeBlocks,
-  type Catalog, type Link, type Point, type Workflow } from './workflow'
+  type Block, type Catalog, type Link, type Point, type Workflow } from './workflow'
 
 const key = (start: Start) => 'gml.canvas.' + start
 
@@ -214,6 +214,10 @@ function Workspace({ catalog, start, switchTo }: Props) {
       showLibrary(false)
     } catch (e) { warn((e as Error).message) }
   }
+  function changeMember(key: string, patch: Partial<Block>) {
+    apply({ ...graph, nodes: { ...graph.nodes, [key]: { ...graph.nodes[key], ...patch } } })
+  }
+
   function wire(edge: Link, remove = false) {
     try { apply(remove ? disconnect(graph, edge) : connect(graph, catalog, edge)) }
     catch (e) { warn((e as Error).message) }
@@ -300,13 +304,14 @@ function Workspace({ catalog, start, switchTo }: Props) {
         </div>
         {id && group && <GroupInspector key={id} graph={graph} catalog={catalog} card={view.cards.get(id)!}
           rename={rename} enter={member => openCanvas(id, member)} ungroup={unwrap} close={() => select([])}
-          changeName={name => apply({ ...graph, groups: { ...graph.groups, [id]: { ...group, name } } })} />}
+          busy={runtime.busy} workspace={runtime.enabled ? start : undefined} changeMember={changeMember}
+          change={(patch, onError) => apply({ ...graph, groups: { ...graph.groups, [id]: { ...group, ...patch } } }, undefined, onError)} />}
         {id && block && <Inspector duplicate={duplicate} select={key => {
           openCanvas(parent.get(key), key)
           requestAnimationFrame(() => document.getElementById('param-' + key + '-target')?.scrollIntoView({ block: 'center' }))
         }} key={id} id={id} workspace={start} catalog={catalog} graph={graph} view={view} rename={rename}
           busy={runtime.busy} run={runtime.enabled ? target => { warn(''); void runtime.run(target) } : undefined}
-          change={patch => apply({ ...graph, nodes: { ...graph.nodes, [id]: { ...block, ...patch } } })}
+          change={patch => changeMember(id, patch)}
           close={() => select([])} remove={remove} wire={wire} />}
       </>}
     </main>

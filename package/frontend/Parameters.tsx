@@ -14,7 +14,8 @@ type Props = {
   graph: Workflow
   workspace?: Start
   busy: boolean
-  select: (id: string) => void
+  select?: (id: string) => void
+  published?: Record<string, string>
   piece: Piece
   change: (patch: Partial<Block>) => void
 }
@@ -96,7 +97,7 @@ function Parameter({ id, dataset, field, value, save, picker, task }: FieldProps
   }
 
   return <div className="field">
-    <label htmlFor={id} title={field.help}>{dataset ? '数据集' : field.label}</label>
+    <label htmlFor={id} title={field.help}>{field.label}</label>
     {control}
     {picker && !parsed?.error && <ColumnPicker {...picker} value={value} save={save} />}
     {parsed?.error && <small role="alert">{parsed.error} 此项尚未应用。</small>}
@@ -104,12 +105,38 @@ function Parameter({ id, dataset, field, value, save, picker, task }: FieldProps
   </div>
 }
 
-export function Parameters({ id, graph, workspace, busy, piece, change, select }: Props) {
+// 公开参数和内部表单共用当前划分方式、所选算法和上游特征的判断。
+function parameterContext(graph: Workflow, id: string, piece: Piece, publicOnly: boolean) {
   const block = graph.nodes[id]
   const method = block.params?.method ?? piece.params.method?.default
   const task = String(block.params?.task ?? piece.params.task?.default ?? 'auto')
   const algorithmField: Field | undefined = piece.params.algorithm
   const algorithm = String(block.params?.algorithm ?? algorithmField?.default)
+  const { upstream, inherited } = targetContext(graph, id)
+  const entries = Object.entries(piece.params).filter(([name, field]) => {
+    if (block.type === 'table.Split@1') {
+      if (name === 'test_size') return method === 'holdout'
+      if (name === 'folds' || name === 'fold') return method !== 'holdout'
+      if (name === 'seed') return method !== 'time_rolling_window'
+    }
+    if (block.type === 'table.Fit@1' && name === 'max_depth') {
+      return algorithm === 'tree' || algorithm === 'forest' || algorithmField?.estimators?.[algorithm]?.maxDepth
+    }
+    if (upstream && publicOnly && field.kind === 'column') return false
+    if (upstream && block.type === 'table.Fit@1' && name === 'exclude') {
+      return !publicOnly && !!block.params?.exclude
+    }
+    return true
+  })
+  return { block, algorithmField, algorithm, task, upstream, inherited, entries }
+}
+
+export function availableParameters(graph: Workflow, id: string, piece: Piece): Record<string, Param> {
+  return Object.fromEntries(parameterContext(graph, id, piece, true).entries)
+}
+
+export function Parameters({ id, graph, workspace, busy, piece, change, select, published }: Props) {
+  const { block, algorithmField, algorithm, task, upstream, inherited, entries } = parameterContext(graph, id, piece, !!published)
   const train = block.type === 'table.Fit@1' && algorithmField?.estimators
   const settings = train ? modelFields(algorithmField, algorithm, task) : {}
   const shortcut = train && !Object.hasOwn(train, algorithm)
@@ -128,18 +155,12 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select }
     if (train && params.kwargs && !Object.keys(params.kwargs).length) delete params.kwargs
     change({ params })
   }
-  const fields = Object.entries(piece.params).filter(([name]) => {
-    if (block.type === 'table.Split@1') {
-      if (name === 'test_size') return method === 'holdout'
-      if (name === 'folds' || name === 'fold') return method !== 'holdout'
-      if (name === 'seed') return method !== 'time_rolling_window'
-    }
-    if (block.type === 'table.Fit@1' && name === 'max_depth') {
-      return algorithm === 'tree' || algorithm === 'forest' || algorithmField?.estimators?.[algorithm]?.maxDepth
-    }
-    return true
-  }).map(([name, field]) => ({ name, field, mode: columnMode(block, name, field) }))
-  const { upstream, inherited } = targetContext(graph, id)
+  const fields = entries.filter(([name]) => !published || Object.hasOwn(published, name))
+    .map(([name, field]) => {
+      const dataset = block.type === 'dataset.Sklearn@1' && name === 'dataset'
+      const label = published?.[name] ?? (dataset ? '数据集' : field.label)
+      return { name, field: { ...field, label }, dataset, mode: columnMode(block, name, field) }
+    })
   const hasColumns = fields.some(({ mode, field }) => mode || field.kind === 'column')
   const { trigger, columns, pending } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
   // 「选列与改名」也使用对象参数，按用途分组，保留常用的选列控件。
@@ -149,7 +170,7 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select }
   const edited = advanced.some(({ name, field }) => name === 'kwargs' ? Object.keys(options).length > 0 :
     block.params?.[name] !== undefined && block.params[name] !== field.default)
 
-  function render({ name, field, mode }: typeof fields[number]) {
+  function render({ name, field, dataset, mode }: typeof fields[number]) {
     const key = `${id}:${block.type}:${name}`
     const inputId = `param-${id}-${name}`
     if (field.kind === 'column') return <div key={key} className="field">
@@ -158,11 +179,10 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select }
         <ColumnSelect id={inputId} field={field} source={columns} locked={!!upstream} pending={pending}
           inherited={name === 'target' ? inherited : undefined}
           value={String(block.params?.[name] ?? field.default ?? '')} save={value => save(name, value)} />
-        {upstream && <button title="在处理特征中修改目标列" aria-label="在处理特征中修改目标列"
+        {upstream && select && <button title="在处理特征中修改目标列" aria-label="在处理特征中修改目标列"
           onClick={() => select(upstream)}><ArrowUpRight /></button>}
       </div>
     </div>
-    if (upstream && block.type === 'table.Fit@1' && name === 'exclude' && !block.params?.exclude) return null
     if (pending && mode === 'multiple') return <div key={key} className="field">
       <label>{field.label}</label><input disabled placeholder="正在读取列名…" />
     </div>
@@ -170,12 +190,11 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select }
       <label title={field.help}>{field.label}</label>
       <ColumnPicker label={field.label} mode={mode} source={columns} value={block.params?.[name]} save={value => save(name, value)} />
     </div>
-    const control = <Parameter key={key} id={inputId} field={field}
-      dataset={block.type === 'dataset.Sklearn@1' && name === 'dataset'}
+    const control = <Parameter key={key} id={inputId} field={field} dataset={dataset}
       value={block.params?.[name] ?? field.default} task={task}
       picker={mode === 'pairs' && columns ? { mode, source: columns } : undefined}
       save={value => save(name, value)} />
-    if (!structured) return control
+    if (published || !structured) return control
     if (name === 'kwargs') return <details key={key + algorithm} className="model-json">
       <summary>编辑模型参数 JSON</summary>{control}
     </details>
@@ -192,6 +211,7 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select }
       </details>
     </div>
   }
+  if (published) return <>{trigger}{fields.map(render)}</>
   return <>
     {trigger}
     {fields.filter(item => !extra(item)).map(render)}
