@@ -15,9 +15,11 @@ def check(root):
     sys.path.insert(0, str(root))
     os.environ.pop("GML_PIECES_DIR", None)
     from package.runtime import server
+    from package.shared.protocol.workflow import decode, validate_graph
 
     if not Path(server.__file__).resolve().is_relative_to(root):
         raise RuntimeError("请从工作台压缩包中加载服务。")
+    validate_graph(decode((root / "examples/iris-classifier.gml.json").read_bytes()))
     with server.create_server(port=0) as app, sync_playwright() as playwright:
         thread = Thread(target=app.serve_forever, daemon=True)
         thread.start()

@@ -88,7 +88,14 @@ class ModelConnectionTests(CanvasCase):
     def test_group_exposes_depth_from_model_definition(self):
         page = self.page
         add_forest(self)
-        self.node("define").click(modifiers=["Control"])
+        self.node("define").click()
+        page.get_by_text("编辑模型参数 JSON").click()
+        enter(page, "额外模型参数", '{"n_estimators":9,"max_depth":null}')
+        depth = page.get_by_label("树的最大深度", exact=True)
+        expect(depth).to_have_attribute("placeholder", "不限")
+        enter(page, "额外模型参数", '{"n_estimators":9,"max_depth":2}')
+        expect(depth).to_have_value("2")
+        self.node("fit").click(modifiers=["Control"])
         self.click("封装为组合拼图")
         self.click("设置公开项")
         self.click("参数")
@@ -97,8 +104,13 @@ class ModelConnectionTests(CanvasCase):
         dialog.get_by_label("公开 随机森林分类 · 树的最大深度").check()
         dialog.get_by_label("随机森林分类 · 树的最大深度 的对外名称").fill("树深上限")
         self.click("应用")
-        expect(page.get_by_label("树深上限", exact=True)).to_have_value("3")
+        expect(page.get_by_label("树深上限", exact=True)).to_have_value("2")
         enter(page, "树深上限", "8")
         self.node("group").dblclick()
         self.node("define").click()
-        expect(page.get_by_label("树的最大深度", exact=True)).to_have_value("8")
+        expect(depth).to_have_value("8")
+        self.click("JSON")
+        nodes = json.loads(page.get_by_label("工作流 JSON 草稿").input_value())["nodes"]
+        params = nodes["define"]["params"]
+        self.assertEqual(params["max_depth"], 8)
+        self.assertEqual(params["kwargs"], {"n_estimators": 9})
