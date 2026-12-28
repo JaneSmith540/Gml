@@ -18,7 +18,7 @@ def check_options(algorithm, seed, max_depth, task, target, kwargs):
     if not isinstance(algorithm, str) or not algorithm:
         raise GmlError(
             "INVALID_ALGORITHM",
-            "请从「训练模型」的算法列表中选择一个模型。",
+            "请从算法列表中选择一个模型。",
             field="algorithm",
         )
     check_integer("seed", seed, "随机种子", 0, 2**32 - 1)

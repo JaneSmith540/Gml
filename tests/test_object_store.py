@@ -105,11 +105,10 @@ class ObjectStoreTests(unittest.TestCase):
             "schemaVersion": 1,
             "nodes": {
                 "raw": {"type": "dataset.Sklearn@1"},
-                "choice": {"type": "model.Define@1", "params": {"algorithm": "forest"}},
-                "config": {
-                    "type": "model.Configure@1",
-                    "inputs": {"definition": "choice"},
+                "forest": {
+                    "type": "model.Define@1",
                     "params": {
+                        "algorithm": "forest",
                         "max_depth": 3,
                         "seed": 17,
                         "kwargs": {"n_estimators": 4},
@@ -117,7 +116,7 @@ class ObjectStoreTests(unittest.TestCase):
                 },
                 "fit": {
                     "type": "table.Fit@1",
-                    "inputs": {"data": "raw", "definition": "config"},
+                    "inputs": {"data": "raw", "definition": "forest"},
                     "params": {"target": "target", "algorithm": "tree", "max_depth": 2},
                 },
             },
@@ -133,12 +132,7 @@ class ObjectStoreTests(unittest.TestCase):
             if args[0] is values["fit"].fitted
         ]
         self.assertEqual(
-            params,
-            {
-                "target": "target",
-                "algorithm": "forest",
-                **graph["nodes"]["config"]["params"],
-            },
+            params, {"target": "target", **graph["nodes"]["forest"]["params"]}
         )
         restored = ObjectStore(self.root).read("model", model["id"])
         self.assertEqual(restored.model.max_depth, 3)

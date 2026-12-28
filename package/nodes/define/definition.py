@@ -2,11 +2,11 @@
 
 TYPE = "model.Define@1"
 SPEC = {
-    "label": "选择模型",
-    "description": "选择算法来定义模型。可直接接到「训练模型」，也可先接到「配置模型」。",
+    "label": "定义模型",
+    "description": "选择模型算法并设置参数。将模型定义接到「训练模型」，可供多次训练使用。",
     "category": "训练与预测",
     "inputs": {},
-    "output": "ConfigurableModel",
+    "output": "ModelDefinition",
     "outputLabel": "模型定义",
     "params": {
         "algorithm": {
@@ -20,6 +20,20 @@ SPEC = {
                 "forest": "随机森林",
             },
             "help": "线性模型在分类任务中使用逻辑回归，在回归任务中使用线性回归。",
+        },
+        "max_depth": {"kind": "int", "label": "树的最大深度", "default": 6, "min": 1},
+        "seed": {
+            "kind": "int",
+            "label": "随机种子",
+            "default": 42,
+            "min": 0,
+            "max": 2**32 - 1,
+        },
+        "kwargs": {
+            "kind": "kwargs",
+            "label": "额外模型参数",
+            "default": None,
+            "help": "使用模型库的参数名。同名参数以此处的值为准。",
         },
     },
     "cache": True,
@@ -49,7 +63,6 @@ def algorithm_field():
             "learningMode": model.learning_mode,
             "group": model.group,
             "aliases": list(model.aliases),
-            "parameters": sorted(model.parameters),
             "maxDepth": "max_depth" in model.parameters,
             "fields": model.execution.fields(model),
         }

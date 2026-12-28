@@ -36,8 +36,7 @@ flowchart TD
 | `split.first`、`split.second` | `Data("Table", modalities=("tabular",))` | 继续划分、选列或处理特征 |
 | `prep.prepared` | `Data("Prepared", modalities=("tabular",))` | 使用处理好的特征训练模型 |
 | `prep.rules` | `Model("transform", role="transformer", state="ready")` | 用学到的规则处理其他数据 |
-| `choice` | `Model("configure", role="estimator", state="definition")` | 配置模型，或使用默认参数训练 |
-| `config` | `Model(role="estimator", state="definition")` | 使用指定参数训练 |
+| `forest` | `Model(role="estimator", state="definition")` | 将随机森林及其参数交给「训练模型」 |
 | `fit.fitted` | `Model("predict", role="estimator", state="ready")` | 用训练好的模型预测新数据 |
 | `fit.predictions` | `Data("Table", modalities=("tabular",))` | 评估、合并预测列或训练另一个模型 |
 
@@ -62,11 +61,11 @@ flowchart TD
 
 `modalities` 列出模型同时需要的输入，`tasks` 列出可以分别完成的任务。只提供图片时，要求图片和文本同时输入的模型不匹配。学习方式、算法家族、模型库和搜索别名用于查找模型。
 
-### 选择、配置和训练如何协作
+### 模型定义和训练各自负责什么
 
-「选择模型」和「训练模型」共用[算法目录](../package/nodes/define/definition.py)。「选择模型」记录算法名，「配置模型」复制参数。两者传递的[模型定义](../package/shared/model_options.py)都不持有样本或已拟合的模型。不同训练分支可以共享同一份定义。
+**算法和参数共同定义模型。** 在「定义模型」里选择随机森林，树深、随机种子和树的数量都保存在这块拼图上。它输出一份[模型定义](../package/shared/model_options.py)，不持有样本或已拟合的实例。多个训练分支可以共用一份定义，每次训练都会创建独立的模型。想单独修改某一路的参数，可以复制模型拼图。
 
-「训练模型」的 `definition` 入口可选。接入后，模型定义提供算法、树深、随机种子和额外参数。训练拼图仍负责预测任务、目标列和单表预测折数。工作流保留本地模型设置，供断开后恢复。[执行器和缓存](../package/nodes/catalog.py)只读取当前生效的参数。对象栏保存训练好的模型和本次实际使用的参数。
+「训练模型」仍负责预测任务、目标列和单表预测折数。它的 `definition` 入口可选。接入后，只用上游的算法和参数。断开后，恢复训练拼图原有的设置。两种用法共用[算法目录](../package/nodes/define/definition.py)。[执行器和缓存](../package/nodes/catalog.py)只读取当前生效的参数。对象栏保存训练好的模型和本次实际使用的参数。
 
 ### 训练时怎样找到同一个模型
 

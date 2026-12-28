@@ -37,6 +37,11 @@ export function starter(start: Start): Workflow {
 
 export function title(block: Block, piece: Piece) {
   if (block.name) return block.name
+  if (block.type === 'model.Define@1') {
+    const field = piece.params.algorithm
+    const algorithm = String(block.params?.algorithm ?? field.default)
+    return field.optionLabels?.[algorithm] ?? algorithm
+  }
   const dataset = String(block.params?.dataset ?? piece.params.dataset?.default)
   const label = piece.params.dataset?.optionLabels?.[dataset]
   return label?.split(' · ')[0] || piece.label
@@ -52,8 +57,7 @@ export function caption(block: Block, piece: Piece) {
       ? '切片二占 ' + Number((Number(value('test_size')) * 100).toFixed(3)) + '%'
       : choice('method') + ' · 第 ' + value('fold') + ' / ' + value('folds') + ' 折'
     case 'table.Prepare@1': return '数字填补 · ' + choice('numeric')
-    case 'model.Define@1': return choice('algorithm')
-    case 'model.Configure@1': return block.inputs?.definition ? '模型来自 ' + block.inputs.definition : '请连接「选择模型」'
+    case 'model.Define@1': return piece.label + ' · ' + value('algorithm')
     case 'table.Fit@1': return (block.inputs?.definition ? '模型来自 ' + block.inputs.definition : choice('algorithm'))
       + ' · ' + choice('task')
     case 'table.Evaluate@1': return '预测任务 · ' + choice('task')

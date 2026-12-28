@@ -66,16 +66,16 @@ print(edited["nodes"]["head"]["params"])
 
 ## 复用一份模型定义
 
-在 Python 视图中，`define_model` 选择算法，`configure_model` 设置参数，`fit_table` 训练模型。下面两次训练共用鸢尾花数据和随机森林定义。第一组使用默认参数，第二组将树深上限设为 8。
+`define_model` 把算法和参数保存在一起。下面两次训练使用同一份随机森林定义，分别在鸢尾花和葡萄酒数据上拟合，各自保留训练结果。
 
 ```python
 from package.runtime import steps as ml
 
-data = ml.sklearn_dataset(dataset="load_iris")
-choice = ml.define_model(algorithm="forest")
-config = ml.configure_model(definition=choice, max_depth=8, seed=42)
-first = ml.fit_table(data=data, definition=choice, target="target")
-second = ml.fit_table(data=data, definition=config, target="target")
+iris = ml.sklearn_dataset(dataset="load_iris")
+wine = ml.sklearn_dataset(dataset="load_wine")
+forest = ml.define_model(algorithm="forest", max_depth=6, seed=42, kwargs={"n_estimators": 60})
+first = ml.fit_table(data=iris, definition=forest, target="target")
+second = ml.fit_table(data=wine, definition=forest, target="target")
 ```
 
 接入 `definition` 时，`fit_table` 中原有的 `algorithm`、`max_depth`、`seed` 和 `kwargs` 仍会随画布导出。断开连线后，这些参数才会重新生效。

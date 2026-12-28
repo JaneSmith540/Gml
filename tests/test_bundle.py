@@ -249,15 +249,13 @@ def execute(data):
                     "type": "table.Prepare@1",
                     "inputs": {"data": "cut.first", "other": "cut.second"},
                 },
-                "choose": {"type": "model.Define@1", "params": {"algorithm": "tree"}},
-                "config": {
-                    "type": "model.Configure@1",
-                    "inputs": {"definition": "choose"},
-                    "params": {"max_depth": 3},
+                "tree": {
+                    "type": "model.Define@1",
+                    "params": {"algorithm": "tree", "max_depth": 3},
                 },
                 "fit": {
                     "type": "table.Fit@1",
-                    "inputs": {"data": "prep", "definition": "config"},
+                    "inputs": {"data": "prep", "definition": "tree"},
                 },
                 "report": {
                     "type": "table.Evaluate@1",
@@ -271,4 +269,4 @@ def execute(data):
         self.assertIn("准确率", stdout)
         self.assertIn("宏平均 F1", stdout)
         self.assertIn("DecisionTreeClassifier", stdout)
-        self.assertIn("已配置，未训练", stdout)
+        self.assertIn("未训练", stdout)

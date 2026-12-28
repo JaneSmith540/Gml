@@ -3,22 +3,18 @@
 from contextlib import contextmanager
 
 from ..ml.registry import ALIASES, models_for
-from ..model_options import ConfiguredModel, ModelDefinition
+from ..model_options import ModelDefinition
 from .base import GmlError
 from .train import check_options, check_supported_argument
 
 
-def check_definition(value, *, allow_configured=True):
-    if isinstance(value, ModelDefinition):
-        return
-    if allow_configured and isinstance(value, ConfiguredModel):
-        return
-    source = "「选择模型」或「配置模型」" if allow_configured else "「选择模型」"
-    raise GmlError(
-        "INVALID_MODEL_DEFINITION",
-        f"请将{source}的输出接到「模型定义」。",
-        port="definition",
-    )
+def check_definition(value):
+    if not isinstance(value, ModelDefinition):
+        raise GmlError(
+            "INVALID_MODEL_DEFINITION",
+            "请将「定义模型」的输出接到「模型定义」。",
+            port="definition",
+        )
 
 
 @contextmanager
@@ -53,7 +49,7 @@ def check_algorithm(algorithm):
     )
 
 
-def check_configuration(algorithm, max_depth, seed, kwargs):
+def check_model_options(algorithm, max_depth, seed, kwargs):
     check_options(algorithm, seed, max_depth, "auto", "", kwargs)
     names = check_algorithm(algorithm)
     if not kwargs:

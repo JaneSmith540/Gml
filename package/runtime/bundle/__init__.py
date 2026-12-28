@@ -24,7 +24,6 @@ SKLEARN = {
     "table.Split@1",
     "table.Prepare@1",
     "model.Define@1",
-    "model.Configure@1",
     "table.Fit@1",
     "table.Infer@1",
     "table.Evaluate@1",
@@ -57,7 +56,7 @@ def _sources():
         for name in names.split():
             yield (Path("package") / group / f"{name}.py").as_posix()
     for node in (
-        "configure custom define evaluate export expression file first_rows infer merge predict prepare "
+        "custom define evaluate export expression file first_rows infer merge predict prepare "
         "profile select sklearn split stack train"
     ).split():
         for module in ("__init__", "definition", "execute", "preview"):

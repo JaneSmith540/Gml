@@ -1,5 +1,6 @@
-"""同一个算法可连接多份配置，在 JSON、Python 和连续运行中保持各分支独立。"""
+"""模型定义同时保存算法和参数。多个训练分支共用定义，各自拟合模型。"""
 
+from copy import deepcopy
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,17 +15,20 @@ from package.shared._error import NodeError
 def _graph():
     nodes = {
         "data": {"type": "dataset.File@1", "params": {"file": "销量.csv"}},
-        "choose": {"type": "model.Define@1", "params": {"algorithm": "forest"}},
+        "forest": {
+            "type": "model.Define@1",
+            "params": {
+                "algorithm": "forest",
+                "max_depth": 4,
+                "seed": 17,
+                "kwargs": {"n_estimators": 3},
+            },
+        },
     }
-    for key, depth in (("a", 1), ("b", 4)):
+    for key in ("fit_a", "fit_b"):
         nodes[key] = {
-            "type": "model.Configure@1",
-            "inputs": {"definition": "choose"},
-            "params": {"max_depth": depth, "seed": 17, "kwargs": {"n_estimators": 3}},
-        }
-        nodes["fit_" + key] = {
             "type": "table.Fit@1",
-            "inputs": {"data": "data", "definition": key},
+            "inputs": {"data": "data", "definition": "forest"},
             "params": {
                 "task": "regression",
                 "target": "销量",
@@ -40,16 +44,15 @@ class PieceGraphTests(unittest.TestCase):
     def test_round_trip_retains_local_options_and_shared_definition(self):
         graph = _graph()
         code = generate_python(graph)
-        self.assertIn("ml.define_model(", code)
-        self.assertIn("ml.configure_model(definition=choose", code)
-        self.assertIn("definition=a", code)
+        self.assertEqual(code.count("ml.define_model("), 1)
+        self.assertEqual(code.count("definition=forest"), 2)
         self.assertEqual(parse_python(code), graph)
 
     def test_definition_ports_reject_wrong_states_before_reading_data(self):
         for source, target, port in (
-            ("choose", "fit_a", "data"),
-            ("a", "infer", "model"),
-            ("a", "b", "definition"),
+            ("forest", "fit_a", "data"),
+            ("forest", "infer", "model"),
+            ("data", "fit_a", "definition"),
             ("fit_a.fitted", "fit_b", "definition"),
         ):
             with self.subTest(source=source, target=target):
@@ -91,12 +94,11 @@ class ModelBranchTests(unittest.TestCase):
             target="target",
         )
         nodes = graph["nodes"]
-        nodes["choose"] = self.nodes["choose"]
-        nodes["a"] = self.nodes["a"]
-        nodes["fit"]["params"] = {"algorithm": "forest", **nodes["a"]["params"]}
+        nodes["forest"] = self.nodes["forest"]
+        nodes["fit"]["params"] = nodes["forest"]["params"].copy()
         nodes["linked"] = {
             "type": "table.Fit@1",
-            "inputs": {"data": "prep", "definition": "a"},
+            "inputs": {"data": "prep", "definition": "forest"},
         }
         local = self.session.run(graph, target="fit")
         linked = self.session.run(graph, target="linked")
@@ -121,40 +123,42 @@ class ModelBranchTests(unittest.TestCase):
         self.nodes["local"] = {
             "type": "table.Fit@1",
             "inputs": {"data": "data"},
-            "params": {
-                **fit["params"],
-                "algorithm": "forest",
-                **self.nodes["a"]["params"],
-            },
+            "params": {**fit["params"], **self.nodes["forest"]["params"]},
         }
         restored = parse_python(generate_python(self.graph))
         results = self.session.run_all(restored)
-        self.assertTrue(
-            results["local"].predictions.equals(results["fit_a"].predictions)
-        )
+        linked = results["fit_a"]
+        self.assertTrue(results["local"].predictions.equals(linked.predictions))
+        self.assertEqual(linked.predictions["折号"].n_unique(), 2)
+        self.assertEqual(linked.model_id, "RandomForestRegressor")
+        self.assertEqual(linked.model.n_estimators, 3)
+        self.assertEqual(linked.model.random_state, 17)
 
-    def test_changing_one_configuration_leaves_the_other_fitted_model_untouched(self):
-        initial = self.session.run_all(self.graph)
-        for key, depth in (("fit_a", 1), ("fit_b", 4)):
-            result = initial[key]
-            self.assertEqual(result.model_id, "RandomForestRegressor")
-            self.assertEqual(result.model.max_depth, depth)
-            self.assertEqual(result.model.n_estimators, 3)
-            self.assertEqual(result.model.random_state, 17)
-            self.assertEqual(result.predictions["折号"].n_unique(), 2)
-        self.nodes["a"]["params"]["max_depth"] = 2
-        updated = self.session.run_all(self.graph)
-        self.assertEqual(set(self.session.executed), {"a", "fit_a"})
-        self.assertIs(updated["fit_b"], initial["fit_b"])
-        self.assertEqual(updated["fit_a"].model.max_depth, 2)
-        self.nodes["choose"]["params"]["algorithm"] = "ExtraTreesRegressor"
+    def test_shared_definition_fits_independent_models_and_updates_both(self):
+        first = self.session.run_all(self.graph)
+        a, b = first["fit_a"].model, first["fit_b"].model
+        self.assertIsNot(a, b)
+        self.assertIsNot(a.estimators_[0], b.estimators_[0])
+        self.assertEqual(a.get_params(), b.get_params())
+        self.nodes["forest"]["params"]["algorithm"] = "ExtraTreesRegressor"
         changed = self.session.run_all(self.graph)
         for key in ("fit_a", "fit_b"):
             self.assertEqual(changed[key].model_id, "ExtraTreesRegressor")
 
+    def test_editing_a_copy_only_retrains_its_branch(self):
+        self.nodes["copy"] = deepcopy(self.nodes["forest"])
+        self.nodes["fit_b"]["inputs"]["definition"] = "copy"
+        initial = self.session.run_all(self.graph)
+        self.nodes["copy"]["params"]["max_depth"] = 2
+        updated = self.session.run_all(self.graph)
+        self.assertEqual(set(self.session.executed), {"copy", "fit_b"})
+        self.assertIs(updated["fit_a"], initial["fit_a"])
+        self.assertEqual(updated["fit_a"].model.max_depth, 4)
+        self.assertEqual(updated["fit_b"].model.max_depth, 2)
+
     def test_linked_definition_ignores_local_options_until_disconnect(self):
         fit = self.nodes["fit_a"]
-        fit["inputs"]["definition"] = "choose"
+        self.nodes["forest"]["params"] = {"algorithm": "forest"}
         result = self.session.run(self.graph, target="fit_a")
         self.assertEqual((result.model.max_depth, result.seed), (6, 42))
         fit["params"].update(max_depth=8, seed=-1)
@@ -171,7 +175,7 @@ class ModelBranchTests(unittest.TestCase):
         self.assertEqual((local.model.alpha, local.seed), (0.5, 7))
 
     def test_incompatible_algorithm_points_to_the_connected_input(self):
-        self.nodes["choose"]["params"]["algorithm"] = "RandomForestClassifier"
+        self.nodes["forest"]["params"]["algorithm"] = "RandomForestClassifier"
         with self.assertRaises(NodeError) as caught:
             self.session.run(self.graph, target="fit_a")
         error = caught.exception
@@ -179,10 +183,11 @@ class ModelBranchTests(unittest.TestCase):
         self.assertEqual((error.node_id, error.port), ("fit_a", "definition"))
         self.assertIsNone(error.field)
 
-    def test_invalid_option_points_to_configuration(self):
-        self.nodes["a"]["params"]["kwargs"] = {"typo": 3}
+    def test_invalid_option_points_to_definition(self):
+        self.nodes["forest"]["params"]["kwargs"] = {"typo": 3}
         with self.assertRaises(NodeError) as caught:
             self.session.run(self.graph, target="fit_a")
         self.assertEqual(
-            (caught.exception.node_id, caught.exception.field), ("a", "kwargs.typo")
+            (caught.exception.node_id, caught.exception.field),
+            ("forest", "kwargs.typo"),
         )

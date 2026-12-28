@@ -2,7 +2,6 @@
 
 from package.shared.ml.tasks import task_field
 
-from ..configure.definition import SPEC as CONFIGURE
 from ..define.definition import SPEC as DEFINE, algorithm_field
 
 TYPE = "table.Fit@1"
@@ -33,7 +32,6 @@ SPEC = {
         },
         "task": task_field(),
         **DEFINE["params"],
-        **CONFIGURE["params"],
         "oof_folds": {
             "kind": "int",
             "label": "单表预测折数",
@@ -48,5 +46,5 @@ SPEC = {
 
 
 def with_estimators():
-    """单块训练拼图和独立的选择拼图使用同一份算法目录。"""
+    """「训练模型」与「定义模型」共用算法目录。"""
     return {**SPEC, "params": {**SPEC["params"], "algorithm": algorithm_field()}}

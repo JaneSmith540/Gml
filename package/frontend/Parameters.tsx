@@ -4,12 +4,11 @@ import { AlgorithmPicker } from './AlgorithmPicker'
 import { ColumnPicker, ColumnSelect, columnMode, targetContext, useColumns, type ColumnInput } from './ColumnPicker'
 import { FilePicker } from './FilePicker'
 import { ModelParameters } from './ModelParameters'
-import { ModelSource } from './ModelSource'
 import { modelContext, modelFields, type ModelCatalog } from './modelFields'
 import { mirrorKind } from './objectRefs'
 import { canUpload } from './runtime'
 import type { Start } from './starter'
-import type { Block, Catalog, Param, Workflow } from './workflow.ts'
+import type { Block, Param, Piece, Workflow } from './workflow.ts'
 
 type Props = {
   id: string
@@ -18,7 +17,7 @@ type Props = {
   busy: boolean
   select?: (id: string) => void
   published?: Record<string, string>
-  catalog: Catalog
+  piece: Piece
   change: (patch: Partial<Block>) => void
 }
 
@@ -108,10 +107,9 @@ function Parameter({ id, dataset, field, value, save, picker, task }: FieldProps
 }
 
 // 公开参数和内部表单共用当前划分方式、所选算法和上游特征的判断。
-function parameterContext(graph: Workflow, id: string, catalog: Catalog, publicOnly: boolean) {
+function parameterContext(graph: Workflow, id: string, piece: Piece, publicOnly: boolean) {
   const block = graph.nodes[id]
-  const piece = catalog[block.type]
-  const context = modelContext(graph, block, catalog)
+  const context = modelContext(block, piece)
   const method = block.params?.method ?? piece.params.method?.default
   const task = String(block.params?.task ?? piece.params.task?.default ?? 'auto')
   const { upstream, inherited } = targetContext(graph, id)
@@ -131,14 +129,14 @@ function parameterContext(graph: Workflow, id: string, catalog: Catalog, publicO
   return { block, context, task, upstream, inherited, entries }
 }
 
-export function availableParameters(graph: Workflow, id: string, catalog: Catalog): Record<string, Param> {
+export function availableParameters(graph: Workflow, id: string, piece: Piece): Record<string, Param> {
   if (mirrorKind(graph.nodes[id].type)) return {}
-  return Object.fromEntries(parameterContext(graph, id, catalog, true).entries)
+  return Object.fromEntries(parameterContext(graph, id, piece, true).entries)
 }
 
-export function Parameters({ id, graph, workspace, busy, catalog, change, select, published }: Props) {
-  const { block, context, task, upstream, inherited, entries } = parameterContext(graph, id, catalog, !!published)
-  const { train, configure, model, field: algorithmField, algorithm, editable } = context
+export function Parameters({ id, graph, workspace, busy, piece, change, select, published }: Props) {
+  const { block, context, task, upstream, inherited, entries } = parameterContext(graph, id, piece, !!published)
+  const { train, define, field: algorithmField, algorithm, editable } = context
   const settings = editable && algorithmField ? modelFields(algorithmField, algorithm, task) : {}
   const shortcut = editable && algorithmField?.estimators && !Object.hasOwn(algorithmField.estimators, algorithm)
   const options = block.params?.kwargs ?? {}
@@ -166,7 +164,7 @@ export function Parameters({ id, graph, workspace, busy, catalog, change, select
   const { trigger, columns, pending } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
   // 「选列与改名」也使用对象参数，按用途分组，保留常用的选列控件。
   const extra = ({ name }: typeof fields[number]) => name === 'kwargs'
-    || ((train || configure || block.type === 'table.Split@1') && ['seed', 'oof_folds', 'max_depth'].includes(name))
+    || ((train || block.type === 'table.Split@1') && ['seed', 'oof_folds', 'max_depth'].includes(name))
   const advanced = fields.filter(extra)
   const edited = advanced.some(({ name, field }) => name === 'kwargs' ? Object.keys(options).length > 0 :
     block.params?.[name] !== undefined && block.params[name] !== field.default)
@@ -175,7 +173,7 @@ export function Parameters({ id, graph, workspace, busy, catalog, change, select
     <summary title={shortcut && task === 'auto' ? '任务未定时只显示分类和回归通用的参数' : undefined}>
       <SlidersHorizontal />模型参数<span>{Object.keys(options).length ? '已修改' : '默认'}</span><ChevronRight />
     </summary>
-    <ModelParameters key={algorithm + ':' + task} fields={settings} shared={configure}
+    <ModelParameters key={algorithm + ':' + task} fields={settings}
       options={options as Record<string, unknown>}
       save={options => save('kwargs', options)} />
   </details>
@@ -208,17 +206,15 @@ export function Parameters({ id, graph, workspace, busy, catalog, change, select
     if (name === 'kwargs') return <details key={key + algorithm} className="model-json">
       <summary>编辑模型参数 JSON</summary>{control}
     </details>
-    if (name !== 'algorithm') return control
+    if (define || name !== 'algorithm') return control
     return <div key={key}>{control}{tuning}</div>
   }
   if (published) return <>{trigger}{fields.map(render)}</>
   return <>
     {trigger}
-    {select && <ModelSource id={id} graph={graph} catalog={catalog} task={task} model={model} select={select}
-      clear={keys => save('kwargs', Object.fromEntries(Object.entries(options).filter(([key]) => !keys.includes(key))))} />}
-    {configure && tuning}
     {fields.filter(item => !extra(item)).map(render)}
-    {!!advanced.length && <details className="fold extra">
+    {define && tuning}
+    {define ? advanced.map(render) : !!advanced.length && <details className="fold extra">
       <summary><Settings2 />高级参数<span>{edited ? '已修改' : ''}</span><ChevronRight /></summary>
       {advanced.map(render)}
     </details>}

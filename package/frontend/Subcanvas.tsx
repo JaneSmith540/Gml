@@ -124,7 +124,7 @@ export function GroupInspector({ graph, catalog, card, rename, change, changeMem
         <h2>公开参数</h2>
         <div className="controls">
           {[...fields].map(([key, published]) => <Parameters key={key} id={key} graph={graph}
-            catalog={catalog} published={published} workspace={workspace}
+            piece={catalog[graph.nodes[key].type]} published={published} workspace={workspace}
             busy={busy} change={patch => changeMember(key, patch)} />)}
         </div>
       </>}

@@ -5,8 +5,6 @@ from importlib.util import find_spec
 
 from package.shared._error.node import importing_sklearn, unknown_type
 
-from .configure import definition as configure
-from .configure.execute import configure_model
 from .custom import current_pieces
 from .define import definition as define
 from .define.execute import define_model
@@ -57,7 +55,6 @@ def _builtins(directory=None, output_directory=None):
             (stack, stack_tables),
             (merge, merge_columns),
             (define, define_model),
-            (configure, configure_model),
             (train, fit_table),
             (infer, infer_table),
             (predict, predict_table),
@@ -77,7 +74,7 @@ def specifications():
         if key == train.TYPE:
             spec = fit
         elif key == define.TYPE:
-            spec = {**spec, "params": {"algorithm": fit["params"]["algorithm"]}}
+            spec = {**spec, "params": {k: fit["params"][k] for k in spec["params"]}}
         yield key, spec
     for key, piece in current_pieces().items():
         yield key, piece.spec
@@ -92,7 +89,7 @@ def active_params(node):
         return {
             key: value
             for key, value in params.items()
-            if key not in define.SPEC["params"] and key not in configure.SPEC["params"]
+            if key not in define.SPEC["params"]
         }
     return params
 

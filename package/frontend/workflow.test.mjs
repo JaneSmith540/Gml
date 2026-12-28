@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 import { addPiece } from './selection.ts'
-import { caption, starter } from './starter.ts'
-import { modelContext, modelFields, modelInput, unsupportedOptions } from './modelFields.ts'
+import { caption, starter, title } from './starter.ts'
+import { modelContext, modelFields } from './modelFields.ts'
 import { connect, disconnect, links, parseWorkflow, removeBlocks } from './workflow.ts'
 
 const catalog = JSON.parse(execFileSync(process.env.GML_PYTHON ?? 'python', [
@@ -14,83 +14,56 @@ const draft = nodes => ({ schemaVersion: 1, nodes })
 const file = { type: 'dataset.File@1', params: { file: '样本.csv' } }
 const first = { type: 'table.FirstRows@1' }
 const fit = { type: 'table.Fit@1' }
-const define = { type: 'model.Define@1', params: { algorithm: 'RandomForestClassifier' } }
-const configure = { type: 'model.Configure@1', inputs: { definition: 'define' } }
+const define = {
+  type: 'model.Define@1',
+  params: { algorithm: 'RandomForestClassifier', max_depth: 3, seed: 17, kwargs: { n_estimators: 9 } },
+}
 
-test('选好算法后可以直接训练或先配置，断开连线时保留训练数据和本地参数', () => {
+test('模型拼图同时保存算法和参数，画布使用算法名并优先保留用户命名', () => {
+  const piece = catalog[define.type]
+  const { nodes } = parse(draft({ define }))
+  assert.deepEqual(nodes.define, define)
+  assert.equal(title(nodes.define, piece), '随机森林分类')
+  assert.equal(title({ ...define, name: '花种分类器' }, piece), '花种分类器')
+  assert.equal(title({ ...fit, params: define.params }, catalog[fit.type]), '训练模型')
+  const { field, algorithm } = modelContext(nodes.define, piece)
+  assert.ok(modelFields(field, algorithm, 'auto').n_estimators)
+})
+
+test('接入同一份模型定义供两路训练使用，断开一路时恢复原设置', () => {
   const params = { algorithm: 'tree', kwargs: { criterion: 'entropy' }, seed: 26 }
-  const original = draft({ define, configure, raw: file, fit: { ...fit, inputs: { data: 'raw' }, params } })
+  const original = draft({ define, raw: file, fit: { ...fit, inputs: { data: 'raw' }, params }, other: fit })
   const link = { input: 'definition', output: 'output', target: 'fit', source: 'define' }
   const direct = connect(original, catalog, link)
-  const shared = parse(connect(direct, catalog, { ...link, source: 'configure' }))
-  for (const graph of [direct, shared]) {
-    const model = modelInput(graph, graph.nodes.fit, catalog)
-    assert.equal(model.algorithm, define.params.algorithm)
-    assert.equal(model.id, graph.nodes.fit.inputs.definition)
-    assert.deepEqual(model.field, catalog[fit.type].params.algorithm)
-    assert.ok(caption(graph.nodes.fit, catalog[fit.type]).includes(model.id))
-    const next = disconnect(graph, { ...link, source: model.id })
-    assert.deepEqual(next.nodes.fit, original.nodes.fit)
-    assert.equal(modelInput(next, next.nodes.fit, catalog), undefined)
-  }
+  const graph = parse(connect(direct, catalog, { ...link, target: 'other' }))
+  assert.ok(caption(graph.nodes.fit, catalog[fit.type]).includes('define'))
+  assert.equal(modelContext(graph.nodes.fit, catalog[fit.type]).editable, false)
+  const next = disconnect(graph, link)
+  assert.deepEqual(next.nodes.fit, original.nodes.fit)
+  assert.equal(next.nodes.other.inputs.definition, 'define')
+  assert.deepEqual(next.nodes.define, define)
 })
 
-test('只在模型入口自动连接模型定义，禁止重复配置或用未训练的模型预测', () => {
-  const graph = draft({ define, configure, fit })
-  const center = { x: 0, y: 0 }
-  for (const source of ['define', 'configure']) {
-    const added = addPiece(graph, catalog, fit.type, center, source)
-    assert.deepEqual(added.graph.nodes[added.id].inputs, { definition: source })
-    assert.throws(() => parse(draft({ ...graph.nodes, fit: { ...fit, inputs: { data: source } } })), /无法接到/)
-    const infer = { type: 'table.Infer@1', inputs: { model: source } }
-    assert.throws(() => parse(draft({ ...graph.nodes, infer })), /无法接到/)
-  }
-  const again = { ...configure, inputs: { definition: 'configure' } }
-  assert.throws(() => parse(draft({ ...graph.nodes, again })), /无法接到/)
-  const linked = { ...fit, inputs: { definition: 'configure' } }
-  assert.throws(() => parse(draft({ fit: linked })), /fit.definition.*configure.*不存在/)
-  const pending = parse(draft({ fit: linked, configure: { type: configure.type } }))
-  const context = modelContext(pending, pending.nodes.fit, catalog)
-  assert.equal(context.visible('algorithm'), false)
-  assert.equal(context.model.field, undefined)
+test('定义模型后只自动连接训练拼图的模型入口，不能接到数据或预测入口', () => {
+  const graph = draft({ define, fit })
+  const added = addPiece(graph, catalog, fit.type, { x: 0, y: 0 }, 'define')
+  assert.deepEqual(added.graph.nodes[added.id].inputs, { definition: 'define' })
+  assert.throws(() => parse(draft({ define, fit: { ...fit, inputs: { data: 'define' } } })), /无法接到/)
+  const infer = { type: 'table.Infer@1', inputs: { model: 'define' } }
+  assert.throws(() => parse(draft({ define, infer })), /无法接到/)
+  assert.throws(() => parse(draft({ fit: { ...fit, inputs: { definition: 'define' } } })), /fit.definition.*define.*不存在/)
 })
 
-test('组合拼图只公开生效的模型设置，断开模型定义后恢复训练拼图的参数', () => {
-  const graph = draft({
-    define: { ...define, params: { algorithm: 'forest' } }, configure,
-    fit: { ...fit, inputs: { definition: 'configure' }, params: { algorithm: 'tree' } },
-  })
-  const visible = (workflow, id) => {
-    const block = workflow.nodes[id]
-    const { visible } = modelContext(workflow, block, catalog)
-    return Object.keys(catalog[block.type].params).filter(visible)
+test('组合拼图从模型定义公开树深，接线后隐藏训练拼图的本地设置', () => {
+  const visible = block => {
+    const piece = catalog[block.type]
+    return Object.keys(piece.params).filter(modelContext(block, piece).visible)
   }
-  assert.deepEqual(visible(graph, 'fit'), ['target', 'exclude', 'task', 'oof_folds'])
-  assert.deepEqual(visible(graph, 'configure'), ['max_depth', 'seed', 'kwargs'])
-  const linear = draft({ ...graph.nodes, define: { type: 'model.Define@1' } })
-  assert.deepEqual(visible(linear, 'configure'), ['seed', 'kwargs'])
-  const next = disconnect(graph, { source: 'configure', target: 'fit', output: 'output', input: 'definition' })
-  assert.deepEqual(visible(next, 'fit'), Object.keys(catalog[fit.type].params))
-})
-
-test('改选算法后标出不兼容的参数，保留各分支的 JSON 设置', () => {
-  const kwargs = { n_estimators: 7, random_state: 1 }
-  const branch = { ...configure, params: { kwargs } }
-  const graph = draft({ define, configure: branch, other: configure })
-  const { field, algorithm } = modelInput(graph, branch, catalog)
-  assert.ok(modelFields(field, algorithm, 'auto').n_estimators)
-  assert.deepEqual(unsupportedOptions(field, algorithm, 'auto', kwargs), [])
-  const changed = { ...define, params: { algorithm: 'NuSVC' } }
-  const next = parse(draft({ ...graph.nodes, define: changed }))
-  const current = modelInput(next, next.nodes.configure, catalog)
-  assert.ok(modelFields(current.field, current.algorithm, 'auto').kernel)
-  assert.deepEqual(unsupportedOptions(current.field, current.algorithm, 'auto', kwargs), ['n_estimators'])
-  assert.deepEqual(next.nodes.configure.params.kwargs, kwargs)
-  assert.deepEqual(next.nodes.other, configure)
-  assert.deepEqual(unsupportedOptions(field, 'linear', 'auto', { C: 1 }), [])
-  assert.deepEqual(unsupportedOptions(field, 'linear', 'auto', { positive: true }), [])
-  assert.deepEqual(unsupportedOptions(field, 'linear', 'auto', { C: 1, positive: true, fit_intercept: true }), ['C', 'positive'])
-  assert.deepEqual(unsupportedOptions(field, 'linear', 'regression', { C: 1 }), ['C'])
+  assert.deepEqual(visible(define), ['algorithm', 'max_depth', 'seed', 'kwargs'])
+  assert.deepEqual(visible({ type: define.type }), ['algorithm', 'seed', 'kwargs'])
+  const tree = { ...fit, params: { algorithm: 'tree' } }
+  assert.deepEqual(visible(tree), Object.keys(catalog[fit.type].params))
+  assert.deepEqual(visible({ ...tree, inputs: { definition: 'define' } }), ['target', 'exclude', 'task', 'oof_folds'])
 })
 
 test('在训练模型右侧追加评估分支，保留已有拼图和连线', () => {

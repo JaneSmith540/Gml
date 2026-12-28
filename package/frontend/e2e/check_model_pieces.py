@@ -1,4 +1,6 @@
-"""在鸢尾花工作流中连接模型拼图，核对实际训练参数和断开后的本地设置。"""
+"""在一块拼图里选择模型并设置参数，核对训练结果、连线和组合公开项。"""
+
+import json
 
 from playwright.sync_api import expect
 
@@ -8,26 +10,23 @@ from check_run import ServiceCase
 from package.runtime.artifacts import load_model
 
 
-def select_algorithm(page, name):
-    page.get_by_label("算法", exact=True).click()
-    search = page.get_by_label("搜索算法", exact=True)
-    search.fill(name)
-    search.press("Enter")
-
-
 def add_forest(case):
     case.click("添加拼图")
-    case.click("选择模型")
-    select_algorithm(case.page, "RandomForestClassifier")
-    case.click("添加拼图")
-    case.click("配置模型")
-    source = case.page.get_by_label("模型定义", exact=True)
-    expect(source).to_have_value("define.output")
-    # 训练好的模型和预处理器都不能作为待配置的模型定义。
-    expect(source.locator('option[value="fit.fitted"]')).to_have_count(0)
-    expect(source.locator('option[value="prep.rules"]')).to_have_count(0)
-    case.page.locator(".tuning > summary").click()
+    expect(case.page.get_by_role("button", name="配置模型", exact=True)).to_have_count(
+        0
+    )
+    case.click("定义模型")
+    choose(case.page, "RandomForestClassifier")
+    name = case.node("define").locator(".piece-head strong")
+    expect(name).to_have_text("随机森林分类")
+    case.assertTrue(name.evaluate("e => e.scrollWidth <= e.clientWidth"))
+    enter(case.page, "树的最大深度", "3")
+    enter(case.page, "随机种子", "17")
     enter(case.page, "估计器数量", "9")
+    case.node("define").get_by_title("模型定义", exact=True).drag_to(
+        case.node("fit").get_by_title("模型定义", exact=True)
+    )
+    case.node("fit").click()
 
 
 class ModelPieceTests(ServiceCase):
@@ -35,29 +34,20 @@ class ModelPieceTests(ServiceCase):
 
     def test_upstream_settings_override_local_model_until_disconnected(self):
         page = self.page
-        fit = self.node("fit")
-        fit.click()
+        self.node("fit").click()
         choose(page, "KNeighborsClassifier")
         enter(page, "近邻数量", "7")
 
         add_forest(self)
-        page.locator(".extra > summary").click()
-        enter(page, "树的最大深度", "3")
-        enter(page, "随机种子", "17")
-
-        self.node("configure").get_by_title("已配置的模型定义", exact=True).drag_to(
-            fit.get_by_title("模型定义", exact=True)
-        )
-        fit.click()
         algorithm = page.get_by_label("算法", exact=True)
         expect(algorithm).to_be_hidden()
         expect(page.get_by_label("近邻数量", exact=True)).to_have_count(0)
         expect(page.get_by_label("随机种子", exact=True)).to_have_count(0)
         page.locator(".incoming > summary").click()
         connection = page.get_by_label("模型定义（可选）", exact=True)
-        expect(connection).to_have_value("configure.output")
-        expect(connection.locator('option[value="define.output"]')).to_have_count(1)
+        expect(connection).to_have_value("define.output")
         expect(connection.locator('option[value="prep.prepared"]')).to_have_count(0)
+        expect(connection.locator('option[value="prep.rules"]')).to_have_count(0)
         self.click("运行至此")
         expect(self.result).to_contain_text("RandomForestClassifier", timeout=60_000)
 
@@ -78,21 +68,37 @@ class ModelPieceTests(ServiceCase):
 
 
 class ModelConnectionTests(CanvasCase):
-    def test_direct_definition_and_incompatible_downstream_options(self):
+    def test_switch_algorithm_at_source_clears_previous_model_options(self):
         page = self.page
         add_forest(self)
-        self.click("前往「选择模型」")
-        select_algorithm(page, "KNeighborsClassifier")
-        expect(page.get_by_role("alert")).to_contain_text("n_estimators")
-        self.click("前往「配置模型」")
-        self.click("清除不支持的参数")
-        expect(page.get_by_role("alert")).to_have_count(0)
+        self.click("前往「随机森林分类」")
+        expect(page.get_by_label("树的最大深度", exact=True)).to_have_value("3")
+        enter(page, "拼图名称", "花种分类器")
+        choose(page, "KNeighborsClassifier")
+        expect(self.node("define")).to_contain_text("花种分类器")
+        expect(page.get_by_label("树的最大深度", exact=True)).to_have_count(0)
+        expect(page.get_by_label("估计器数量", exact=True)).to_have_count(0)
+        enter(page, "近邻数量", "11")
+        self.click("JSON")
+        nodes = json.loads(page.get_by_label("工作流 JSON 草稿").input_value())["nodes"]
+        self.assertEqual(nodes["define"]["params"]["algorithm"], "KNeighborsClassifier")
+        self.assertEqual(nodes["define"]["params"]["kwargs"], {"n_neighbors": 11})
+        self.assertEqual(nodes["fit"]["inputs"]["definition"], "define")
 
-        fit = self.node("fit")
-        self.node("define").get_by_title("模型定义", exact=True).drag_to(
-            fit.get_by_title("模型定义", exact=True)
-        )
-        fit.click()
-        expect(page.get_by_label("算法", exact=True)).to_be_hidden()
-        self.click("前往「选择模型」")
-        expect(page.get_by_label("算法", exact=True)).to_contain_text("K 近邻分类")
+    def test_group_exposes_depth_from_model_definition(self):
+        page = self.page
+        add_forest(self)
+        self.node("define").click(modifiers=["Control"])
+        self.click("封装为组合拼图")
+        self.click("设置公开项")
+        self.click("参数")
+        dialog = page.get_by_role("dialog", name="设置公开项")
+        expect(dialog.get_by_label("公开 训练模型 · 算法", exact=True)).to_have_count(0)
+        dialog.get_by_label("公开 随机森林分类 · 树的最大深度").check()
+        dialog.get_by_label("随机森林分类 · 树的最大深度 的对外名称").fill("树深上限")
+        self.click("应用")
+        expect(page.get_by_label("树深上限", exact=True)).to_have_value("3")
+        enter(page, "树深上限", "8")
+        self.node("group").dblclick()
+        self.node("define").click()
+        expect(page.get_by_label("树的最大深度", exact=True)).to_have_value("8")
