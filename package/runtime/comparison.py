@@ -7,8 +7,8 @@ from package.nodes.evaluate.execute import Report
 from package.nodes.predict.definition import TYPE as PREDICT
 from package.nodes.split.execute import Split
 from package.nodes.train.definition import TYPE as FIT
-from package.shared.ml.metrics import METRICS
-from package.shared.ml.tasks import EXECUTION_LABELS
+from package.shared.ml.metrics import metric_spec
+from package.shared.ml.tasks import quantile_column, task_label
 from package.shared.protocol.workflow import ref_id
 from package.shared.training import TrainingResult
 
@@ -41,13 +41,16 @@ def _row(nodes, values, key, report):
     if isinstance(frame, pl.DataFrame):
         names = [name for name in ("原行号", actual, "折号") if name in frame.columns]
         samples = frame[list(dict.fromkeys(names))]
+    predicted = params.get("predicted", "预测值")
+    if report.quantiles:
+        predicted = "、".join(quantile_column(q) for q in report.quantiles)
     row = {
         "report": key,
         "model": model,
         "estimator": estimator,
         "source": source,
         "target": target,
-        "predicted": params.get("predicted", "预测值"),
+        "predicted": predicted,
         "count": samples.height if samples is not None else None,
         "folds": report.folds.height,
         "metrics": report.metrics,
@@ -55,12 +58,15 @@ def _row(nodes, values, key, report):
     return row, samples
 
 
-def _group(nodes, values, task, reports):
+def _group(nodes, values, reports):
     first = next(iter(reports.values()))
-    metrics = [
-        {"key": key, "label": METRICS[key].label, "minimize": METRICS[key].minimize}
-        for key in first.metrics
-    ]
+    label = task_label(first.task)
+    if first.quantiles:
+        label += f"（{'、'.join(map(str, first.quantiles))}）"
+    metrics = []
+    for key in first.metrics:
+        spec = metric_spec(key, first.quantiles)
+        metrics.append({"key": key, "label": spec.label, "minimize": spec.minimize})
     rows = []
     comparable = len(reports) > 1
     for key, report in reports.items():
@@ -78,8 +84,8 @@ def _group(nodes, values, task, reports):
             )
         rows.append(row)
     return {
-        "task": task,
-        "taskLabel": EXECUTION_LABELS[task],
+        "task": first.task,
+        "taskLabel": label,
         "comparable": comparable,
         "metrics": metrics,
         "rows": rows,
@@ -98,7 +104,7 @@ def compare_reports(graph, results):
         return None
     groups = {}
     for key, report in reports.items():
-        groups.setdefault(report.task, {})[key] = report
-    return [
-        _group(graph["nodes"], results, task, group) for task, group in groups.items()
-    ]
+        # 分位等权，填写顺序不影响平均损失。不同分位数组合不能直接比较。
+        group = (report.task, frozenset(report.quantiles))
+        groups.setdefault(group, {})[key] = report
+    return [_group(graph["nodes"], results, group) for group in groups.values()]

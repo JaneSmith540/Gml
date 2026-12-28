@@ -17,6 +17,7 @@ export type ModelField = {
   maxOpen?: boolean
   defaultFraction?: boolean
   list?: boolean
+  quantiles?: 'one' | 'many'
 }
 
 export type ModelCatalog = {
@@ -43,18 +44,23 @@ export function algorithmOptions(catalog: ModelCatalog & Param, task: string) {
   if (task === 'auto') return { estimators, options }
   const models: Record<string, Estimator> = {}
   for (const [key, model] of Object.entries(estimators)) {
-    if (supports(model, task)) models[key] = model.task === task ? model : { ...model, tasks: [task] }
+    if (supports(model, task)) models[key] = model.tasks.includes(task) ? { ...model, tasks: [task] } : model
   }
   const aliases = catalog.shortcuts?.[executionFor(catalog, task)]
   return { estimators: models, options: options.filter(key => models[aliases?.[key] ?? key]) }
 }
 
 export function taskConflict(catalog: ModelCatalog, algorithm: string, task: string) {
+  if (task === 'auto') return
   const execution = executionFor(catalog, task)
   const key = catalog.shortcuts?.[execution]?.[algorithm] ?? algorithm
   const model = catalog.estimators?.[key]
-  if (!model || supports(model, task)) return
-  const tasks = model.task === execution ? model.tasks : [model.task]
+  if (model && supports(model, task)) return
+  // 常用算法不一定覆盖全部任务。例如决策树和随机森林没有分位数回归的快捷项。
+  const tasks = model
+    ? (model.task === execution || model.tasks.includes(model.task) ? model.tasks : [model.task])
+    : Object.keys(catalog.shortcuts ?? {}).filter(kind => catalog.shortcuts?.[kind][algorithm])
+  if (!tasks.length) return
   return tasks.map(key => catalog.searchCatalog?.tasks[key] ?? key).join('、')
 }
 
@@ -77,14 +83,24 @@ export function modelContext(block: Block, piece: Piece) {
   return { train, define, field, algorithm, editable, visible }
 }
 
-export function modelFields(catalog: ModelCatalog, algorithm: string, task: string): Fields {
+export function modelFields(catalog: ModelCatalog, algorithm: string, task: string, define = false): Fields {
   const { estimators, shortcuts, linearIterations } = catalog
   if (!estimators || taskConflict(catalog, algorithm, task)) return {}
-  if (Object.hasOwn(estimators, algorithm)) return estimators[algorithm].fields
+  function settings(name: string): Fields {
+    const model = estimators?.[name]
+    if (!model) return {}
+    const fields = model.fields
+    if (model.tasks.includes('quantile') && fields.quantile) {
+      const quantiles = task === 'quantile' || define ? 'many' : 'one'
+      return { ...fields, quantile: { ...fields.quantile, quantiles } }
+    }
+    return fields
+  }
+  if (Object.hasOwn(estimators, algorithm)) return settings(algorithm)
   function shortcut(kind: string): Fields {
     const name = shortcuts?.[kind]?.[algorithm]
-    const fields = name && estimators?.[name]?.fields
-    if (!fields) return {}
+    if (!name) return {}
+    const fields = settings(name)
     // 常用的线性模型沿用 GML 已有的迭代次数设置。
     if (algorithm === 'linear' && kind === 'classification' && fields.max_iter) {
       return { ...fields, max_iter: { ...fields.max_iter, default: linearIterations } }
@@ -106,10 +122,10 @@ export function relevant(name: string, kernel: unknown) {
 }
 
 export function parseNumbers(text: string, field: ModelField) {
-  const parts = field.list ? text.split(/[,，]/) : [text]
+  const parts = field.list || field.quantiles ? text.split(/[,，]/) : [text]
   const values = parts.map(Number)
   if (parts.some(part => !part.trim()) || !values.every(Number.isFinite)) {
-    return { error: field.list ? '请用逗号分隔数字。' : '请填写数字。' }
+    return { error: field.list || field.quantiles === 'many' ? '请用逗号分隔数字。' : '请填写数字。' }
   }
   const { min, max, minOpen, maxOpen, number } = field
   for (const n of values) {
@@ -123,6 +139,12 @@ export function parseNumbers(text: string, field: ModelField) {
     if (max !== undefined && (maxOpen ? n >= max : n > max)) {
       return { error: `数值须${maxOpen ? '小于' : '不大于'} ${max}。` }
     }
+  }
+  if (field.quantiles) {
+    if (values.length === 1) return { value: values[0] }
+    if (field.quantiles === 'one') return { error: '要填写多个分位数，请将预测任务切换到「分位数回归」。' }
+    if (new Set(values).size !== values.length) return { error: '分位数不能重复。' }
+    return { value: values }
   }
   return { value: field.list ? values : values[0] }
 }

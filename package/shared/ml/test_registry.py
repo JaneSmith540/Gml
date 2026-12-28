@@ -20,7 +20,7 @@ class TaskCatalogTests(unittest.TestCase):
         self.assertEqual(field["default"], "auto")
         self.assertEqual(
             field["options"],
-            ["auto", "classification", "binary", "multiclass", "regression"],
+            ["auto", "classification", "binary", "multiclass", "regression", "quantile"],
         )
         self.assertEqual(list(field["optionLabels"]), field["options"])
         for piece in (SPLIT, EVALUATE):

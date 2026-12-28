@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 import { addPiece } from './selection.ts'
 import { caption, starter, title } from './starter.ts'
-import { modelContext, modelFields, taskConflict } from './modelFields.ts'
+import { algorithmOptions, modelContext, modelFields, parseNumbers, taskConflict } from './modelFields.ts'
+import { quantileColumns, quantileWarning } from './quantiles.ts'
 import { connect, disconnect, links, parseWorkflow, removeBlocks } from './workflow.ts'
 
 const catalog = JSON.parse(execFileSync(process.env.GML_PYTHON ?? 'python', [
@@ -84,6 +85,60 @@ test('切换细分任务沿用分类参数，切到不兼容的任务后保留�
     assert.ok(modelFields(field, params.algorithm, task).n_estimators)
   }
   assert.deepEqual(params, { ...define.params, task: 'regression' })
+})
+
+test('分位数回归支持线性模型和单独定义的模型，切换任务不替换不兼容的树模型', () => {
+  const { algorithm, task } = catalog[fit.type].params
+  assert.ok(task.options.includes('quantile'))
+  const { options } = algorithmOptions(algorithm, 'quantile')
+  assert.ok(options.includes('linear') && options.includes('QuantileRegressor'))
+  for (const name of ['tree', 'forest']) {
+    assert.ok(!options.includes(name))
+    assert.equal(taskConflict(algorithm, name, 'quantile'), '分类、回归')
+    assert.deepEqual(modelFields(algorithm, name, 'quantile'), {})
+  }
+  const field = modelFields(algorithm, 'linear', 'quantile').quantile
+  const source = catalog[define.type].params.algorithm
+  assert.equal(field.default, 0.5)
+  assert.deepEqual(modelFields(source, 'QuantileRegressor', 'auto', true).quantile, field)
+  assert.deepEqual(modelFields(algorithm, 'QuantileRegressor', 'quantile').quantile, field)
+  assert.deepEqual(parseNumbers('0.7', field), { value: 0.7 })
+  assert.deepEqual(parseNumbers('0.9, 0.5，0.1', field), { value: [0.9, 0.5, 0.1] })
+  for (const text of ['', '0', '1', '-1', '0.1,0.10', '0.5,', '0.1,NaN', '1e400']) {
+    assert.ok(parseNumbers(text, field).error, text)
+  }
+  assert.deepEqual(parseNumbers('4', { number: 'int', list: true }), { value: [4] })
+})
+
+test('普通回归保留单个分位数，已设多个分位数时提示用户切换任务', () => {
+  const field = catalog[fit.type].params.algorithm
+  const name = 'QuantileRegressor'
+  const options = { quantile: [0.1, 0.5, 0.9] }
+  assert.equal(quantileWarning('quantile', name, options), undefined)
+  for (const task of ['auto', 'regression']) {
+    const { quantile } = modelFields(field, name, task)
+    assert.deepEqual(parseNumbers('0.7', quantile), { value: 0.7 })
+    assert.match(parseNumbers('0.1, 0.9', quantile).error, /分位数回归/)
+    assert.equal(quantileWarning(task, name, { quantile: 0.7 }), undefined)
+    assert.match(quantileWarning(task, name, options), /分位数回归/)
+    assert.match(quantileWarning(task, 'linear', { quantile: 0.7 }), /移除/)
+  }
+  assert.deepEqual(options.quantile, [0.1, 0.5, 0.9])
+})
+
+test('评估预测列默认包含全部分位数，不通过普通表格中的同名列猜测任务', () => {
+  const graph = draft({
+    fit: { ...fit, params: { task: 'quantile' } },
+    report: { type: 'table.Evaluate@1', inputs: { data: 'fit.predictions' } },
+  })
+  const quantileColumnsInTable = ['分位数_0.1', '分位数_0.9']
+  const source = { columns: ['实际值', ...quantileColumnsInTable], quantileColumns: quantileColumnsInTable }
+  assert.deepEqual(quantileColumns(graph, 'report', 'predicted'), [])
+  assert.deepEqual(quantileColumns(graph, 'report', 'predicted', source), quantileColumnsInTable)
+  assert.equal(quantileColumns(graph, 'report', 'actual', source), undefined)
+  assert.equal(quantileColumns(graph, 'report', 'predicted', { columns: source.columns }), undefined)
+  graph.nodes.fit.params.task = 'regression'
+  assert.equal(quantileColumns(graph, 'report', 'predicted'), undefined)
 })
 
 test('在训练模型右侧追加评估分支，保留已有拼图和连线', () => {

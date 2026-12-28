@@ -19,6 +19,19 @@ def check_integer(name, value, label, minimum, maximum=None):
     raise GmlError("INVALID_INTEGER", f"请在「{label}」中填写{expected}。", field=name)
 
 
+def check_quantiles(levels, field):
+    if (
+        not levels
+        or any(type(q) not in (int, float) or not 0 < q < 1 for q in levels)
+        or len(set(levels)) != len(levels)
+    ):
+        raise GmlError(
+            "INVALID_QUANTILE",
+            "分位数须大于 0 且小于 1，不能重复。请填写一个数或一组数，如 0.5 或 [0.1, 0.5, 0.9]。",
+            field=field,
+        )
+
+
 def check_parameters(params, fields):
     for name, value in params.items():
         if name not in fields:

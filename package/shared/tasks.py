@@ -7,7 +7,8 @@ from ._error.tasks import check_target, check_task
 
 def task_for(y: pl.Series, task: str) -> str:
     """自动判断时把非数值、取值较少的整数标签视为分类。"""
-    check_task(task)
+    if task != "quantile":
+        check_task(task)
     check_target(y, task)
     if task != "auto":
         return task

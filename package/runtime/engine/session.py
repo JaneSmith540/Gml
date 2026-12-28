@@ -11,6 +11,7 @@ from package.nodes.catalog import active_params
 from package.nodes.export.definition import TYPE as EXPORT
 from package.shared._error.files import open_table
 from package.shared._error.preview import columns_unavailable, export_in_path
+from package.shared.ml.tasks import quantile_column
 from package.shared.preprocessing import Prepared
 from package.shared.protocol.workflow import check_graph_size, ref_id, validate_graph
 from package.shared._error.node import require_target
@@ -85,6 +86,8 @@ class WorkflowSession:
     def _column_info(value):
         if isinstance(value, pl.DataFrame):
             result = {"columns": value.columns}
+            if levels := getattr(value, "quantiles", ()):
+                result["quantileColumns"] = [quantile_column(q) for q in levels]
             if target_name := getattr(value, "target", ""):
                 result["defaultTarget"] = target_name
             return result

@@ -24,7 +24,7 @@ class ModelExecution(Protocol):
 class ModelSpec:
     cls: type
     execution: ModelExecution
-    task: str  # table.Fit@1 运行时使用的任务名
+    task: str  # 注册时为默认执行方式，创建模型时为本次选定的执行方式
     parameters: frozenset[str]
     label: str
     aliases: tuple[str, ...]

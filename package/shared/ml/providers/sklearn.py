@@ -1,14 +1,37 @@
 """按需发现适用于单目标表格的 sklearn 模型，提供画布搜索用的名称和类别。"""
 
+from dataclasses import dataclass
 from functools import cache
 from inspect import Parameter, signature
 
 from ..._error import train as checks
 from ..._error.node import importing_sklearn
 from ..specs import ModelSpec
+from ..tasks import normalize_quantiles
 from .sklearn_fields import parameter_fields
 
 LINEAR_ITERATIONS = 1000
+
+
+@dataclass
+class _QuantileRegressors:
+    """每个分位点使用一个独立模型，按用户填写的顺序输出各列。"""
+
+    models: tuple
+
+    @property
+    def quantiles(self):
+        return tuple(model.quantile for model in self.models)
+
+    def fit(self, x, y):
+        for model in self.models:
+            model.fit(x, y)
+        return self
+
+    def predict(self, x):
+        import numpy as np
+
+        return np.column_stack([model.predict(x) for model in self.models])
 
 
 class SklearnExecution:
@@ -27,6 +50,13 @@ class SklearnExecution:
             options["max_iter"] = LINEAR_ITERATIONS
         model = spec.cls(**options)
         checks.check_kwargs(model, kwargs)
+        if spec.task == "quantile":
+            levels = normalize_quantiles(kwargs.get("quantile", model.quantile))
+            return _QuantileRegressors(
+                tuple(spec.cls(**{**kwargs, "quantile": level}) for level in levels)
+            )
+        if "quantile" in spec.tasks:
+            checks.check_single_quantile(kwargs.get("quantile"))
         return model.set_params(**kwargs)
 
     def fit(self, model, x, y):
@@ -39,7 +69,11 @@ class SklearnExecution:
         with importing_sklearn():
             from sklearn.base import clone
 
-        return self.fit(clone(model), x, y)
+        if isinstance(model, _QuantileRegressors):
+            fresh = _QuantileRegressors(tuple(clone(item) for item in model.models))
+        else:
+            fresh = clone(model)
+        return self.fit(fresh, x, y)
 
 
 _EXECUTION = SklearnExecution()
@@ -177,6 +211,8 @@ def estimators() -> dict[str, ModelSpec]:
             if task == "classification":
                 multiclass = tags.classifier_tags and tags.classifier_tags.multi_class
                 tasks = ("binary", "multiclass") if multiclass else ("binary",)
+            elif name == "QuantileRegressor":
+                tasks = ("regression", "quantile")
             label, aliases = _label(name)
             models[name] = ModelSpec(
                 cls=cls,

@@ -1,5 +1,7 @@
 """将拼图的运行结果整理为画布可以显示的摘要、指标和分页表格。"""
 
+from dataclasses import replace
+
 import polars as pl
 
 from package.nodes.custom.preview import preview as custom_preview
@@ -67,7 +69,9 @@ def _fold_view(value, fold):
     total = 0
     if isinstance(value, Report):
         total = _fold_count(value.folds)
-    elif isinstance(value, pl.DataFrame) and "预测值" in value:
+    elif isinstance(value, pl.DataFrame) and (
+        "预测值" in value or getattr(value, "quantiles", ())
+    ):
         total = _fold_count(value)
     if not total:
         if fold is not None:
@@ -76,9 +80,7 @@ def _fold_view(value, fold):
     if fold is not None:
         check_integer("fold", fold, "预览折", 1, total)
         if isinstance(value, Report):
-            value = Report(
-                value.task, value.metrics, value.folds.filter(pl.col("折号") == fold)
-            )
+            value = replace(value, folds=value.folds.filter(pl.col("折号") == fold))
         else:
             selected = value["折号"] == fold
             part = value.filter(selected)
@@ -86,6 +88,8 @@ def _fold_view(value, fold):
                 part.row_ids = value.row_ids.filter(selected)
             part.target = getattr(value, "target", "")
             part.task = getattr(value, "task", "auto")
+            if levels := getattr(value, "quantiles", ()):
+                part.quantiles = levels
             value = part
     return value, {"fold": fold, "folds": total, "allowAllFolds": True}
 

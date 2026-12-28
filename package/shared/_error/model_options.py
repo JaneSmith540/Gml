@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 
 from ..ml.registry import ALIASES, models_for
+from ..ml.tasks import normalize_quantiles
 from ..model_options import ModelDefinition
 from .base import GmlError
 from .train import check_options, check_supported_argument
@@ -67,3 +68,5 @@ def check_model_options(algorithm, max_depth, seed, kwargs):
                 f"所选算法不支持参数「{key}」或这组参数的组合，请核对参数名。",
                 field=f"kwargs.{key}",
             )
+    if "quantile" in kwargs and any("quantile" in spec.tasks for spec in candidates):
+        normalize_quantiles(kwargs["quantile"])

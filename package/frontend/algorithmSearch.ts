@@ -43,7 +43,7 @@ export function searchAlgorithms(
   const exact: string[] = [], others: string[] = []
   for (const key of keys) {
     const model = models[key]
-    const tasks = model ? [model.task, ...model.tasks] : []
+    const tasks = model ? model.tasks.flatMap(key => [key, catalog.execution[key] ?? model.task]) : []
     const names = [key, labels[key] ?? key, ...(model?.aliases ?? [])].map(normalize)
     // 完整的类名、中文名和缩写优先，同一组内保留目录顺序。
     if (names.includes(needle)) {

@@ -5,7 +5,8 @@ import { ColumnPicker, ColumnSelect, columnMode, targetContext, useColumns, type
 import { FilePicker } from './FilePicker'
 import { ModelParameters } from './ModelParameters'
 import { TaskPicker, type TaskScene } from './TaskPicker'
-import { executionFor, modelContext, modelFields, type ModelCatalog } from './modelFields'
+import { executionFor, modelContext, modelFields, taskConflict, type ModelCatalog } from './modelFields'
+import { quantileColumns, quantileWarning } from './quantiles'
 import { mirrorKind } from './objectRefs'
 import { canUpload } from './runtime'
 import type { Start } from './starter'
@@ -141,9 +142,10 @@ export function availableParameters(graph: Workflow, id: string, piece: Piece): 
 export function Parameters({ id, graph, workspace, busy, piece, change, select, published }: Props) {
   const { block, context, task, upstream, inherited, entries } = parameterContext(graph, id, piece, !!published)
   const { train, define, field: algorithmField, algorithm, editable } = context
-  const settings = editable && algorithmField ? modelFields(algorithmField, algorithm, task) : {}
+  const settings = editable && algorithmField ? modelFields(algorithmField, algorithm, task, define) : {}
   const shortcut = editable && algorithmField?.estimators && !Object.hasOwn(algorithmField.estimators, algorithm)
   const options = block.params?.kwargs ?? {}
+  const warning = train && editable && quantileWarning(task, algorithm, options)
   // 与训练和预览一致。额外参数中的 max_depth 可以是 null，表示不限深度。
   const jsonDepth = editable && typeof options === 'object' && 'max_depth' in options
   const structured = Object.keys(settings).length && typeof options === 'object' && !Array.isArray(options)
@@ -156,11 +158,12 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
     // 不把上个算法的专用选项传给新模型，整次切换可一次撤销。
     if (editable && name === 'algorithm' && value !== algorithm) delete params.kwargs
     if (name === 'task' && shortcut && task !== 'auto' && structured && params.kwargs &&
+        !taskConflict(algorithmField, algorithm, String(value)) &&
         executionFor(algorithmField, task) !== executionFor(algorithmField, String(value))) {
-      // 常用选项随任务更换模型，保留两种模型通用的设置。
+      // 保留通用设置和用户填写的分位数。分位数与新任务冲突时，由用户决定是否移除。
       const common = modelFields(algorithmField, algorithm, 'auto')
       params.kwargs = Object.fromEntries(Object.entries(options).filter(([key]) =>
-        !Object.hasOwn(settings, key) || Object.hasOwn(common, key)))
+        key === 'quantile' || !Object.hasOwn(settings, key) || Object.hasOwn(common, key)))
     }
     if (editable && params.kwargs && !Object.keys(params.kwargs).length) delete params.kwargs
     change({ params })
@@ -196,6 +199,7 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
       <label htmlFor={inputId}>{field.label}</label>
       <div className="column-select">
         <ColumnSelect id={inputId} field={field} source={columns} locked={!!upstream} pending={pending}
+          quantiles={quantileColumns(graph, id, name, columns)}
           inherited={name === 'target' ? inherited : undefined}
           value={String(block.params?.[name] ?? field.default ?? '')} save={value => save(name, value)} />
         {upstream && select && <button title="在处理特征中修改目标列" aria-label="在处理特征中修改目标列"
@@ -215,12 +219,19 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
       value={value} task={task}
       picker={mode === 'pairs' && columns ? { mode, source: columns } : undefined}
       save={value => save(name, value)} />
+    if (!published && train && name === 'algorithm') return <div key={key}>
+      {control}
+      {warning && <small role="alert">{warning}
+        {shortcut && <button onClick={() => save('kwargs',
+          Object.fromEntries(Object.entries(options).filter(([key]) => key !== 'quantile')))}>移除分位数</button>}
+      </small>}
+      {tuning}
+    </div>
     if (published || !structured) return control
     if (name === 'kwargs') return <details key={key + algorithm} className="model-json">
       <summary>编辑模型参数 JSON</summary>{control}
     </details>
-    if (define || name !== 'algorithm') return control
-    return <div key={key}>{control}{tuning}</div>
+    return control
   }
   if (published) return <>{trigger}{fields.map(render)}</>
   return <>

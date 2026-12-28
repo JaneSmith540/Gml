@@ -14,6 +14,7 @@ ALIASES = {
         "tree": "DecisionTreeClassifier",
         "forest": "RandomForestClassifier",
     },
+    "quantile": {"linear": "QuantileRegressor"},
     "regression": {
         "linear": "LinearRegression",
         "tree": "DecisionTreeRegressor",

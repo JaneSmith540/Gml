@@ -5,6 +5,7 @@ from pathlib import Path
 import polars as pl
 
 from package.shared._error.artifacts import check_table
+from package.shared.ml.tasks import normalize_quantiles
 
 from ..storage import store
 
@@ -17,7 +18,7 @@ def save_data(data: pl.DataFrame, *, directory) -> Path:
         data.write_parquet(folder / "data.parquet")
         if hasattr(data, "row_ids"):
             data.row_ids.to_frame().write_parquet(folder / "row_ids.parquet")
-        return {
+        metadata = {
             "has_row_ids": hasattr(data, "row_ids"),
             "target": getattr(data, "target", ""),
             "rows": data.height,
@@ -25,5 +26,10 @@ def save_data(data: pl.DataFrame, *, directory) -> Path:
             "schema": {name: str(dtype) for name, dtype in data.schema.items()},
             "task": getattr(data, "task", "auto"),
         }
+        if metadata["task"] == "quantile":
+            metadata["quantiles"] = normalize_quantiles(
+                getattr(data, "quantiles", None), field="value"
+            )
+        return metadata
 
     return store(directory, "Table", write)

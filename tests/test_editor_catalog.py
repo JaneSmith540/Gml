@@ -56,12 +56,18 @@ class EditorCatalogTests(unittest.TestCase):
         self.assertEqual(forest["modalities"], ["tabular"])
         self.assertEqual(forest["tasks"], ["binary", "multiclass"])
         self.assertIsNone(catalog["execution"]["forecasting"])
+        quantile = models["QuantileRegressor"]
+        self.assertEqual(quantile["tasks"], ["regression", "quantile"])
+        self.assertEqual(field["shortcuts"]["quantile"], {"linear": "QuantileRegressor"})
         for model in models.values():
             self.assertIn(model["provider"], catalog["providers"])
             self.assertIn(model["learningMode"], catalog["learningModes"])
             self.assertTrue(set(model["modalities"]) <= catalog["modalities"].keys())
+            # 登记的主任务必须可用。同一算法还可以支持其他执行方式。
+            executions = {catalog["execution"][task] for task in model["tasks"]}
+            self.assertIn(model["task"], executions)
+            self.assertNotIn(None, executions)
             for task in model["tasks"]:
-                self.assertEqual(catalog["execution"][task], model["task"])
                 self.assertTrue(catalog["tasks"][task])
         self.assertIn("rf", forest["aliases"])
         self.assertTrue(forest["maxDepth"])

@@ -34,7 +34,9 @@ function Setting({ name, field, value, changed, save }: SettingProps) {
   const [draft, edit] = useState<string>()
   const { number, choices = [], list, defaultFraction } = field
   const preset = choices.some(item => item === value)
-  const numeric = number && (typeof value === 'number' || (list && Array.isArray(value)))
+  // 切回普通回归时保留已填的多个分位数，用户可以直接改成一个数。
+  const sequence = list || field.quantiles
+  const numeric = number && (typeof value === 'number' || (sequence && Array.isArray(value)))
   const toggle = !number && choices.length === 2 && choices.every(v => typeof v === 'boolean')
   const all = defaultFraction && !changed && draft === undefined
   const custom = !all && (draft !== undefined || numeric)
@@ -67,7 +69,7 @@ function Setting({ name, field, value, changed, save }: SettingProps) {
           {number && <option value="custom">自定义</option>}
         </select>}
         {custom && <input
-          aria-label={(select ? '自定义' : '') + label} type={list ? 'text' : 'number'}
+          aria-label={(select ? '自定义' : '') + label} type={sequence ? 'text' : 'number'}
           autoFocus={select && draft === ''} step={number === 'int' ? 1 : 'any'}
           min={number === 'both' ? undefined : field.min} max={field.max}
           title={number === 'both' ? '整数表示数量，0 到 1 之间的小数表示比例。' : undefined}
@@ -84,6 +86,7 @@ function Setting({ name, field, value, changed, save }: SettingProps) {
           }} />}
       </div>}
     {parsed?.error ? <small role="alert">{parsed.error} 此项尚未应用。</small> :
+      field.quantiles === 'many' ? <small>填写大于 0、小于 1 的数。多个分位数用逗号分隔，如 0.1, 0.5, 0.9。</small> :
       list && <small>多个数值用逗号分隔。</small>}
   </div>
 }
@@ -94,7 +97,8 @@ export function ModelParameters({ fields, options, save }: Props) {
   const [expanded, setExpanded] = useState(false)
   const kernel = options.kernel ?? fields.kernel?.default
   const keys = Object.keys(fields).filter(key => relevant(key, kernel))
-  const common = primary.filter(key => keys.includes(key)).slice(0, fields.kernel ? 7 : 5)
+  const priority = fields.quantile?.quantiles ? ['quantile', ...primary] : primary
+  const common = priority.filter(key => keys.includes(key)).slice(0, fields.kernel ? 7 : 5)
   if (!common.length) common.push(...keys.slice(0, 3))
   const more = keys.filter(key => !common.includes(key))
   const edited = Object.keys(options).length

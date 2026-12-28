@@ -5,7 +5,7 @@ import type { Start } from './starter'
 import type { Block, Param, Workflow } from './workflow'
 import './column-picker.css'
 
-type ColumnResult = { columns: string[]; target?: string; defaultTarget?: string }
+type ColumnResult = { columns: string[]; target?: string; defaultTarget?: string; quantileColumns?: string[] }
 type Request = { key: string; data?: ColumnResult | null; error?: string }
 type Mode = 'multiple' | 'pairs'
 export type ColumnInput = { mode: Mode; source: ColumnResult }
@@ -83,20 +83,20 @@ export function targetContext(graph: Workflow, id: string) {
 
 type SelectProps = {
   id: string; field: Param; value: string; save: (value: string) => void
-  source?: ColumnResult; inherited?: string; locked: boolean; pending?: boolean
+  source?: ColumnResult; inherited?: string; locked: boolean; pending?: boolean; quantiles?: string[]
 }
 
-export function ColumnSelect({ id, field, value, save, source, inherited, locked, pending }: SelectProps) {
+export function ColumnSelect({ id, field, value, save, source, inherited, locked, pending, quantiles }: SelectProps) {
   const [manual, setManual] = useState(false)
   const fixed = source?.target
-  const names = fixed === undefined ? source?.columns ?? [] : fixed ? [fixed] : []
+  const names = quantiles ?? (fixed === undefined ? source?.columns ?? [] : fixed ? [fixed] : [])
   const target = source ? fixed ?? source.defaultTarget ?? (names.includes('target') ? 'target' : '') : inherited
   const fallback = field.optionLabels?.[''] ?? (target ? target + '（自动）' : source ? '无目标列' : '自动')
   const initial = String(field.default ?? '')
   const options = new Set([initial, ...names])
   if (value) options.add(value)
   if (fixed && !value) options.delete(fixed)
-  const missing = source && value && !names.includes(value)
+  const missing = source && value && !names.includes(value) && !(quantiles && value === initial)
   // 手填入口用位置识别，避免与用户的真实列名冲突。
   return <>
     <select id={id} disabled={pending || (locked && !value)} value={value} onChange={e => {
@@ -104,7 +104,9 @@ export function ColumnSelect({ id, field, value, save, source, inherited, locked
       if (select.selectedIndex === options.size) setManual(true)
       else { setManual(false); save(select.value) }
     }}>
-      {[...options].map(name => <option key={name} value={name}>{name || fallback}</option>)}
+      {[...options].map(name => <option key={name} value={name}>
+        {quantiles && name === initial ? '全部分位数' : name || fallback}
+      </option>)}
       {!source && !locked && <option>手填列名…</option>}
     </select>
     {manual && !locked && <input autoFocus aria-label={'手填' + field.label} defaultValue={value}
