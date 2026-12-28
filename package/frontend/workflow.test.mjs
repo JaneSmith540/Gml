@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 import { addPiece } from './selection.ts'
 import { caption, starter, title } from './starter.ts'
-import { modelContext, modelFields } from './modelFields.ts'
+import { modelContext, modelFields, taskConflict } from './modelFields.ts'
 import { connect, disconnect, links, parseWorkflow, removeBlocks } from './workflow.ts'
 
 const catalog = JSON.parse(execFileSync(process.env.GML_PYTHON ?? 'python', [
@@ -64,6 +64,26 @@ test('组合拼图从模型定义公开树深，接线后隐藏训练拼图的�
   const tree = { ...fit, params: { algorithm: 'tree' } }
   assert.deepEqual(visible(tree), Object.keys(catalog[fit.type].params))
   assert.deepEqual(visible({ ...tree, inputs: { definition: 'define' } }), ['target', 'exclude', 'task', 'oof_folds'])
+})
+
+test('切换细分任务沿用分类参数，切到不兼容的任务后保留算法入口和原设置', () => {
+  const piece = catalog[fit.type]
+  const field = piece.params.algorithm
+  const linear = modelFields(field, 'linear', 'classification')
+  assert.equal(linear.max_iter.default, field.linearIterations)
+  const params = { ...define.params, task: 'regression' }
+  const { visible } = modelContext({ ...fit, params }, piece)
+  assert.equal(taskConflict(field, params.algorithm, params.task), '分类')
+  assert.ok(visible('algorithm') && visible('oof_folds'))
+  for (const name of ['seed', 'max_depth', 'kwargs']) assert.ok(!visible(name))
+  for (const task of ['binary', 'multiclass']) {
+    assert.deepEqual(modelFields(field, 'linear', task), linear)
+    assert.equal(taskConflict(field, params.algorithm, task), undefined)
+    const restored = modelContext({ ...fit, params: { ...params, task } }, piece)
+    assert.ok(restored.visible('max_depth') && restored.visible('kwargs'))
+    assert.ok(modelFields(field, params.algorithm, task).n_estimators)
+  }
+  assert.deepEqual(params, { ...define.params, task: 'regression' })
 })
 
 test('在训练模型右侧追加评估分支，保留已有拼图和连线', () => {

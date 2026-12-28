@@ -6,10 +6,6 @@ export type Estimator = SearchModel & {
   fields: Fields
 }
 
-export type AlgorithmCatalog = SearchCatalog & {
-  execution: Record<string, string | null>
-}
-
 export type ModelField = {
   default: unknown
   choices?: (string | boolean | null)[]
@@ -24,12 +20,42 @@ export type ModelField = {
 
 export type ModelCatalog = {
   estimators?: Record<string, Estimator>
-  searchCatalog?: AlgorithmCatalog
+  searchCatalog?: SearchCatalog
   shortcuts?: Record<string, Record<string, string>>
   linearIterations?: number
 }
 
 export type Fields = Record<string, ModelField>
+
+// 细分任务决定模型能否使用，执行类型只用于查找对应的常用算法。
+export function executionFor(catalog: ModelCatalog, task: string) {
+  return catalog.searchCatalog?.execution[task] ?? task
+}
+
+function supports(model: Estimator, task: string) {
+  return task === 'auto' || model.task === task || model.tasks.includes(task)
+}
+
+// 让搜索、最近使用、任务标签和常用选项都从同一份可选目录中取值。
+export function algorithmOptions(catalog: ModelCatalog & Param, task: string) {
+  const { estimators = {}, options = [] } = catalog
+  if (task === 'auto') return { estimators, options }
+  const models: Record<string, Estimator> = {}
+  for (const [key, model] of Object.entries(estimators)) {
+    if (supports(model, task)) models[key] = model.task === task ? model : { ...model, tasks: [task] }
+  }
+  const aliases = catalog.shortcuts?.[executionFor(catalog, task)]
+  return { estimators: models, options: options.filter(key => models[aliases?.[key] ?? key]) }
+}
+
+export function taskConflict(catalog: ModelCatalog, algorithm: string, task: string) {
+  const execution = executionFor(catalog, task)
+  const key = catalog.shortcuts?.[execution]?.[algorithm] ?? algorithm
+  const model = catalog.estimators?.[key]
+  if (!model || supports(model, task)) return
+  const tasks = model.task === execution ? model.tasks : [model.task]
+  return tasks.map(key => catalog.searchCatalog?.tasks[key] ?? key).join('、')
+}
 
 // 模型定义和单块训练共用模型表单。接入定义后，训练拼图的本地设置仅供断开时恢复。
 export function modelContext(block: Block, piece: Piece) {
@@ -39,8 +65,11 @@ export function modelContext(block: Block, piece: Piece) {
   const editable = define || (train && !linked)
   const field: (Param & ModelCatalog) | undefined = piece.params.algorithm
   const algorithm = String(block.params?.algorithm ?? field?.default)
+  const task = String(block.params?.task ?? piece.params.task?.default ?? 'auto')
+  const conflict = train && field && taskConflict(field, algorithm, task)
   function visible(name: string) {
-    if (linked && ['algorithm', 'seed', 'max_depth', 'kwargs'].includes(name)) return false
+    if (linked && name === 'algorithm') return false
+    if ((linked || conflict) && ['seed', 'max_depth', 'kwargs'].includes(name)) return false
     if (!editable || name !== 'max_depth') return true
     return algorithm === 'tree' || algorithm === 'forest' || !!field?.estimators?.[algorithm]?.maxDepth
   }
@@ -49,7 +78,7 @@ export function modelContext(block: Block, piece: Piece) {
 
 export function modelFields(catalog: ModelCatalog, algorithm: string, task: string): Fields {
   const { estimators, shortcuts, linearIterations } = catalog
-  if (!estimators) return {}
+  if (!estimators || taskConflict(catalog, algorithm, task)) return {}
   if (Object.hasOwn(estimators, algorithm)) return estimators[algorithm].fields
   function shortcut(kind: string): Fields {
     const name = shortcuts?.[kind]?.[algorithm]
@@ -61,7 +90,7 @@ export function modelFields(catalog: ModelCatalog, algorithm: string, task: stri
     }
     return fields
   }
-  if (task !== 'auto') return shortcut(task)
+  if (task !== 'auto') return shortcut(executionFor(catalog, task))
   // 任务尚未确定时，只展示两种任务的取值范围和默认值都相同的参数。
   const regression = shortcut('regression')
   return Object.fromEntries(Object.entries(shortcut('classification')).filter(([key, field]) =>

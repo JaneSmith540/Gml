@@ -6,6 +6,7 @@ from functools import cached_property
 from ._error import prediction, train as checks
 from ._error.model_options import check_definition, using_definition
 from .ml.registry import ALIASES, models_for
+from .ml.tasks import TRAINING_TASKS
 from .model_options import ModelDefinition
 from .validation import predictions
 from .preprocessing import Prepared, Preprocessor, prepare
@@ -42,6 +43,7 @@ class TrainingResult:
     seed: int = 42
     oof_folds: int = 5
     definition: ModelDefinition | None = None
+    requested_task: str = "auto"
 
     @cached_property
     def fitted(self) -> Fitted:
@@ -64,9 +66,9 @@ class TrainingResult:
         return replace(self, prepared=prepared, model=model)
 
 
-def _checked_spec(name, task, y, *, provider=None):
-    # 不同折的训练数据可能包含不同数量的类别。
-    target_task = checks.check_classes(y, task)
+def _checked_spec(name, task, y, *, provider=None, requested_task=None):
+    # 首次训练核对手选任务。重训时各折可能缺少某类，按该折实际类别检查模型能力。
+    target_task = checks.check_classes(y, task, requested_task)
     spec = models_for(("tabular",)).get(name)
     checks.check_algorithm(name, spec, task, target_task, provider=provider)
     return spec
@@ -98,18 +100,28 @@ def train(
     else:
         prepared = prepare(data, target=target, exclude=exclude)
     y = checks.check_labels(prepared)
+    requested_task = task
+    task = TRAINING_TASKS.get(task, task)
     if task == "auto" and getattr(prepared.data, "target", "") == prepared.target:
         task = getattr(prepared.data, "task", "auto")
     task = task_for(y, task)
     # 快捷名称只在首次训练时解析一次。逐折训练始终使用同一个注册项。
     model_id = ALIASES[task].get(algorithm, algorithm)
     with using_definition(definition):
-        spec = _checked_spec(model_id, task, y)
+        spec = _checked_spec(model_id, task, y, requested_task=requested_task)
         with checks.fitting(model_id):
             model = spec.execution.create(
                 spec, algorithm=algorithm, seed=seed, max_depth=max_depth, kwargs=kwargs
             )
             model = spec.execution.fit(model, prepared.train, y)
     return TrainingResult(
-        prepared, model, task, model_id, spec.provider, seed, oof_folds, definition
+        prepared,
+        model,
+        task,
+        model_id,
+        spec.provider,
+        seed=seed,
+        oof_folds=oof_folds,
+        definition=definition,
+        requested_task=requested_task,
     )

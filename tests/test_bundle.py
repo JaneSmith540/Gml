@@ -256,6 +256,7 @@ def execute(data):
                 "fit": {
                     "type": "table.Fit@1",
                     "inputs": {"data": "prep", "definition": "tree"},
+                    "params": {"task": "multiclass"},
                 },
                 "report": {
                     "type": "table.Evaluate@1",

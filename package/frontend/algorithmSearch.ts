@@ -9,6 +9,7 @@ export type SearchModel = {
 }
 
 export type SearchCatalog = {
+  execution: Record<string, string | null>
   tasks: Record<string, string>
   modalities: Record<string, string>
   providers: Record<string, string>
@@ -30,11 +31,14 @@ export function searchAlgorithms(
   const needle = normalize(query)
   if (!needle) return keys
   const words = query.trim().split(/\s+/).map(normalize)
-  // 只有已接入的任务才用作筛选词。例如 quantile 仍能找到 QuantileRegressor。
+  // 从完整目录识别已接入的任务。即使已限定分类，「回归」也不能搜出逻辑回归。
   const taskWords = new Map<string, string>()
-  for (const task of new Set(Object.values(models).flatMap(model => [model.task, ...model.tasks]))) {
-    taskWords.set(normalize(task), task)
-    taskWords.set(normalize(catalog.tasks[task]), task)
+  for (const [key, execution] of Object.entries(catalog.execution)) {
+    if (!execution) continue
+    for (const task of [key, execution]) {
+      taskWords.set(normalize(task), task)
+      taskWords.set(normalize(catalog.tasks[task]), task)
+    }
   }
   const exact: string[] = [], others: string[] = []
   for (const key of keys) {
