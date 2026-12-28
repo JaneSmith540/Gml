@@ -38,5 +38,21 @@ class ModelSpec:
 @dataclass(frozen=True)
 class TaskSpec:
     label: str
-    # 已接入的任务指向现有执行方式。空值只供浏览，不能用于训练。
+    # 表格训练使用的执行方式。同名任务在其他场景下需要另行接入。
     execution: str | None = None
+
+
+@dataclass(frozen=True)
+class TaskDetails:
+    """同一任务在不同场景下可以有不同的输入、参数和输出。"""
+
+    example: str
+    inputs: str
+    parameters: str
+    outputs: str
+
+
+@dataclass(frozen=True)
+class SceneSpec:
+    label: str
+    tasks: dict[str, TaskDetails]

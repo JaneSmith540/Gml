@@ -30,7 +30,7 @@ SPEC = {
             "default": "",
             "help": "输入原表时填写。已接入处理后的特征时，在「处理特征」中选列。",
         },
-        "task": task_field(),
+        "task": task_field(training=True),
         **DEFINE["params"],
         "oof_folds": {
             "kind": "int",

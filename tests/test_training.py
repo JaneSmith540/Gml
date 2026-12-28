@@ -2,12 +2,16 @@
 
 from dataclasses import replace
 from importlib.util import find_spec
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from package.runtime.engine import run
+from package.nodes.train.preview import summary
+from package.runtime.artifacts import load_model, save_model
+from package.runtime.engine import WorkflowSession, run
+from package.runtime.python_view import generate_python, parse_python
 from package.shared._error import NodeError
 
 
@@ -21,6 +25,74 @@ def _training_graph(dataset, **params):
 
 @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
 class TrainingFlowTests(unittest.TestCase):
+    def test_binary_keeps_classification_predictions_and_model_archive(self):
+        graph = _training_graph(
+            "load_breast_cancer", task="binary", algorithm="tree", oof_folds=3
+        )
+        restored = parse_python(generate_python(json.loads(json.dumps(graph))))
+        self.assertEqual(restored, graph)
+        result = run(restored, target="fit")
+        self.assertIn("二分类", summary(result))
+        self.assertEqual(result.model_id, "DecisionTreeClassifier")
+        self.assertEqual(result.predictions.task, "classification")
+        self.assertEqual(result.predictions["折号"].n_unique(), 3)
+        with TemporaryDirectory() as folder:
+            saved = save_model(result.fitted, directory=folder)
+            self.assertEqual(load_model(saved).task, "classification")
+
+    def test_linked_multiclass_keeps_rolling_folds_and_scores(self):
+        from tests.test_cross_validation import workflow
+
+        graph = workflow(
+            {"type": "dataset.File@1", "params": {"file": "样本.csv"}},
+            method="time_rolling_window",
+            folds=3,
+            fold=2,
+            target="类别",
+            task="regression",
+        )
+        nodes = graph["nodes"]
+        nodes["tree"] = {"type": "model.Define@1", "params": {"algorithm": "tree"}}
+        nodes["fit"]["inputs"]["definition"] = "tree"
+        nodes["fit"]["params"]["task"] = "multiclass"
+        nodes["predict"]["inputs"]["data"] = "fit.predictions"
+        restored = parse_python(generate_python(graph))
+        self.assertEqual(restored, graph)
+        with TemporaryDirectory() as folder:
+            # 首折只有两类，当前查看的第二折才出现第三类。
+            labels = [0, 1, 0, 1, 0, 2, 1, 0, 1, 0, 1]
+            (Path(folder) / "样本.csv").write_text(
+                "时刻,类别\n" + "".join(f"{i},{v}\n" for i, v in enumerate(labels)),
+                encoding="utf-8",
+            )
+            session = WorkflowSession(directory=folder)
+            model = session.run(restored, target="fit")
+            self.assertIn("多分类", summary(model))
+            self.assertEqual(model.model_id, "DecisionTreeClassifier")
+            self.assertEqual(model.predictions["原行号"].to_list(), list(range(6, 12)))
+            self.assertEqual(model.predictions["折号"].to_list(), [1, 1, 2, 2, 3, 3])
+            report = session.run(restored, target="report")
+            self.assertEqual(report.task, "classification")
+            self.assertIn("accuracy", report.metrics)
+            self.assertEqual(report.folds.height, 3)
+
+    def test_invalid_task_or_class_count_points_to_task(self):
+        for dataset, task, message in (
+            ("load_iris", "binary", "二分类.*当前有 3 个"),
+            ("load_breast_cancer", "multiclass", "多分类.*当前有 2 个"),
+            ("load_iris", "forecasting", "暂不支持时间序列预测"),
+            ("load_iris", "quantile", "暂不支持分位数回归"),
+            ("load_iris", "unknown", "无法识别"),
+        ):
+            with (
+                self.subTest(task=task),
+                self.assertRaisesRegex(NodeError, message) as caught,
+            ):
+                run(_training_graph(dataset, task=task), target="fit")
+            self.assertEqual(
+                (caught.exception.node_id, caught.exception.field), ("fit", "task")
+            )
+
     def test_train_keeps_the_task_selected_at_the_split(self):
         nodes = {
             "raw": {"type": "dataset.File@1", "params": {"file": "样本.csv"}},
@@ -101,13 +173,15 @@ class TrainingFlowTests(unittest.TestCase):
         spec = replace(models_for(("tabular",))[name], tasks=("binary",))
         graph = _training_graph("load_iris", algorithm=name)
         with patch("package.shared.training.models_for", return_value={name: spec}):
-            with self.assertRaisesRegex(NodeError, "多分类") as caught:
-                run(graph, target="fit")
+            for task in ("auto", "multiclass"):
+                graph["nodes"]["fit"]["params"]["task"] = task
+                with self.assertRaisesRegex(NodeError, "多分类") as caught:
+                    run(graph, target="fit")
+                self.assertEqual(caught.exception.field, "algorithm")
             data = pl.DataFrame({"x": [1, 2, 3], "y": [0, 1, 2]})
             two = train(data.head(2), target="y", task="classification", algorithm=name)
             with self.assertRaisesRegex(GmlError, "多分类"):
                 two.refit(data, data.head(1))
-        self.assertEqual(caught.exception.field, "algorithm")
 
     def test_unknown_or_incompatible_algorithm_points_to_train_node(self):
         for name in ("MissingClassifier", "Ridge"):

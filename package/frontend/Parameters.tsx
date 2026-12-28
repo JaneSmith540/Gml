@@ -4,7 +4,8 @@ import { AlgorithmPicker } from './AlgorithmPicker'
 import { ColumnPicker, ColumnSelect, columnMode, targetContext, useColumns, type ColumnInput } from './ColumnPicker'
 import { FilePicker } from './FilePicker'
 import { ModelParameters } from './ModelParameters'
-import { modelContext, modelFields, type ModelCatalog } from './modelFields'
+import { TaskPicker, type TaskScene } from './TaskPicker'
+import { executionFor, modelContext, modelFields, type ModelCatalog } from './modelFields'
 import { mirrorKind } from './objectRefs'
 import { canUpload } from './runtime'
 import type { Start } from './starter'
@@ -21,7 +22,7 @@ type Props = {
   change: (patch: Partial<Block>) => void
 }
 
-type Field = Param & ModelCatalog & { min?: number; max?: number; placeholder?: string }
+type Field = Param & ModelCatalog & { min?: number; max?: number; placeholder?: string; scenes?: TaskScene[] }
 
 function readValue(text: string, field: Field) {
   if (field.kind === 'kwargs') {
@@ -72,6 +73,9 @@ function Parameter({ id, dataset, field, value, save, picker, task }: FieldProps
     },
   }
 
+  if (field.scenes?.length) {
+    return <TaskPicker {...field} scenes={field.scenes} id={id} value={text} save={save} />
+  }
   let control
   if (kind === 'file' && canUpload) {
     control = <FilePicker key={text} id={id} name={text} save={save} />
@@ -151,7 +155,8 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
     }
     // 不把上个算法的专用选项传给新模型，整次切换可一次撤销。
     if (editable && name === 'algorithm' && value !== algorithm) delete params.kwargs
-    if (name === 'task' && shortcut && task !== 'auto' && structured && params.kwargs) {
+    if (name === 'task' && shortcut && task !== 'auto' && structured && params.kwargs &&
+        executionFor(algorithmField, task) !== executionFor(algorithmField, String(value))) {
       // 常用选项随任务更换模型，保留两种模型通用的设置。
       const common = modelFields(algorithmField, algorithm, 'auto')
       params.kwargs = Object.fromEntries(Object.entries(options).filter(([key]) =>

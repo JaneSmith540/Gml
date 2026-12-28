@@ -1,23 +1,24 @@
 import { Check, ChevronDown, Search, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Param } from './workflow.ts'
-import { searchAlgorithms } from './algorithmSearch'
-import type { AlgorithmCatalog, Estimator } from './modelFields'
+import { searchAlgorithms, type SearchCatalog } from './algorithmSearch'
+import { algorithmOptions, taskConflict, type Estimator, type ModelCatalog } from './modelFields'
 import './algorithm-picker.css'
 
-type Props = Param & {
+type Props = Param & ModelCatalog & {
   id: string
   value: string
   task: string
   estimators: Record<string, Estimator>
-  searchCatalog: AlgorithmCatalog
+  searchCatalog: SearchCatalog
   save: (value: string) => void
 }
 
 // 同一页面的训练拼图共享最近使用记录，不写进工作流。
 let recent: string[] = []
 
-function Choices({ id, value, task, estimators, searchCatalog, options, optionLabels = {}, save }: Props) {
+function Choices(props: Props) {
+  const { id, value, task, searchCatalog, optionLabels = {}, save } = props
   const input = useRef<HTMLInputElement>(null)
   const [filter, setFilter] = useState('')
   const [family, setFamily] = useState('')
@@ -25,17 +26,17 @@ function Choices({ id, value, task, estimators, searchCatalog, options, optionLa
   const [index, highlight] = useState<number>()
   const { modalities, tasks, providers, execution } = searchCatalog
   // 固定的预测任务限制可用算法，面板里的筛选只在打开期间生效。
-  const models = Object.values(estimators).filter(model => task === 'auto' || task === model.task)
+  const { estimators, options } = algorithmOptions(props, task)
+  const models = Object.values(estimators)
   const inputs = new Set(models.flatMap(model => model.modalities))
   const defaultInput = inputs.size === 1 ? [...inputs][0] : ''
   const [modality, setModality] = useState(defaultInput)
   const [provider, setProvider] = useState('')
   const types = Object.keys(execution).filter(key => execution[key] && models.some(model => model.tasks.includes(key)))
-  const available = (options ?? []).filter(key => {
+  const available = options.filter(key => {
     const model = estimators[key]
     if (!model) return !filter && !provider && inputs.size === 1
-    return (task === 'auto' || model.task === task) &&
-      (!modality || model.modalities.includes(modality)) &&
+    return (!modality || model.modalities.includes(modality)) &&
       (!provider || provider === model.provider) &&
       (!filter || model.tasks.includes(filter))
   })
@@ -91,7 +92,7 @@ function Choices({ id, value, task, estimators, searchCatalog, options, optionLa
     <div className="algorithm-search">
       <Search aria-hidden="true" />
       <input autoFocus ref={input} role="combobox" aria-label="搜索算法" autoComplete="off" spellCheck={false}
-        placeholder="搜索算法、类别或模型库，例如 sklearn 多分类 rf" value={query}
+        placeholder={`搜索算法、类别或模型库，例如 sklearn ${tasks[task] ?? '多分类'} rf`} value={query}
         aria-expanded="true" aria-autocomplete="list" aria-controls={id + '-list'}
         aria-activedescendant={active ? id + '-' + active : undefined}
         onChange={e => browse('', e.target.value)}
@@ -159,6 +160,7 @@ export function AlgorithmPicker(props: Props) {
   const menu = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const selected = estimators[value]
+  const conflict = taskConflict(props, value, task)
   function choose(key: string) {
     if (estimators[key]) recent = [key, ...recent.filter(item => item !== key)].slice(0, 3)
     menu.current?.hidePopover()
@@ -173,7 +175,6 @@ export function AlgorithmPicker(props: Props) {
       {open && <Choices {...props} save={choose} />}
     </div>
     {selected && <small>{selected.tasks.map(key => tasks[key]).join(' · ')} · {value}</small>}
-    {selected && task !== 'auto' && task !== selected.task &&
-      <small role="alert">当前算法仅适用于{tasks[selected.task]}任务，请更换算法或预测任务。</small>}
+    {conflict && <small role="alert">当前算法仅适用于{conflict}任务，请更换算法或预测任务。</small>}
   </>
 }

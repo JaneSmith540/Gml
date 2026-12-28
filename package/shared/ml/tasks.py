@@ -1,6 +1,6 @@
-"""区分工作流的任务选项和算法面板中可搜索的任务。"""
+"""按学习场景介绍任务，区分可训练的任务和仅供浏览的任务。"""
 
-from .specs import TaskSpec
+from .specs import SceneSpec, TaskDetails, TaskSpec
 
 # 旧工作流和模型存档继续使用这两个任务名。auto 是选择方式。
 EXECUTION_LABELS = {"classification": "分类", "regression": "回归"}
@@ -11,6 +11,8 @@ LEARNING_MODES = {
     "semi_supervised": "半监督学习",
     "self_supervised": "自监督学习",
     "reinforcement": "强化学习",
+    "few_shot": "少样本学习",
+    "zero_shot": "零样本学习",
 }
 
 TASKS = {
@@ -34,14 +36,196 @@ TASKS = {
     "ranking": TaskSpec("排序"),
 }
 
+# 学习场景用于浏览任务。模型实际需要的输入组合仍由模型声明。
+SCENES = {
+    "tabular": SceneSpec(
+        "表格学习",
+        {
+            "binary": TaskDetails(
+                "根据邮件长度和链接数量，判断一封邮件是不是垃圾邮件。",
+                "表格或已处理的特征，目标列恰好有两个类别",
+                "目标列、算法和模型参数",
+                "分类模型和预测表。模型支持时，预测表还包含各类别的概率。",
+            ),
+            "multiclass": TaskDetails(
+                "根据花瓣和花萼的尺寸，判断一朵鸢尾花属于三个品种中的哪一种。",
+                "表格或已处理的特征，目标列至少有三个类别",
+                "目标列、算法和模型参数",
+                "分类模型和预测表。模型支持时，预测表还包含各类别的概率。",
+            ),
+            "regression": TaskDetails(
+                "根据房屋面积、楼层和房龄预测房价。",
+                "表格或已处理的特征，目标列为数值列",
+                "目标列、算法和模型参数",
+                "回归模型和每行的数值预测",
+            ),
+            "quantile": TaskDetails(
+                "估计同一路线的配送时间中位数和第 90 百分位数。",
+                "表格和一个数值目标列",
+                "目标列和分位数，如 0.1、0.5、0.9",
+                "每行在各分位数上的预测值",
+            ),
+            "multilabel": TaskDetails(
+                "根据购买记录，为同一位顾客标出多个感兴趣的商品类别。",
+                "表格，每行可以同时有多个标签",
+                "标签列和判定阈值",
+                "每行命中的标签集合",
+            ),
+            "multioutput": TaskDetails(
+                "根据户型和朝向，同时预测一栋楼的供暖和制冷能耗。",
+                "表格和多个数值目标列",
+                "目标列列表",
+                "每行各个目标的数值预测",
+            ),
+        },
+    ),
+    "time_series": SceneSpec(
+        "时间序列",
+        {
+            "forecasting": TaskDetails(
+                "用过去一年的销量预测每家门店未来 7 天的销量。",
+                "单条或多条序列的时间列和目标列，可含协变量。多条序列还需标识列。",
+                "预测步数、时间间隔和可选的预测分位数",
+                "每条序列未来各步的点预测或概率预测",
+            ),
+        },
+    ),
+    "multimodal": SceneSpec(
+        "多模态学习",
+        {
+            "classification": TaskDetails(
+                "根据商品图片和描述判断商品类别。",
+                "文本、图像等输入及类别标签",
+                "输入列和标签列",
+                "每个样本的预测类别",
+            ),
+            "regression": TaskDetails(
+                "根据二手车照片和卖家描述估算成交价。",
+                "文本、图像等输入及数值目标",
+                "输入列和目标列",
+                "每个样本的预测数值",
+            ),
+            "detection": TaskDetails(
+                "在路口照片中框出每一辆汽车和每一位行人。",
+                "图像、物体类别和位置标注",
+                "类别列表和置信度阈值",
+                "图中各物体的边界框、类别和置信度",
+            ),
+            "segmentation": TaskDetails(
+                "在航拍图中逐像素标出道路和建筑物。",
+                "图像和逐像素标注的掩码",
+                "类别列表和掩码编码方式",
+                "每个像素的预测类别",
+            ),
+            "ner": TaskDetails(
+                "从一篇报道中找出人名、地名和机构名。",
+                "文本、实体的起止位置和类型标注",
+                "实体类型列表",
+                "识别出的实体、位置和类型",
+            ),
+            "matching": TaskDetails(
+                "判断一张商品图片与一段商品描述是否相符。",
+                "成对的文本或图像，如一张图片和一段描述",
+                "配对列和匹配阈值",
+                "每对样本的相似度或匹配结果",
+            ),
+            "retrieval": TaskDetails(
+                "输入一句描述，从图库中找出最符合描述的图片。",
+                "查询内容和候选文本或图像",
+                "返回结果的数量和相似度算法",
+                "按相关性排序的候选结果",
+            ),
+            "extraction": TaskDetails(
+                "把每段录音转换为一组数字，供后续聚类使用。",
+                "文本、图像、音频、视频或文档等输入",
+                "输入列和编码模型",
+                "每个样本的特征向量",
+            ),
+        },
+    ),
+    "extension": SceneSpec(
+        "扩展任务",
+        {
+            "clustering": TaskDetails(
+                "按消费习惯把顾客分成几组。",
+                "样本的特征表",
+                "聚类算法及其参数，如簇数",
+                "每个样本所属的簇",
+            ),
+            "reduction": TaskDetails(
+                "把上百个特征压缩到二维，在散点图中观察样本分布。",
+                "高维特征表",
+                "目标维数",
+                "降维后的特征表",
+            ),
+            "anomaly_detection": TaskDetails(
+                "从设备运行记录中找出异常读数。",
+                "待检查的样本特征",
+                "异常判定阈值",
+                "每个样本的异常分数或异常标记",
+            ),
+            "density_estimation": TaskDetails(
+                "根据历史配送记录估计配送时长的概率密度曲线。",
+                "样本的数值特征",
+                "估计方法及其参数，如核密度估计的带宽",
+                "各采样点的概率密度",
+            ),
+            "ranking": TaskDetails(
+                "按相关性排列每次搜索返回的商品。",
+                "按查询分组的候选项、特征和相关性标注",
+                "分组列和相关性列",
+                "各组内候选项的得分和顺序",
+            ),
+        },
+    ),
+}
 
-def task_field():
-    """划分、训练和评估各持有一份可独立编辑的参数声明。"""
-    labels = {"auto": "自动判断", **EXECUTION_LABELS}
+# 「训练模型」只支持表格场景下已接入的具体任务和原有快捷选项。
+TRAINING_TASKS = {
+    key: TASKS[key].execution
+    for key in SCENES["tabular"].tasks
+    if TASKS[key].execution is not None
+}
+
+
+def _scene_task(scene: str, key: str, details: TaskDetails):
+    # 指标校验也要读取任务名，构建训练面板时再加载指标。
+    from .metrics import METRICS, metric_keys
+
+    # 多模态学习也有回归任务，但不能交给表格模型运行。
+    execution = TRAINING_TASKS.get(key) if scene == "tabular" else None
+    metrics = metric_keys(execution) if execution else ()
     return {
-        "kind": "choice",
-        "label": "预测任务",
-        "default": "auto",
-        "options": list(labels),
-        "optionLabels": labels,
+        "id": key,
+        "label": TASKS[key].label if key in TASKS else EXECUTION_LABELS[key],
+        "available": execution is not None,
+        "execution": execution,
+        "example": details.example,
+        "inputs": details.inputs,
+        "parameters": details.parameters,
+        "outputs": details.outputs,
+        "metrics": [METRICS[m].label for m in metrics],
     }
+
+
+def task_field(*, training: bool = False):
+    """只有「训练模型」选择具体任务。划分和评估沿用通用任务名。"""
+    labels = {"auto": "自动判断"}
+    field = {"kind": "choice", "label": "预测任务", "default": "auto"}
+    if training:
+        labels["classification"] = EXECUTION_LABELS["classification"]
+        labels.update({key: TASKS[key].label for key in TRAINING_TASKS})
+        field["scenes"] = [
+            {
+                "id": scene,
+                "label": spec.label,
+                "tasks": [
+                    _scene_task(scene, key, details)
+                    for key, details in spec.tasks.items()
+                ],
+            }
+            for scene, spec in SCENES.items()
+        ]
+    else:
+        labels.update(EXECUTION_LABELS)
+    return {**field, "options": list(labels), "optionLabels": labels}

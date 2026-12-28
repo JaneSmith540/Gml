@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { searchAlgorithms } from './algorithmSearch.ts'
+import { algorithmOptions, modelFields, taskConflict } from './modelFields.ts'
 
 const catalog = {
+  execution: { binary: 'classification', multiclass: 'classification', regression: 'regression', quantile: null },
   tasks: { classification: '分类', regression: '回归', binary: '二分类', multiclass: '多分类', quantile: '分位数回归' },
   modalities: { tabular: '表格' },
   providers: { sklearn: 'scikit-learn' },
@@ -26,6 +28,34 @@ const models = {
   LogisticRegression: { ...classifier, aliases: ['lr'], group: '线性模型' },
 }
 const search = (query, keys = Object.keys(labels)) => searchAlgorithms(keys, query, labels, models, catalog)
+
+test('固定细分任务后，搜索、任务标签和常用选项都遵守模型的支持范围', () => {
+  const binary = { ...classifier, tasks: ['binary'], fields: { n_estimators: { default: 10 } } }
+  const field = {
+    options: Object.keys(labels),
+    estimators: { ...models, RandomForestClassifier: binary },
+    searchCatalog: catalog,
+    shortcuts: { classification: { forest: 'RandomForestClassifier' }, regression: { forest: 'RandomForestRegressor' } },
+  }
+  const { options, estimators } = algorithmOptions(field, 'multiclass')
+  assert.deepEqual(options, ['KNeighborsClassifier', 'LogisticRegression'])
+  assert.deepEqual(estimators.LogisticRegression.tasks, ['multiclass'])
+  assert.deepEqual(searchAlgorithms(options, '二分类', labels, estimators, catalog), [])
+  assert.deepEqual(searchAlgorithms(options, '回归', labels, estimators, catalog), [])
+  assert.deepEqual(searchAlgorithms(options, '逻辑回归', labels, estimators, catalog), ['LogisticRegression'])
+  assert.deepEqual(searchAlgorithms(options, '多分类 lr', labels, estimators, catalog), ['LogisticRegression'])
+  for (const name of ['forest', 'RandomForestClassifier']) {
+    assert.equal(taskConflict(field, name, 'multiclass'), '二分类')
+    assert.deepEqual(modelFields(field, name, 'multiclass'), {})
+    for (const task of ['classification', 'binary']) {
+      assert.ok(algorithmOptions(field, task).options.includes(name))
+      assert.equal(taskConflict(field, name, task), undefined)
+      assert.deepEqual(modelFields(field, name, task), binary.fields)
+    }
+  }
+  assert.deepEqual(algorithmOptions(field, 'auto').estimators, field.estimators)
+  assert.deepEqual(field.estimators.LogisticRegression.tasks, ['binary', 'multiclass'])
+})
 
 test('保留快捷项，优先显示完整匹配，忽略大小写、空格、下划线和连字符', () => {
   assert.deepEqual(search('随机 森林'), ['forest', 'RandomForestClassifier', 'RandomForestRegressor'])

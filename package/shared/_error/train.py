@@ -2,16 +2,25 @@
 
 from contextlib import contextmanager
 
-from ..ml.tasks import EXECUTION_LABELS, TASKS
+from ..ml.tasks import EXECUTION_LABELS, TASKS, TRAINING_TASKS
 from .base import GmlError
 from .parameters import check_integer
-from .tasks import check_task
 
 
 # 这几项需要另一个估计器或特殊对象，不能由参数表单提供。
 UNSUPPORTED_ARGUMENTS = frozenset(
     {"estimator", "regressor", "transformer", "solver_options"}
 )
+
+
+def _check_training_task(task):
+    if task in ("auto", *EXECUTION_LABELS, *TRAINING_TASKS):
+        return
+    if isinstance(task, str) and task in TASKS:
+        message = f"「训练模型」暂不支持{TASKS[task].label}。请重新选择「预测任务」。"
+    else:
+        message = "无法识别「预测任务」。请选择自动判断、分类、二分类、多分类或回归。"
+    raise GmlError("INVALID_TASK", message, field="task")
 
 
 def check_options(algorithm, seed, max_depth, task, target, kwargs):
@@ -23,7 +32,7 @@ def check_options(algorithm, seed, max_depth, task, target, kwargs):
         )
     check_integer("seed", seed, "随机种子", 0, 2**32 - 1)
     check_integer("max_depth", max_depth, "树的最大深度", 1)
-    check_task(task)
+    _check_training_task(task)
     if not isinstance(target, str):
         raise GmlError("INVALID_TARGET_COLUMN", "请填写要预测的列名。", field="target")
     if not isinstance(kwargs, dict) or not all(
@@ -75,10 +84,20 @@ def check_labels(prepared):
     return prepared.data[prepared.target]
 
 
-def check_classes(y, task):
+def check_classes(y, task, requested_task=None):
     if task != "classification":
         return task
     count = y.n_unique()
+    if (requested_task == "binary" and count != 2) or (
+        requested_task == "multiclass" and count < 3
+    ):
+        expected = "恰好有 2 个" if requested_task == "binary" else "至少有 3 个"
+        raise GmlError(
+            "TASK_CLASS_MISMATCH",
+            f"{TASKS[requested_task].label}要求训练目标{expected}类别，当前有 {count} 个。"
+            "请检查「预测任务」和目标列。",
+            field="task",
+        )
     if count < 2:
         raise GmlError(
             "ONLY_ONE_CLASS",
