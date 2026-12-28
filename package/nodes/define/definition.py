@@ -62,6 +62,7 @@ def algorithm_field():
             "provider": model.provider,
             "learningMode": model.learning_mode,
             "group": model.group,
+            "requirement": model.requirement,
             "aliases": list(model.aliases),
             "maxDepth": "max_depth" in model.parameters,
             "fields": model.execution.fields(model),

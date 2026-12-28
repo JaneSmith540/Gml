@@ -33,6 +33,7 @@ class ModelSpec:
     learning_mode: str
     modalities: tuple[str, ...]  # 同时需要的输入，例如图像和文本
     tasks: tuple[str, ...]  # 可分别完成的任务，例如二分类或多分类
+    requirement: str = ""  # 模型对处理后的特征或目标列的额外要求
 
 
 @dataclass(frozen=True)

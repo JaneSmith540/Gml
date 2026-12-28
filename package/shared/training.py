@@ -24,11 +24,16 @@ class Fitted:
     model_id: str | None = None
     provider: str | None = None
 
+    def prediction_features(self, frame):
+        """直接预测和生成预测表都要检查新数据经过转换后的特征。"""
+        features = self.preprocessor.transform(frame).to_numpy()
+        checks.check_features(self.provider, self.model, features)
+        return features
+
     def predict(self, frame):
         prediction.check_inputs(frame, self, "")
         with prediction.predicting():
-            features = self.preprocessor.transform(frame)
-            return self.model.predict(features.to_numpy())
+            return self.model.predict(self.prediction_features(frame))
 
 
 @dataclass(eq=False)

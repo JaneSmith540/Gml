@@ -7,6 +7,16 @@ from .base import GmlError
 from .parameters import check_integer
 
 
+# 只开放已明确输入条件的模型。算法目录和运行错误共用同一份说明。
+FEATURE_REQUIREMENTS = dict.fromkeys(
+    ("MultinomialNB", "ComplementNB"),
+    "处理后的特征必须非负。请在「处理特征」中关闭「标准化数值」，并检查原始数据是否有负数。",
+)
+TARGET_REQUIREMENTS = {
+    "GammaRegressor": "目标列中的值必须都大于 0。",
+    "PoissonRegressor": "目标列中的值必须非负，且至少有一个正数。",
+}
+
 # 这几项需要另一个估计器或特殊对象，不能由参数表单提供。
 UNSUPPORTED_ARGUMENTS = frozenset(
     {"estimator", "regressor", "transformer", "solver_options"}
@@ -105,6 +115,26 @@ def check_classes(y, task, requested_task=None):
             port="data",
         )
     return "binary" if count == 2 else "multiclass"
+
+
+def check_features(provider, model, x):
+    # 同一模型可以用不同的名称登记，输入限制取决于模型本身。
+    name = type(model).__name__
+    if provider == "sklearn" and name in FEATURE_REQUIREMENTS and x.min() < 0:
+        raise GmlError(
+            "NEGATIVE_FEATURES", f"「{name}」{FEATURE_REQUIREMENTS[name]}", port="data"
+        )
+
+
+def check_target_range(model, y):
+    name = type(model).__name__
+    if name == "GammaRegressor" and y.min() <= 0:
+        code = "NON_POSITIVE_TARGET"
+    elif name == "PoissonRegressor" and (y.min() < 0 or y.max() <= 0):
+        code = "INVALID_POISSON_TARGET"
+    else:
+        return
+    raise GmlError(code, f"「{name}」{TARGET_REQUIREMENTS[name]}", field="target")
 
 
 def check_supported_argument(key):

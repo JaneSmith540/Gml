@@ -3,8 +3,8 @@
 from functools import cache
 from inspect import Parameter, signature
 
+from ..._error import train as checks
 from ..._error.node import importing_sklearn
-from ..._error.train import UNSUPPORTED_ARGUMENTS, check_kwargs
 from ..specs import ModelSpec
 from .sklearn_fields import parameter_fields
 
@@ -26,11 +26,14 @@ class SklearnExecution:
         if algorithm == "linear" and spec.task == "classification":
             options["max_iter"] = LINEAR_ITERATIONS
         model = spec.cls(**options)
-        check_kwargs(model, kwargs)
+        checks.check_kwargs(model, kwargs)
         return model.set_params(**kwargs)
 
     def fit(self, model, x, y):
-        return model.fit(x.to_numpy(), y.to_numpy())
+        features = x.to_numpy()
+        checks.check_features("sklearn", model, features)
+        checks.check_target_range(model, y)
+        return model.fit(features, y.to_numpy())
 
     def refit(self, model, x, y):
         with importing_sklearn():
@@ -81,11 +84,13 @@ _NAMES = {
     "BayesianRidge": ("贝叶斯岭回归", []),
     "BernoulliNB": ("伯努利朴素贝叶斯", ["bnb"]),
     "Calibrated": ("概率校准", []),
+    "ComplementNB": ("补集朴素贝叶斯", ["cnb"]),
     "DecisionTree": ("决策树", ["dt"]),
     "Dummy": ("基准", []),
     "ElasticNet": ("弹性网络", ["enet"]),
     "ExtraTree": ("极端随机树", []),
     "ExtraTrees": ("极端随机树集成", ["et", "极端随机森林"]),
+    "Gamma": ("伽马", []),
     "GaussianNB": ("高斯朴素贝叶斯", ["gnb"]),
     "GaussianProcess": ("高斯过程", ["gp"]),
     "GradientBoosting": ("梯度提升树", ["gbdt", "gbm"]),
@@ -103,12 +108,14 @@ _NAMES = {
     "LinearSVR": ("线性支持向量回归", ["svm"]),
     "LogisticRegression": ("逻辑回归", ["lr", "logit"]),
     "MLP": ("多层感知机", ["mlp"]),
+    "MultinomialNB": ("多项式朴素贝叶斯", ["mnb"]),
     "NearestCentroid": ("最近质心分类", []),
     "NuSVC": ("ν 支持向量分类", ["svm"]),
     "NuSVR": ("ν 支持向量回归", ["svm"]),
     "OrthogonalMatchingPursuit": ("正交匹配追踪", ["omp"]),
     "Perceptron": ("感知机", []),
     "PLSRegression": ("偏最小二乘回归", ["pls"]),
+    "Poisson": ("泊松", []),
     "QuadraticDiscriminantAnalysis": ("二次判别分析", ["qda"]),
     "Quantile": ("分位数", []),
     "RandomForest": ("随机森林", ["rf"]),
@@ -151,12 +158,16 @@ def estimators() -> dict[str, ModelSpec]:
         if name in _SKIP or any(p.default is Parameter.empty for p in params.values()):
             continue
         tags = get_tags(cls())
-        # 默认标准化会产生负数，回归目标也可以为负。
+        # 特征或目标有取值限制时，必须已有对应的运行检查。
         if (
             tags.input_tags.two_d_array
             and tags.target_tags.single_output
-            and not tags.input_tags.positive_only
-            and not tags.target_tags.positive_only
+            and (
+                not tags.input_tags.positive_only or name in checks.FEATURE_REQUIREMENTS
+            )
+            and (
+                not tags.target_tags.positive_only or name in checks.TARGET_REQUIREMENTS
+            )
             and tags.estimator_type in kinds
             and callable(getattr(cls, "predict", None))
         ):
@@ -171,7 +182,7 @@ def estimators() -> dict[str, ModelSpec]:
                 cls=cls,
                 execution=_EXECUTION,
                 task=task,
-                parameters=frozenset(params) - UNSUPPORTED_ARGUMENTS,
+                parameters=frozenset(params) - checks.UNSUPPORTED_ARGUMENTS,
                 label=label,
                 aliases=tuple(aliases),
                 group=_GROUPS.get(cls.__module__.split(".")[1], "其他"),
@@ -179,5 +190,7 @@ def estimators() -> dict[str, ModelSpec]:
                 learning_mode="supervised",
                 modalities=("tabular",),
                 tasks=tasks,
+                requirement=checks.FEATURE_REQUIREMENTS.get(name)
+                or checks.TARGET_REQUIREMENTS.get(name, ""),
             )
     return models
