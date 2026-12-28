@@ -10,7 +10,9 @@ import polars as pl
 
 from package.runtime.engine import WorkflowSession
 from package.runtime.objects import ObjectStore
+from package.runtime.python_view import generate_python, parse_python
 from package.shared._error import GmlError
+from package.shared.protocol.workflow import decode
 
 _KEY = b"x" * 32
 
@@ -208,6 +210,43 @@ class ObjectStoreTests(unittest.TestCase):
         self.assertEqual(preds.height, 150)
         self.assertEqual(len(self.store.list()), 7)
         self.assertEqual(self.store.list()[-1]["output"], "fit.predictions")
+
+    @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
+    def test_classifier_example_keeps_both_depths_separate_from_builtin(self):
+        path = Path(__file__).resolve().parents[1] / "examples/iris-classifier.gml.json"
+        graph = decode(path.read_bytes())
+        self.assertEqual(parse_python(generate_python(graph), base=graph), graph)
+        nodes = graph["nodes"]
+        nodes["builtin"] = {
+            "type": "table.Fit@1",
+            "inputs": {"data": "split.first"},
+            "params": nodes["define"]["params"].copy(),
+        }
+        session = WorkflowSession()
+        first = session.run_all(graph)
+        self.store.record(graph, session.last_values)
+        table = first["split"].second
+        expected = first["fit"].fitted.predict(table).tolist()
+        self.assertEqual(first["builtin"].fitted.predict(table).tolist(), expected)
+
+        nodes["define"]["params"]["max_depth"] = 8
+        session.run_all(graph)
+        self.assertCountEqual(session.executed, ["define", "fit"])
+        self.store.record(graph, session.last_values)
+
+        reopened = ObjectStore(self.root)
+        models = [item for item in reopened.list() if item["kind"] == "model"]
+        [builtin] = [item for item in models if not item["custom"]]
+        v1, v2 = [item for item in models if item["custom"]]
+        self.assertNotEqual(builtin["family"], v1["family"])
+        self.assertEqual(v1["family"], v2["family"])
+        self.assertEqual((builtin["version"], v1["version"], v2["version"]), (1, 1, 2))
+        self.assertEqual(
+            {item["algorithm"] for item in models}, {"RandomForestClassifier"}
+        )
+        old, new = [reopened.read("model", item["id"]) for item in (v1, v2)]
+        self.assertEqual((old.model.max_depth, new.model.max_depth), (6, 8))
+        self.assertEqual(old.predict(table).tolist(), expected)
 
     @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
     def test_public_model_output_and_shared_definition(self):

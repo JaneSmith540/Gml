@@ -21,7 +21,7 @@ type Props = {
   change: (patch: Partial<Block>) => void
 }
 
-type Field = Param & ModelCatalog & { min?: number; max?: number }
+type Field = Param & ModelCatalog & { min?: number; max?: number; placeholder?: string }
 
 function readValue(text: string, field: Field) {
   if (field.kind === 'kwargs') {
@@ -91,7 +91,7 @@ function Parameter({ id, dataset, field, value, save, picker, task }: FieldProps
   } else if (kind === 'kwargs') {
     control = <textarea {...entry} rows={4} spellCheck={false} />
   } else if (kind === 'int' || kind === 'float') {
-    control = <input {...entry} type="number" min={field.min} max={field.max}
+    control = <input {...entry} type="number" min={field.min} max={field.max} placeholder={field.placeholder}
       step={kind === 'int' ? 1 : 'any'} />
   } else {
     control = <input {...entry} type="text" placeholder={kind === 'file' ? '例如 data.csv' : undefined} />
@@ -140,9 +140,15 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
   const settings = editable && algorithmField ? modelFields(algorithmField, algorithm, task) : {}
   const shortcut = editable && algorithmField?.estimators && !Object.hasOwn(algorithmField.estimators, algorithm)
   const options = block.params?.kwargs ?? {}
+  // 与训练和预览一致。额外参数中的 max_depth 可以是 null，表示不限深度。
+  const jsonDepth = editable && typeof options === 'object' && 'max_depth' in options
   const structured = Object.keys(settings).length && typeof options === 'object' && !Array.isArray(options)
   function save(name: string, value: unknown) {
     const params = { ...block.params, [name]: value }
+    // 修改树深时只移除同名覆盖，保留其余模型参数。公开参数和内部表单共用这次编辑。
+    if (name === 'max_depth' && jsonDepth) {
+      params.kwargs = Object.fromEntries(Object.entries(options).filter(([key]) => key !== 'max_depth'))
+    }
     // 不把上个算法的专用选项传给新模型，整次切换可一次撤销。
     if (editable && name === 'algorithm' && value !== algorithm) delete params.kwargs
     if (name === 'task' && shortcut && task !== 'auto' && structured && params.kwargs) {
@@ -198,8 +204,10 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
       <label title={field.help}>{field.label}</label>
       <ColumnPicker label={field.label} mode={mode} source={columns} value={block.params?.[name]} save={value => save(name, value)} />
     </div>
-    const control = <Parameter key={key} id={inputId} field={field} dataset={dataset}
-      value={block.params?.[name] ?? field.default} task={task}
+    const value = name === 'max_depth' && jsonDepth ? options.max_depth : block.params?.[name] ?? field.default
+    const control = <Parameter key={key} id={inputId} dataset={dataset}
+      field={name === 'max_depth' && jsonDepth && value === null ? { ...field, placeholder: '不限' } : field}
+      value={value} task={task}
       picker={mode === 'pairs' && columns ? { mode, source: columns } : undefined}
       save={value => save(name, value)} />
     if (published || !structured) return control
