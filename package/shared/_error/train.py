@@ -88,15 +88,19 @@ def check_classes(y, task):
     return "binary" if count == 2 else "multiclass"
 
 
+def check_supported_argument(key):
+    if key in UNSUPPORTED_ARGUMENTS:
+        raise GmlError(
+            "UNSUPPORTED_MODEL_ARGUMENT",
+            f"「额外模型参数」不支持指定「{key}」。请移除该参数。",
+            field=f"kwargs.{key}",
+        )
+
+
 def check_kwargs(model, kwargs):
     supported = model.get_params(deep=False)
     for key in kwargs:
-        if key in UNSUPPORTED_ARGUMENTS:
-            raise GmlError(
-                "UNSUPPORTED_MODEL_ARGUMENT",
-                f"「额外模型参数」不支持指定「{key}」。请移除该参数。",
-                field=f"kwargs.{key}",
-            )
+        check_supported_argument(key)
         if key not in supported:
             raise GmlError(
                 "UNKNOWN_MODEL_ARGUMENT",

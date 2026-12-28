@@ -52,7 +52,10 @@ export function caption(block: Block, piece: Piece) {
       ? '切片二占 ' + Number((Number(value('test_size')) * 100).toFixed(3)) + '%'
       : choice('method') + ' · 第 ' + value('fold') + ' / ' + value('folds') + ' 折'
     case 'table.Prepare@1': return '数字填补 · ' + choice('numeric')
-    case 'table.Fit@1': return choice('algorithm') + ' · ' + choice('task')
+    case 'model.Define@1': return choice('algorithm')
+    case 'model.Configure@1': return block.inputs?.definition ? '模型来自 ' + block.inputs.definition : '请连接「选择模型」'
+    case 'table.Fit@1': return (block.inputs?.definition ? '模型来自 ' + block.inputs.definition : choice('algorithm'))
+      + ' · ' + choice('task')
     case 'table.Evaluate@1': return '预测任务 · ' + choice('task')
     case 'table.Profile@1': return '缺失值、不同取值与统计量'
     default: return piece.category

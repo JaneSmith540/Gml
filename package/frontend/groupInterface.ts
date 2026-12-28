@@ -1,5 +1,5 @@
 import { leafIds, parents } from './groups.ts'
-import type { Catalog, GroupInterface, Link, Param, Piece, Workflow } from './workflow.ts'
+import type { Catalog, GroupInterface, Link, Param, Workflow } from './workflow.ts'
 
 export type Choice = {
   key: string
@@ -47,15 +47,13 @@ export function portChoice(
   }
 }
 
-type Available = (graph: Workflow, id: string, piece: Piece) => Record<string, Param>
+type Available = (graph: Workflow, id: string, catalog: Catalog) => Record<string, Param>
 
 export function parameterChoices(graph: Workflow, catalog: Catalog, id: string, available: Available) {
   const result: Choice[] = []
   const parent = parents(graph)
   for (const owner of leafIds(graph, [id])) {
-    const block = graph.nodes[owner]
-    const piece = catalog[block.type]
-    for (const [name, field] of Object.entries(available(graph, owner, piece))) {
+    for (const [name, field] of Object.entries(available(graph, owner, catalog))) {
       const key = owner + '.' + name
       let label: string | undefined = field.label
       for (let layer = parent.get(owner); layer && layer !== id; layer = parent.get(layer)) {

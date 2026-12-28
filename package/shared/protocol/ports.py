@@ -12,6 +12,8 @@ _INPUTS = {
     "Frame": Data("Table", modalities=("tabular",)),
     "Prepared": Data("Prepared", modalities=("tabular",)),
     "Report": Data("Report"),
+    "ConfigurableModel": Model("configure", role="estimator", state="definition"),
+    "ModelDefinition": Model(role="estimator", state="definition"),
     "Fitted": Model("predict", state="ready"),
     "Preprocessor": Model("transform", state="ready"),
 }

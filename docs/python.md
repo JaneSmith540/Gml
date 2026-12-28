@@ -64,6 +64,22 @@ print(edited["nodes"]["head"]["params"])
 - 导入只接受 GML 拼图调用。其他导入、循环、函数定义和动态计算不在转换范围内。
 - 源代码上限为 512 KiB。转出的工作流仍受 256 KiB 和 256 块拼图的限制。
 
+## 复用一份模型定义
+
+在 Python 视图中，`define_model` 选择算法，`configure_model` 设置参数，`fit_table` 训练模型。下面两次训练共用鸢尾花数据和随机森林定义。第一组使用默认参数，第二组将树深上限设为 8。
+
+```python
+from package.runtime import steps as ml
+
+data = ml.sklearn_dataset(dataset="load_iris")
+choice = ml.define_model(algorithm="forest")
+config = ml.configure_model(definition=choice, max_depth=8, seed=42)
+first = ml.fit_table(data=data, definition=choice, target="target")
+second = ml.fit_table(data=data, definition=config, target="target")
+```
+
+接入 `definition` 时，`fit_table` 中原有的 `algorithm`、`max_depth`、`seed` 和 `kwargs` 仍会随画布导出。断开连线后，这些参数才会重新生效。
+
 ## 保留对象引用
 
 Python 视图用 `ml.data_object(object_id=...)` 和 `ml.model_object(object_id=...)` 表示数据镜像和模型镜像。把脚本应用回同一工作台时，镜像仍使用原来的版本。脚本只含对象 ID，不能脱离保存对象的工作台单独执行这些调用。详见[对象栏](canvas.md#用对象栏复用数据和模型)。

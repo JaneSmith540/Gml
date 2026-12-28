@@ -88,9 +88,9 @@ function Setting({ name, field, value, changed, save }: SettingProps) {
   </div>
 }
 
-type Props = { fields: Fields; options: Options; save: (options: Options) => void }
+type Props = { fields: Fields; options: Options; shared: boolean; save: (options: Options) => void }
 
-export function ModelParameters({ fields, options, save }: Props) {
+export function ModelParameters({ fields, options, shared, save }: Props) {
   const [expanded, setExpanded] = useState(false)
   const kernel = options.kernel ?? fields.kernel?.default
   const keys = Object.keys(fields).filter(key => relevant(key, kernel))
@@ -127,7 +127,7 @@ export function ModelParameters({ fields, options, save }: Props) {
     </div>}
     {common.map(render)}
     {!!more.length && <div hidden={!expanded}>{more.map(render)}</div>}
-    {!!edited && <small>切换算法会重置模型参数，可用「撤销」恢复。</small>}
+    {!!edited && <small>{shared ? '切换上游算法会保留参数，请核对设置。' : '切换算法会重置模型参数，可用「撤销」恢复。'}</small>}
     {!!more.length && <button type="button" className="model-toggle" aria-expanded={expanded}
       onClick={() => setExpanded(!expanded)}>
       {expanded ? '收回' : `更多参数（${more.length}）`}<ChevronDown aria-hidden="true" />

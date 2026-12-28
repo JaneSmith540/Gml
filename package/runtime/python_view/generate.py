@@ -3,7 +3,7 @@
 import keyword
 from unicodedata import normalize
 
-from package.nodes.catalog import bind, resolve_inputs
+from package.nodes.catalog import active_params, bind, resolve_inputs
 from package.nodes.custom.definition import check_values
 from package.nodes.mirror.definition import MIRROR_KINDS
 from package.shared._error.mirror import check_id
@@ -71,7 +71,7 @@ def generate_python(graph: dict) -> str:
             params = node.get("params", {})
             custom = node["type"].startswith("custom.")
             validate = check_values if custom else check_parameters
-            validate(params, spec["params"])
+            validate(active_params(node), spec["params"])
             if node["type"] in MIRROR_KINDS:
                 check_id(params.get("object_id"))
             for name, value in params.items():

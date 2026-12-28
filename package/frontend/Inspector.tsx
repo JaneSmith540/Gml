@@ -98,7 +98,7 @@ export function Inspector({ mirror, duplicate, select, workspace, catalog, graph
           </div>)}
       </details>}
       {mirror ?? (Object.keys(piece.params).length > 0 && <div className="controls">
-        <Parameters select={select} id={id} graph={graph} piece={piece} change={change}
+        <Parameters select={select} id={id} graph={graph} catalog={catalog} change={change}
           workspace={run ? workspace : undefined} busy={busy} />
       </div>)}
       <details className="fold outgoing">
