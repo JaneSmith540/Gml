@@ -3,6 +3,7 @@ import type { Block, Param, Piece } from './workflow'
 
 export type Estimator = SearchModel & {
   maxDepth: boolean
+  requirement?: string
   fields: Fields
 }
 

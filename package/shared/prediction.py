@@ -23,7 +23,7 @@ def predict_rows(data: pl.DataFrame, model, *, id_column="") -> pl.DataFrame:
         ids = pl.int_range(1, data.height + 1, eager=True)
 
     with checks.predicting():
-        x = model.preprocessor.transform(data).to_numpy()
+        x = model.prediction_features(data)
         columns = {id_column or "原行号": ids, "预测值": estimator.predict(x)}
         if len(labels):
             probabilities = proba(x)

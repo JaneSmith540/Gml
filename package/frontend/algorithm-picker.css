@@ -35,6 +35,7 @@
 .algorithm-list [role=option] { padding: 8px 10px; cursor: pointer; border-radius: 6px }
 .algorithm-list [role=option] > div { flex: 1; min-width: 0; overflow-wrap: anywhere }
 .algorithm-list [aria-selected=true], .algorithm-list .classification { color: var(--accent) }
+.model-requirement { color: #f4c273 }
 .algorithm-list .regression { color: #9abfea }
 .algorithm-list svg { width: 16px }
 .algorithm-list .active, .algorithm-list [role=option]:hover { background: var(--surface) }
