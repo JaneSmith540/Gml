@@ -140,7 +140,11 @@ function Choices(props: Props) {
           <div className="algorithm-group">{group}{query.trim() && ' · ' + items.length}</div>
           {items.map(key => <div key={key} id={id + '-' + key} role="option" aria-selected={key === value}
             className={key === active ? 'active' : ''} onClick={() => save(key)}>
-            <div>{optionLabels[key] ?? key}{estimators[key] && <small>{key}</small>}</div>
+            <div>
+              {optionLabels[key] ?? key}
+              {estimators[key] && <small>{key}</small>}
+              {estimators[key]?.requirement && <small className="model-requirement">{estimators[key].requirement}</small>}
+            </div>
             {key === value && <Check aria-label="已选" />}
             <small className={estimators[key]?.task}>{estimators[key] ? estimators[key].tasks.map(t => tasks[t]).join(' · ') : '随任务切换'}</small>
           </div>)}
@@ -175,6 +179,7 @@ export function AlgorithmPicker(props: Props) {
       {open && <Choices {...props} save={choose} />}
     </div>
     {selected && <small>{selected.tasks.map(key => tasks[key]).join(' · ')} · {value}</small>}
+    {!conflict && selected?.requirement && <small className="model-requirement">{selected.requirement}</small>}
     {conflict && <small role="alert">当前算法仅适用于{conflict}任务，请更换算法或预测任务。</small>}
   </>
 }

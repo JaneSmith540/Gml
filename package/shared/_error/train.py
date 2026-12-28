@@ -10,7 +10,7 @@ from .parameters import check_integer
 # 只开放已明确输入条件的模型。算法目录和运行错误共用同一份说明。
 FEATURE_REQUIREMENTS = dict.fromkeys(
     ("MultinomialNB", "ComplementNB"),
-    "处理后的特征必须非负。请在「处理特征」中关闭「标准化数值」，并检查原始数据是否有负数。",
+    "处理后的特征必须非负。「标准化数值」可能产生负数。",
 )
 TARGET_REQUIREMENTS = {
     "GammaRegressor": "目标列中的值必须都大于 0。",
@@ -122,7 +122,10 @@ def check_features(provider, model, x):
     name = type(model).__name__
     if provider == "sklearn" and name in FEATURE_REQUIREMENTS and x.min() < 0:
         raise GmlError(
-            "NEGATIVE_FEATURES", f"「{name}」{FEATURE_REQUIREMENTS[name]}", port="data"
+            "NEGATIVE_FEATURES",
+            f"「{name}」{FEATURE_REQUIREMENTS[name]}"
+            "请检查原始数据和「处理特征」中的缩放设置。",
+            port="data",
         )
 
 
