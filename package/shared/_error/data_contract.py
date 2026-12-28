@@ -2,6 +2,7 @@
 
 from typing import NoReturn
 
+from ..ml.modalities import MODALITIES
 from .base import GmlError
 
 
@@ -14,6 +15,17 @@ def check_format(name):
     ):
         raise GmlError(
             "INVALID_DATA_FORMAT", "请填写数据结构名称，例如 Table。", field="format"
+        )
+
+
+def check_modalities(values):
+    if not isinstance(values, (tuple, list, set, frozenset)) or any(
+        not isinstance(name, str) or name not in MODALITIES for name in values
+    ):
+        raise GmlError(
+            "INVALID_DATA_MODALITIES",
+            "请用列表填写已登记的数据模态，例如 ['image', 'text']。",
+            field="modalities",
         )
 
 

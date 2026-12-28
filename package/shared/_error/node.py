@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from typing import NoReturn
 import warnings
 
+from ..ml.modalities import MODALITIES
 from .base import GmlError, NodeError
 
 
@@ -63,34 +64,54 @@ def check_inputs(inputs, ports, optional=(), multiple=None):
             )
 
 
+def _port_label(item):
+    if item["kind"] == "Data":
+        names = {"Table": "数据表", "Prepared": "处理后的特征", "Report": "评估结果"}
+        label = names.get(item["format"], item["format"])
+        if modalities := item.get("modalities"):
+            label += "（" + "、".join(MODALITIES[key] for key in modalities) + "）"
+        return label
+    roles = {
+        "estimator": "预测器",
+        "transformer": "预处理器",
+        "layer": "网络层",
+        "loss": "损失函数",
+        "optimizer": "优化器",
+    }
+    role = item.get("role", "模型")
+    labels = [roles.get(role, role)]
+    if state := item.get("state"):
+        labels.append("定义" if state == "definition" else "已就绪")
+    if provider := item.get("provider"):
+        labels.append(provider)
+    return " · ".join([*labels, *item["capabilities"]])
+
+
 def check_connection(ports, port, source, ref, *, advisory=False, warn=False):
-    if ports.accepts(port, source):
+    # 旧自定义出口可能只填写了格式或方法。已明确声明的要求仍需逐项核对。
+    if ports.accepts(port, source, allow_unspecified=advisory):
         return
+    provided = source.to_dict()
     expected = [item.to_dict() for item in ports.inputs[port]]
-    names = {"Table": "数据表", "Prepared": "处理后的特征", "Report": "评估结果"}
-    labels = [
-        names.get(item["format"], item["format"])
-        if item["kind"] == "Data"
-        else "提供 " + "、".join(item["capabilities"]) + " 的模型"
-        for item in expected
-    ]
+    labels = "或".join(_port_label(item) for item in expected)
+    message = f"上游提供{_port_label(provided)}，这里需要{labels}。"
     if ports.advisory or advisory:
         if (
             warn
-            and getattr(source, "format", "") != "Any"
+            and provided.get("format") != "Any"
             and not any(item.get("format") == "Any" for item in expected)
         ):
             warnings.warn(
-                f"「{ref}」的声明与「{port}」需要的{'或'.join(labels)}不一致，将继续运行。",
+                f"「{ref}」与「{port}」的声明不一致。{message}将继续运行。",
                 UserWarning,
                 stacklevel=2,
             )
         return
     raise GmlError(
         "INCOMPATIBLE_PORT",
-        f"「{ref}」无法接到「{port}」。这里需要{'或'.join(labels)}，请检查上游出口。",
+        f"「{ref}」无法接到「{port}」。{message}",
         port=port,
-        details={"source": ref, "provided": source.to_dict(), "expected": expected},
+        details={"source": ref, "provided": provided, "expected": expected},
     )
 
 

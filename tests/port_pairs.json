@@ -1,0 +1,34 @@
+{
+  "types": {
+    "pair": {"kind":"Data", "format":"Tensor", "modalities":["image","text"]},
+    "reverse": {"kind":"Data", "format":"Tensor", "modalities":["text","image"]},
+    "image": {"kind":"Data", "format":"Tensor", "modalities":["image"]},
+    "tensor": {"kind":"Data", "format":"Tensor"},
+    "matrix": {"kind":"Data", "format":"Matrix", "modalities":["image","text"]},
+    "optimizer": {"kind":"Model", "capabilities":[], "role":"optimizer", "state":"definition", "provider":"pytorch"},
+    "loss": {"kind":"Model", "capabilities":[], "role":"loss", "state":"definition", "provider":"pytorch"},
+    "other": {"kind":"Model", "capabilities":[], "role":"loss", "state":"definition", "provider":"other"},
+    "anyLoss": {"kind":"Model", "capabilities":[], "role":"loss", "state":"definition"},
+    "definition": {"kind":"Model", "capabilities":["predict"], "state":"definition"},
+    "legacy": {"kind":"Model", "capabilities":["predict"]},
+    "predictor": {"kind":"Model", "capabilities":["predict"], "state":"ready"},
+    "combined": {"kind":"Model", "capabilities":["transform","predict"], "state":"ready", "role":"estimator", "provider":"sklearn"}
+  },
+  "pairs": [
+    ["reverse", "pair", true],
+    ["image", "pair", false],
+    ["pair", "image", false],
+    ["tensor", "pair", false],
+    ["pair", "tensor", true],
+    ["matrix", "pair", false],
+    ["optimizer", "loss", false],
+    ["loss", "anyLoss", true],
+    ["other", "loss", false],
+    ["anyLoss", "loss", false],
+    ["definition", "predictor", false],
+    ["legacy", "predictor", false],
+    ["combined", "predictor", true],
+    ["predictor", "combined", false],
+    ["pair", "predictor", false]
+  ]
+}

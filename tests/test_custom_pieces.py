@@ -35,6 +35,28 @@ class CustomTests(unittest.TestCase):
             f"PIECE = {spec!r}\n{code}\n", encoding="utf-8"
         )
 
+    def test_invalid_port_fields_fail_when_loading_the_piece(self):
+        for value in (
+            {"kind": "Model", "capabilities": "predict"},
+            {"kind": "Model", "state": "trained"},
+            {"kind": "Model", "role": []},
+            {"kind": "Model", "provider": "bad name"},
+            {"kind": "Model", "modalities": ["tabular"]},
+            {"kind": "Data", "format": "Table", "role": "loss"},
+            {"kind": "Data", "format": "Tensor", "modalities": "text"},
+            {"kind": "Data", "format": "Tensor", "modalities": ["unknown"]},
+            {"kind": "Optimizer"},
+        ):
+            self.write(
+                "Rows",
+                "def execute(): pass",
+                outputs={"output": {"label": "结果", "type": value}},
+            )
+            with self.subTest(value=value), self.assertRaises(GmlError) as caught:
+                load_pieces(self.root)
+            self.assertEqual(caught.exception.code, "CUSTOM_DEFINITION")
+            self.assertIn("Rows_1.py", caught.exception.message)
+
     def test_only_referenced_version_executes(self):
         self.write("Rows", "raise RuntimeError()\ndef execute(): return 5")
         self.write(

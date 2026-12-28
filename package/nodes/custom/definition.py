@@ -31,16 +31,41 @@ def _label(field):
     return label
 
 
+def _port_type(key, value):
+    # 保留旧的字符串写法。字典沿用内置端口导出的格式，只读取声明。
+    if isinstance(value, str):
+        if value.startswith("Model:"):
+            return Model(*value[6:].split(","))
+        return Data(value)
+    require(isinstance(value, dict), f"请填写「{key}」的端口类型。")
+    kind = value.get("kind")
+    if kind == "Data":
+        require(
+            value.keys() <= {"kind", "format", "modalities"},
+            f"请检查「{key}」的数据格式和模态字段。",
+        )
+        return Data(value.get("format"), modalities=value.get("modalities", ()))
+    require(kind == "Model", f"「{key}」的 kind 需要填写 Data 或 Model。")
+    capabilities = value.get("capabilities", [])
+    require(
+        value.keys() <= {"kind", "capabilities", "role", "state", "provider"}
+        and isinstance(capabilities, list),
+        f"请检查「{key}」的模型字段，capabilities 需要用列表填写。",
+    )
+    return Model(
+        *capabilities,
+        role=value.get("role"),
+        state=value.get("state"),
+        provider=value.get("provider"),
+    )
+
+
 def _ports(fields):
     require(isinstance(fields, dict), "请用字典声明输入和输出。")
     labels, ports = {}, {}
     for key, field in fields.items():
         labels[_name(key)] = _label(field)
-        name = field.get("type")
-        require(isinstance(name, str), f"请填写「{key}」的数据类型。")
-        ports[key] = (
-            Model(*name[6:].split(",")) if name.startswith("Model:") else Data(name)
-        )
+        ports[key] = _port_type(key, field.get("type"))
     return ports, labels
 
 

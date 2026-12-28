@@ -1,7 +1,7 @@
 import { readDraft, validateCalls, validateModelOutputs } from './graphValidation.ts'
 import { descendants, removeMembers } from './groups.ts'
 import { positions } from './placement.ts'
-import { canConnect, type PortContract } from './ports.ts'
+import { canConnect, connectionError, type PortContract } from './ports.ts'
 
 export type Param = {
   label: string
@@ -145,9 +145,8 @@ export function links(graph: Workflow, catalog: Catalog): Link[] {
         if (node.type === 'table.Predict@1' && input === 'data' && type === 'table.Fit@1' && output === 'fitted') {
           output = 'predictions'
         }
-        if (!canConnect(contract, output, piece.contract, input)) {
-          throw Error(`「${ref}」无法接到「${path}」，请核对出口名称和数据类型。`)
-        }
+        const error = connectionError(contract, output, piece.contract, input)
+        if (error) throw Error(`「${ref}」无法接到「${path}」。${error}`)
         const link = { source, output, target, input }
         edges.push(multiple ? { ...link, index } : link)
       })
@@ -184,10 +183,9 @@ export function connect(graph: Workflow, catalog: Catalog, link: Link): Workflow
   const node = graph.nodes[target]
   const piece = catalog[node.type]
   const from = catalog[graph.nodes[source].type]
-  if (!canConnect(from.contract, output, piece.contract, input)) {
-    throw Error(`「${source}.${output}」无法接到「${target}.${input}」，请检查端口类型。`)
-  }
   const ref = output === 'output' ? source : `${source}.${output}`
+  const error = connectionError(from.contract, output, piece.contract, input)
+  if (error) throw Error(`「${ref}」无法接到「${target}.${input}」。${error}`)
   const inputs = { ...node.inputs }
   if (Object.hasOwn(piece.multipleInputs, input)) {
     if (index !== undefined && (!Number.isInteger(index) || index < 0)) {
