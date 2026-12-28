@@ -100,6 +100,46 @@ class ObjectStoreTests(unittest.TestCase):
         self.assertEqual([i["version"] for i in self.store.list()], [1, 1])
 
     @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
+    def test_only_the_fitted_model_is_saved_with_its_active_options(self):
+        graph = {
+            "schemaVersion": 1,
+            "nodes": {
+                "raw": {"type": "dataset.Sklearn@1"},
+                "forest": {
+                    "type": "model.Define@1",
+                    "params": {
+                        "algorithm": "forest",
+                        "max_depth": 3,
+                        "seed": 17,
+                        "kwargs": {"n_estimators": 4},
+                    },
+                },
+                "fit": {
+                    "type": "table.Fit@1",
+                    "inputs": {"data": "raw", "definition": "forest"},
+                    "params": {"target": "target", "algorithm": "tree", "max_depth": 2},
+                },
+            },
+        }
+        values = WorkflowSession().run_all(graph)
+        with patch.object(self.store, "_dump", wraps=self.store._dump) as dump:
+            self.store.record(graph, values)
+        [model] = [item for item in self.store.list() if item["kind"] == "model"]
+        self.assertEqual(model["algorithm"], "RandomForestClassifier")
+        [params] = [
+            args[1]
+            for args, _ in dump.call_args_list
+            if args[0] is values["fit"].fitted
+        ]
+        self.assertEqual(
+            params, {"target": "target", **graph["nodes"]["forest"]["params"]}
+        )
+        restored = ObjectStore(self.root).read("model", model["id"])
+        self.assertEqual(restored.model.max_depth, 3)
+        self.assertEqual(restored.model.random_state, 17)
+        self.assertEqual(len(restored.model.estimators_), 4)
+
+    @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
     def test_training_versions_fold_identity_and_restore(self):
         self.store = ObjectStore(self.root, signing_key=_KEY)
         graph = {

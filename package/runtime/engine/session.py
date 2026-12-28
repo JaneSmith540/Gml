@@ -7,6 +7,7 @@ from os import fstat
 
 import polars as pl
 
+from package.nodes.catalog import active_params
 from package.nodes.export.definition import TYPE as EXPORT
 from package.shared._error.files import open_table
 from package.shared._error.preview import columns_unavailable, export_in_path
@@ -26,7 +27,7 @@ class _Entry:
 
 def _config(node):
     # 将嵌套参数和接线保存为快照，调用方可以继续原地编辑工作流。
-    fields = node["type"], node.get("inputs", {}), node.get("params", {})
+    fields = node["type"], node.get("inputs", {}), active_params(node)
     return json.dumps(fields, ensure_ascii=False, separators=(",", ":"))
 
 

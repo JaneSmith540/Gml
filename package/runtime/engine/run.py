@@ -6,7 +6,7 @@ from functools import cache
 
 from dask import compute, delayed
 
-from package.nodes.catalog import bind, resolve_inputs
+from package.nodes.catalog import active_params, bind, resolve_inputs
 from package.nodes.mirror.definition import MIRROR_KINDS
 from package.shared._error.node import (
     at_node,
@@ -36,7 +36,7 @@ def _prepare(key, nodes, directory, output_directory, object_reader) -> _Step:
         node = nodes[key]
         spec, fn = bind(node["type"], directory, output_directory=output_directory)
         inputs = resolve_inputs(node, nodes)
-        params = node.get("params", {})
+        params = active_params(node)
         check_inputs(
             inputs,
             spec["inputs"],

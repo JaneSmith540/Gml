@@ -18,7 +18,7 @@ def check_options(algorithm, seed, max_depth, task, target, kwargs):
     if not isinstance(algorithm, str) or not algorithm:
         raise GmlError(
             "INVALID_ALGORITHM",
-            "请从「训练模型」的算法列表中选择一个模型。",
+            "请从算法列表中选择一个模型。",
             field="algorithm",
         )
     check_integer("seed", seed, "随机种子", 0, 2**32 - 1)
@@ -88,15 +88,19 @@ def check_classes(y, task):
     return "binary" if count == 2 else "multiclass"
 
 
+def check_supported_argument(key):
+    if key in UNSUPPORTED_ARGUMENTS:
+        raise GmlError(
+            "UNSUPPORTED_MODEL_ARGUMENT",
+            f"「额外模型参数」不支持指定「{key}」。请移除该参数。",
+            field=f"kwargs.{key}",
+        )
+
+
 def check_kwargs(model, kwargs):
     supported = model.get_params(deep=False)
     for key in kwargs:
-        if key in UNSUPPORTED_ARGUMENTS:
-            raise GmlError(
-                "UNSUPPORTED_MODEL_ARGUMENT",
-                f"「额外模型参数」不支持指定「{key}」。请移除该参数。",
-                field=f"kwargs.{key}",
-            )
+        check_supported_argument(key)
         if key not in supported:
             raise GmlError(
                 "UNKNOWN_MODEL_ARGUMENT",

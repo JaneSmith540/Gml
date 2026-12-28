@@ -12,6 +12,7 @@ export function PieceIcon({ type }: { type: string }) {
     : type === 'object.Data@1' ? [Database, 'blue'] as const
     : type === 'boundary' ? [CornerDownRight, 'blue'] as const
     : type.startsWith('dataset.') ? [Database, 'accent'] as const
+    : type === 'model.Define@1' ? [SlidersHorizontal, 'red'] as const
     : type.includes('Split') ? [GitFork, 'blue'] as const
     : type.includes('Fit') ? [BrainCircuit, 'red'] as const
     : type.includes('Prepare') ? [SlidersHorizontal, 'gold'] as const
@@ -73,7 +74,8 @@ export function PieceCard({ id, data, selected }: NodeProps<CardNode>) {
   const inlet = side(left, height, false)
   const outlet = side(right, height, true)
   const gradient = useId()
-  const variant = mirrorKind(type) ? ' mirror' : type === 'group' ? ' grouped' : card.boundary ? ' boundary' : ''
+  const variant = mirrorKind(type) ? ' mirror' : type === 'group' ? ' grouped'
+    : card.boundary ? ' boundary' : type === 'model.Define@1' ? ' model-definition' : ''
   return <article style={{ width: cardWidth }} className={'piece' + variant + (selected ? ' active' : '')}>
     <div className="piece-head" style={{ height }} title={`${name} · ${id}\n${summary}`}>
       <svg className="outline" width={cardWidth} height={height} aria-hidden="true"

@@ -3,6 +3,7 @@
 import os
 
 from package.nodes.catalog import bind
+from package.nodes.define.execute import define_model as define_model
 from package.nodes.evaluate.execute import evaluate_table as evaluate_table
 from package.nodes.expression.execute import expression as expression
 from package.nodes.first_rows.execute import first_rows as first_rows
@@ -87,6 +88,7 @@ NAMES = {
     "table.Prepare@1": "prepare_table",
     "table.Stack@1": "stack_tables",
     "table.Merge@1": "merge_columns",
+    "model.Define@1": "define_model",
     "table.Fit@1": "fit_table",
     "table.Infer@1": "infer_table",
     "table.Predict@1": "predict_table",

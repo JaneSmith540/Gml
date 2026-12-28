@@ -14,7 +14,7 @@ from weakref import WeakKeyDictionary, WeakValueDictionary
 
 import polars as pl
 
-from package.nodes.catalog import bind
+from package.nodes.catalog import active_params, bind
 from package.nodes.split.execute import Split
 from package.shared._error import artifacts, mirror, objects
 from package.shared._error.node import importing_sklearn
@@ -201,10 +201,10 @@ class ObjectStore:
                 db.execute("PRAGMA trusted_schema = OFF")
                 yield db
 
-    def _dump(self, value, node):
+    def _dump(self, value, params):
         if isinstance(value, Fitted):
             # 仅保存独立预测器和训练参数。逐折训练上下文与训练表留在会话里。
-            return pickle.dumps((value, node.get("params", {})), protocol=5)
+            return pickle.dumps((value, params), protocol=5)
         fold = None
         if source := getattr(value, "fold_source", None):
             # 两张切片分别保存，读取时要能识别来自同一次划分的两个出口。
@@ -250,9 +250,13 @@ class ObjectStore:
                     (origin,),
                 ).fetchone()
                 kind = "model" if isinstance(value, Fitted) else "data"
-                node = graph["nodes"][ref_id(info["output"])]
+                source = ref_id(info["output"])
+                params = active_params(graph["nodes"][source])
+                if kind == "model" and (definition := values[source].definition):
+                    # 记录本次训练使用的配置，断开连线后才生效的设置留在工作流中。
+                    params = {**params, **definition.to_params()}
                 fields = (uuid4().hex, family, kind, version, json.dumps(info))
-                payload = self._dump(value, node)
+                payload = self._dump(value, params)
                 if self._signing_key is not None:
                     header = _header(kind)
                     tag = _signature(self._signing_key, fields, header, payload)

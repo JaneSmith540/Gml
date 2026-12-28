@@ -1,4 +1,5 @@
 import type { SearchCatalog, SearchModel } from './algorithmSearch'
+import type { Block, Param, Piece } from './workflow'
 
 export type Estimator = SearchModel & {
   maxDepth: boolean
@@ -29,6 +30,22 @@ export type ModelCatalog = {
 }
 
 export type Fields = Record<string, ModelField>
+
+// 模型定义和单块训练共用模型表单。接入定义后，训练拼图的本地设置仅供断开时恢复。
+export function modelContext(block: Block, piece: Piece) {
+  const train = block.type === 'table.Fit@1'
+  const define = block.type === 'model.Define@1'
+  const linked = train && !!block.inputs?.definition
+  const editable = define || (train && !linked)
+  const field: (Param & ModelCatalog) | undefined = piece.params.algorithm
+  const algorithm = String(block.params?.algorithm ?? field?.default)
+  function visible(name: string) {
+    if (linked && ['algorithm', 'seed', 'max_depth', 'kwargs'].includes(name)) return false
+    if (!editable || name !== 'max_depth') return true
+    return algorithm === 'tree' || algorithm === 'forest' || !!field?.estimators?.[algorithm]?.maxDepth
+  }
+  return { train, define, field, algorithm, editable, visible }
+}
 
 export function modelFields(catalog: ModelCatalog, algorithm: string, task: string): Fields {
   const { estimators, shortcuts, linearIterations } = catalog

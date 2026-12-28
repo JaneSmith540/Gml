@@ -3,6 +3,7 @@ import './sidebar.css'
 import { canConnect, connectionWarning } from './ports'
 import { slots, title, type Start } from './starter'
 import { Parameters } from './Parameters'
+import { ModelSource } from './ModelSource'
 import { PieceIcon } from './PieceCard'
 import { RunControls } from './RunControls'
 import type { CanvasView } from './canvasView'
@@ -98,6 +99,9 @@ export function Inspector({ mirror, duplicate, select, workspace, catalog, graph
           </div>)}
       </details>}
       {mirror ?? (Object.keys(piece.params).length > 0 && <div className="controls">
+        {block.type === 'table.Fit@1' && typeof block.inputs?.definition === 'string' &&
+          <ModelSource id={block.inputs.definition.split('.')[0]} graph={graph} catalog={catalog}
+            task={String(block.params?.task ?? 'auto')} select={select} />}
         <Parameters select={select} id={id} graph={graph} piece={piece} change={change}
           workspace={run ? workspace : undefined} busy={busy} />
       </div>)}

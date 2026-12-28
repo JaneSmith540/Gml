@@ -95,6 +95,9 @@ main { position: relative; display: flex; overflow: hidden }
 .piece.active .outline { filter: drop-shadow(0 1px 4px var(--accent-ring)) }
 .piece:hover .outline { filter: brightness(1.14) }
 .piece .piece-head strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; font-weight: 600 }
+.piece.model-definition .piece-head { padding-inline: 13px; gap: 4px }
+.piece.model-definition .piece-head strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  white-space: normal; line-height: 1.15; overflow-wrap: anywhere }
 .piece .piece-head .symbol { width: 23px; height: 23px; background: transparent }
 .piece .piece-head .symbol svg { width: 21px; height: 21px }
 .symbol { display: grid; place-items: center; border-radius: 7px; width: 32px; height: 32px; flex: 0 0 auto; background: color-mix(in srgb, currentColor 12%, transparent) }

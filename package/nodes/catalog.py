@@ -6,6 +6,8 @@ from importlib.util import find_spec
 from package.shared._error.node import importing_sklearn, unknown_type
 
 from .custom import current_pieces
+from .define import definition as define
+from .define.execute import define_model
 from .evaluate import definition as evaluate
 from .evaluate.execute import evaluate_table
 from .export import definition as export
@@ -52,6 +54,7 @@ def _builtins(directory=None, output_directory=None):
             (split, split_table),
             (stack, stack_tables),
             (merge, merge_columns),
+            (define, define_model),
             (train, fit_table),
             (infer, infer_table),
             (predict, predict_table),
@@ -66,14 +69,29 @@ def _builtins(directory=None, output_directory=None):
 def specifications():
     """只列出已安装的拼图。读取声明不运行数据源。"""
     has_sklearn = find_spec("sklearn") is not None
+    fit = train.with_estimators() if has_sklearn else train.SPEC
     for key, (spec, _) in _builtins().items():
-        if key == train.TYPE and has_sklearn:
-            spec = train.with_estimators()
+        if key == train.TYPE:
+            spec = fit
+        elif key == define.TYPE:
+            spec = {**spec, "params": {k: fit["params"][k] for k in spec["params"]}}
         yield key, spec
     for key, piece in current_pieces().items():
         yield key, piece.spec
     if has_sklearn:
         yield "dataset.Sklearn@1", bind("dataset.Sklearn@1")[0]
+
+
+def active_params(node):
+    """接入模型定义时，保留训练拼图的原设置供断开后恢复，运行和缓存只看生效项。"""
+    params = node.get("params", {})
+    if node["type"] == train.TYPE and "definition" in node.get("inputs", {}):
+        return {
+            key: value
+            for key, value in params.items()
+            if key not in define.SPEC["params"]
+        }
+    return params
 
 
 def resolve_inputs(node, nodes):
