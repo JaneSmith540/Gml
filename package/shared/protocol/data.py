@@ -4,23 +4,43 @@ from dataclasses import dataclass
 from numbers import Number
 import sys
 
-from package.shared._error.data_contract import check_format, unknown_data
+from package.shared._error.data_contract import (
+    check_format,
+    check_modalities,
+    unknown_data,
+)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Data:
     """格式决定如何处理数据。训练集、验证集和预测表可以共用 Table。"""
 
     format: str
+    modalities: frozenset[str]
 
-    def __post_init__(self):
-        check_format(self.format)
+    def __init__(self, format: str, *, modalities=()):
+        check_format(format)
+        check_modalities(modalities)
+        object.__setattr__(self, "format", format)
+        object.__setattr__(self, "modalities", frozenset(modalities))
 
-    def accepts(self, other) -> bool:
-        return isinstance(other, Data) and self.format == other.format
+    def accepts(self, other, *, allow_unspecified=False) -> bool:
+        # 与模型注册表一致。要求图文时，只有图像，或额外携带音频，都属于不同组合。
+        return (
+            isinstance(other, Data)
+            and self.format == other.format
+            and (
+                not self.modalities
+                or self.modalities == other.modalities
+                or (allow_unspecified and not other.modalities)
+            )
+        )
 
-    def to_dict(self) -> dict[str, str]:
-        return {"kind": "Data", "format": self.format}
+    def to_dict(self) -> dict:
+        fields = {"kind": "Data", "format": self.format}
+        if self.modalities:
+            fields["modalities"] = sorted(self.modalities)
+        return fields
 
     @classmethod
     def from_object(cls, value, *, formats=None) -> "Data":

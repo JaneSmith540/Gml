@@ -7,18 +7,23 @@ from .model import Model
 
 Port = Data | Model
 
-# 拼图可以用下列短名声明端口，也可以直接使用 Data 或 Model。
-_TYPES = {
-    "Frame": Data("Table"),
-    "Prepared": Data("Prepared"),
+# 短名仅用于拼图声明。通用入口检查状态和能力，不限制模型角色或模型库。
+_INPUTS = {
+    "Frame": Data("Table", modalities=("tabular",)),
+    "Prepared": Data("Prepared", modalities=("tabular",)),
     "Report": Data("Report"),
-    "Fitted": Model("predict"),
-    "Preprocessor": Model("transform"),
+    "Fitted": Model("predict", state="ready"),
+    "Preprocessor": Model("transform", state="ready"),
+}
+_OUTPUTS = {
+    **_INPUTS,
+    "Fitted": Model("predict", role="estimator", state="ready"),
+    "Preprocessor": Model("transform", role="transformer", state="ready"),
 }
 
 
-def _port(value: str | Port) -> Port:
-    return _TYPES[value] if isinstance(value, str) else value
+def _port(value: str | Port, names) -> Port:
+    return names[value] if isinstance(value, str) else value
 
 
 @dataclass(frozen=True)
@@ -33,16 +38,23 @@ class Ports:
         advisory = spec.get("advisory", False)
         accepted = spec.get("accepts", {})
         inputs = {
-            name: tuple(_port(value) for value in accepted.get(name, (kind,)))
+            name: tuple(_port(value, _INPUTS) for value in accepted.get(name, (kind,)))
             for name, kind in spec["inputs"].items()
         }
         if "outputs" in spec:
-            outputs = {name: _port(value) for name, value in spec["outputs"].items()}
+            outputs = {
+                name: _port(value, _OUTPUTS) for name, value in spec["outputs"].items()
+            }
             return cls(inputs, outputs, spec.get("defaultOutput"), advisory)
-        return cls(inputs, {"output": _port(spec["output"])}, "output", advisory)
+        return cls(
+            inputs, {"output": _port(spec["output"], _OUTPUTS)}, "output", advisory
+        )
 
-    def accepts(self, name, source: Port):
-        return any(option.accepts(source) for option in self.inputs.get(name, ()))
+    def accepts(self, name, source: Port, *, allow_unspecified=False):
+        return any(
+            option.accepts(source, allow_unspecified=allow_unspecified)
+            for option in self.inputs.get(name, ())
+        )
 
     def to_dict(self):
         result = {

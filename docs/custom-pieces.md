@@ -57,6 +57,25 @@ with use_pieces(load_pieces(Path("pieces"))):
 
 也可以将环境变量 `GML_PIECES_DIR` 设为拼图目录，直接运行工作流脚本。加载器只读该目录顶层的 `.py` 文件，跳过符号链接和以点或下划线开头的文件。
 
+## 声明对象类型
+
+手写 `PIECE` 时，可以将单个端口的 `type` 写成字典，字段与[端口声明](ports.md)相同。例如，`inputs` 字段可以接收图文特征和一个已就绪的预测模型。
+
+```json
+{
+    "data": {
+        "label": "图文特征",
+        "type": {"kind": "Data", "format": "Tensor", "modalities": ["image", "text"]}
+    },
+    "model": {
+        "label": "已训练模型",
+        "type": {"kind": "Model", "state": "ready", "capabilities": ["predict"]}
+    }
+}
+```
+
+模型入口还可指定 `role` 和 `provider`。例如，损失函数入口写成 `{"kind": "Model", "role": "loss", "state": "definition"}`。如果接入的出口声明了 `optimizer`，画布会提示角色不匹配。自定义拼图保留连线，执行函数仍需检查传入的对象。旧写法 `Table`、`Model:predict` 继续可用。画布的拼图编辑器仍使用字符串写法。
+
 ## 传递数据
 
 - `Table` 对应 Polars 数据表。也可以声明自定义格式，例如 `RowIds`，或用 `Model:predict` 表示提供预测方法的模型。选择 `Any` 可接收任意 Python 对象。涉及自定义端口时，类型不一致会提示，执行器仍尝试传递原对象。拼图代码负责处理实际输入。内置「预测新数据」需要「训练模型」提供的 GML 模型。自定义模型可接入另一块自定义拼图，在函数里调用模型的预测方法。

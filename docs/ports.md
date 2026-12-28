@@ -1,8 +1,10 @@
 # 拼图如何声明输入和输出
 
-## 数据按结构分类
+每个出口声明一种对象。数据对象（`Data`）描述传递的内容，模型对象（`Model`）描述计算组件或已就绪的模型。同一块拼图可以同时输出两类对象。例如，「处理特征」输出处理后的数据和学到的预处理规则。
 
-原表、切片和预测表都是 `Data("Table")`。例如，合并列只需要知道输入是表格。预测结果也可以选列、合并，再用于下一次训练。
+## 数据按格式和模态接线
+
+`format` 表示数据结构。原表、切片和预测表都使用 `Table` 格式，预测结果也可以选列、合并，再用于下一次训练。
 
 | 格式 | 示例 |
 |---|---|
@@ -18,23 +20,48 @@ print(Data("Table").to_dict())
 print(Data.from_object(42).format)
 ```
 
-声明只描述结构。识别对象时不复制数据，也不会把稀疏矩阵转成稠密矩阵。自定义类型可以使用 `Data.from_object(value, formats={Image: "Image"})` 指定格式。每块拼图仍需明确声明自己能处理哪些格式。
+可选的 `modalities` 表示这份数据同时包含哪些[模态](../package/shared/ml/modalities.py)。入口没有指定模态时只检查格式。指定后，出口必须提供完整的模态组合，顺序不限。多一种、少一种或没有声明都不能通过内置拼图的检查。
 
-## 模型按能力接线
+```python
+from package.shared.protocol.data import Data
 
-同一个对象可以提供多种能力。例如，KMeans 可以转换特征，也可以预测簇编号。一个要求 `predict` 的输入允许接入同时提供 `transform` 和 `predict` 的模型。
+pair = Data("Tensor", modalities=("image", "text"))
+print(pair.accepts(Data("Tensor", modalities=("text", "image"))))  # True
+print(pair.accepts(Data("Tensor", modalities=("image",))))  # False
+```
+
+内置表格和处理后的特征声明 `tabular`。表格中有图片路径或时间列时，输入仍是表格。拼图可以用 `Data.from_object(value, formats={Image: "Image"})` 扩展格式识别。识别格式不复制数据，也不推断内容模态。
+
+## 模型按角色、状态和能力接线
+
+| 字段 | 入口如何检查 | 示例 |
+|---|---|---|
+| `role` | 声明时要求角色相同 | `estimator` 预测器、`transformer` 预处理器、`loss` 损失函数、`optimizer` 优化器 |
+| `state` | 区分定义 `definition` 和已就绪的对象 `ready` | 预测入口需要已就绪的模型 |
+| `provider` | 仅在组件依赖特定模型库时填写 | `sklearn` |
+| `capabilities` | 出口须具备入口要求的全部能力，可以多提供能力 | `predict`、`transform` |
+
+入口省略角色、状态或模型库时，对应字段不参与检查。入口指定了某个值时，内置出口必须明确提供相同的值。检查按出口逐一进行，不会因上游是组合拼图或镜像而放宽。
 
 ```python
 from package.shared.protocol.model import Model
 
-provided = Model("predict", "transform")
-print(Model("predict").accepts(provided))
-print(Model("predict_proba").accepts(provided))
+predict = Model("predict", state="ready")
+trained = Model("predict", "transform", role="estimator", state="ready")
+print(predict.accepts(trained))  # True
+print(predict.accepts(Model("predict", state="definition")))  # False
+
+loss = Model(role="loss", state="definition")
+print(loss.accepts(Model(role="optimizer", state="definition")))  # False
 ```
 
-输出依次是 `True`、`False`。用 `Model.from_object(obj)` 可以检查常用方法，额外的自定义方法可以传入 `extra=("sample",)`。能力只说明对象提供相应方法，实际运行时仍要检查特征列和数据形状。
+`Model.from_object(obj)` 只检查方法名，可以传入 `extra=("sample",)` 检查额外的方法。即使对象有 `predict` 方法，也无法据此断定已经训练完成。就绪状态由提供对象的拼图声明。具体输入的列、形状和实际对象仍由执行函数检查。
+
+上例展示接线规则。声明损失函数或优化器不会自动安装对应模型库，也不会在「训练模型」中增加新的输入。
 
 ## 执行时取哪个出口
+
+内置短名由 [Ports](../package/shared/protocol/ports.py) 按入口和出口分别展开。`Fitted` 入口要求 `ready` 和 `predict`，允许不同来源的预测器。`Fitted` 出口还声明 `estimator` 角色。「模型镜像」和原训练拼图使用相同的出口声明。工作流仍只保存上游引用或镜像的对象 ID。
 
 | 工作流引用 | 返回内容 | 用途 |
 |---|---|---|
@@ -79,7 +106,7 @@ print(catalog["table.Merge@1"]["multipleInputs"])
 
 ## 编辑工作流草稿
 
-[工作流编辑函数](../package/frontend/workflow.ts)使用目录中的端口声明检查连线。`parseWorkflow` 允许入口暂时留空。已有的连线必须能找到上游出口，且不能形成循环。内置拼图之间的端口类型需要匹配。连接[自定义拼图](custom-pieces.md)时，如果声明的类型有差异，输入旁会显示提示，仍可运行。声明为 `Any` 的端口接受任意类型。
+[工作流编辑函数](../package/frontend/workflow.ts)使用目录中的端口声明检查连线。`parseWorkflow` 允许入口暂时留空。已有的连线必须能找到上游出口，且不能形成循环。内置拼图之间的端口类型需要匹配。连接[自定义拼图](custom-pieces.md)时，如果声明的类型有差异，输入旁会显示提示，仍可运行。自定义出口没有提供的扩展字段按未知处理，原有的格式和能力仍会核对。声明为 `Any` 的自定义端口接受任意类型。
 
 - `links` 把输入引用展开成连线。单出口写成拼图 ID，例如 `source`。指定出口时使用 `split.second` 这样的引用。
 - `connect` 接入或替换一条连线。「合并列」按数组顺序接收多张表。指定下标可替换其中一张，省略下标则追加。

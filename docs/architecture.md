@@ -29,15 +29,15 @@ flowchart TD
 
 ## 连线传递什么
 
-端口声明描述数据格式或模型能力，运行时沿连线传递 Python 对象。表格由 Polars 处理，内置模型由 scikit-learn 训练。
+端口分为数据和模型两类。数据按格式和模态匹配，模型按角色、状态、模型库和能力匹配。运行时沿连线传递 Python 对象。表格由 Polars 处理，内置模型由 scikit-learn 训练。
 
 | 出口 | 端口声明 | 下游如何使用 |
 |---|---|---|
-| `split.first`、`split.second` | `Data("Table")` | 继续划分、选列或处理特征 |
-| `prep.prepared` | `Data("Prepared")` | 使用处理好的特征训练模型 |
-| `prep.rules` | `Model("transform")` | 用学到的规则处理其他数据 |
-| `fit.fitted` | `Model("predict")` | 用训练好的模型预测新数据 |
-| `fit.predictions` | `Data("Table")` | 评估、合并预测列或训练另一个模型 |
+| `split.first`、`split.second` | `Data("Table", modalities=("tabular",))` | 继续划分、选列或处理特征 |
+| `prep.prepared` | `Data("Prepared", modalities=("tabular",))` | 使用处理好的特征训练模型 |
+| `prep.rules` | `Model("transform", role="transformer", state="ready")` | 用学到的规则处理其他数据 |
+| `fit.fitted` | `Model("predict", role="estimator", state="ready")` | 用训练好的模型预测新数据 |
+| `fit.predictions` | `Data("Table", modalities=("tabular",))` | 评估、合并预测列或训练另一个模型 |
 
 [训练结果](../package/shared/training.py)保留本次训练的上下文，首次读取 `predictions` 时才计算预测表。`fitted` 单独提供估计器、任务类型和预处理规则。需要保存模型时可直接保存这个出口。
 
