@@ -1,11 +1,13 @@
 """逐个运行已登记的算法，检查输入边界、输出含义和行号。"""
 
+from functools import wraps
 from importlib.util import find_spec
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
 import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
 
 import polars as pl
 
@@ -18,6 +20,7 @@ from package.shared._error import GmlError
 from package.shared.rows import take_rows
 
 from .definition import TYPE
+from .estimators import _classes
 from .registry import OPERATIONS, TASKS
 
 
@@ -64,13 +67,32 @@ class OperationTests(unittest.TestCase):
         Image.new("RGB", (24, 16), (255, 128, 0)).save(contents, format="PNG")
         return pl.DataFrame({"图片": [contents.getvalue()] * 2, "target": [0, 1]})
 
+    def _run_declared_class(self, execute, data, method):
+        # 记录实际构造的实例。保留原签名和所有 sklearn 调用，避免只验证菜单和表形状。
+        from sklearn.utils.validation import check_is_fitted
+
+        estimator = _classes()[method]
+        instances = []
+
+        @wraps(estimator)
+        def record(**params):
+            instance = estimator(**params)
+            instances.append(instance)
+            return instance
+
+        with patch.dict(_classes(), {method: record}):
+            result = execute(data, method=method)
+        self.assertEqual(len(instances), 1)
+        check_is_fitted(instances[0])
+        return result
+
     def test_declared_methods_run_on_real_data(self):
         spec, execute = bind(TYPE)
         self.assertIs(ml.sklearn_operation, execute)
         self.assertEqual(ml.NAMES[TYPE], "sklearn_operation")
         self.assertEqual(set(TASKS), {op["task"] for op in OPERATIONS.values()})
         self.assertEqual(spec["params"]["method"]["options"], list(OPERATIONS))
-        for method, op in OPERATIONS.items():
+        for method in OPERATIONS:
             with self.subTest(method=method):
                 data = self.data
                 if method in {"Isomap", "SpectralEmbedding"}:
@@ -95,7 +117,7 @@ class OperationTests(unittest.TestCase):
                     )
                 if method == "PatchExtractor":
                     data = self._images()
-                result = execute(data, method=method)
+                result = self._run_declared_class(execute, data, method)
                 self.assertIsInstance(result, pl.DataFrame)
                 self.assertTrue(result.height and result.width)
 
