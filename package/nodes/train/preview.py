@@ -26,6 +26,8 @@ def summary(result):
         detail = (
             f" · 协变量「{model.covariate_column}」" if model.covariate_column else ""
         )
+        if model.interval:
+            detail += f" · {model.interval} 预测区间"
         return f"{task} · {model.algorithm} · {len(model.histories)} 条序列 · 预测 {model.horizon} 步{detail}"
     if result.task == "quantile":
         task += f"（{'、'.join(map(str, result.model.quantiles))}）"

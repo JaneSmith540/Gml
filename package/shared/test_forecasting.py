@@ -1,6 +1,7 @@
 """预测只能使用该序列的历史，时间刻度和每行的身份在输出中保留。"""
 
 from datetime import date
+from math import sqrt
 import pickle
 import unittest
 
@@ -49,6 +50,51 @@ class ForecastTests(unittest.TestCase):
                     (result.time_column, result.series_column), ("日", "店")
                 )
                 self.assertEqual(result.task, "forecasting")
+
+    def test_forecast_intervals_follow_each_series_and_horizon(self):
+        # 甲店相邻变化为 2 和 4，跨两步变化为 6。乙店恒定，区间宽度应为零。
+        self.frame = self.frame.with_columns(量=pl.Series([5, 50, 7, 50, 11, 50]))
+        for algorithm, options, level, z, variances in (
+            ("NaiveForecaster", {}, "80%", 1.281551566, [10, 20, 30]),
+            ("DriftForecaster", {}, "90%", 1.644853627, [3, 8, 15]),
+            (
+                "SeasonalNaiveForecaster",
+                {"period": 2},
+                "95%",
+                1.959963985,
+                [36, 36, 72],
+            ),
+        ):
+            with self.subTest(algorithm=algorithm):
+                plain = self.fit(algorithm=algorithm, kwargs=options).forecast()
+                model = self.fit(
+                    algorithm=algorithm, kwargs={**options, "interval": level}
+                )
+                result = model.forecast()
+                self.assertTrue(result.select(plain.columns).equals(plain))
+                lower, upper = f"预测下限_{level}", f"预测上限_{level}"
+                self.assertEqual(result.columns, [*plain.columns, lower, upper])
+                for i, variance in enumerate(variances + [0, 0, 0]):
+                    point = result["预测值"][i]
+                    width = z * sqrt(variance)
+                    self.assertAlmostEqual(result[lower][i], point - width)
+                    self.assertAlmostEqual(result[upper][i], point + width)
+
+    def test_interval_requires_history_beyond_the_point_forecast(self):
+        self.frame = self.frame.head(4)
+        for algorithm, options in (
+            ("DriftForecaster", {}),
+            ("SeasonalNaiveForecaster", {"period": 2}),
+        ):
+            with self.subTest(algorithm=algorithm):
+                model = self.fit(
+                    algorithm=algorithm, kwargs={**options, "interval": None}
+                )
+                self.assertEqual(model.forecast().columns, ["店", "日", "预测值"])
+                with self.assertRaises(GmlError) as caught:
+                    self.fit(algorithm=algorithm, kwargs={**options, "interval": "90%"})
+                self.assertEqual(caught.exception.code, "INSUFFICIENT_INTERVAL_HISTORY")
+                self.assertEqual(caught.exception.field, "kwargs.interval")
 
     def test_future_rows_keep_input_order_and_never_feed_actuals_to_model(self):
         model = self.fit(algorithm="DriftForecaster")
@@ -114,6 +160,8 @@ class ForecastTests(unittest.TestCase):
             ({"horizon": 600_000}, "horizon"),
             ({"algorithm": "LinearRegression"}, "algorithm"),
             ({"kwargs": {"period": 1}}, "kwargs.period"),
+            ({"kwargs": {"interval": "100%"}}, "kwargs.interval"),
+            ({"kwargs": {"interval": 0.9}}, "kwargs.interval"),
             ({"algorithm": "SeasonalNaiveForecaster"}, "kwargs.period"),
             (
                 {"algorithm": "SeasonalNaiveForecaster", "kwargs": {"period": 0}},

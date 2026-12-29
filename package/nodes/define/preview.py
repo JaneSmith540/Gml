@@ -38,8 +38,11 @@ def preview(value):
         )
     if model is None or model.task != "forecasting":
         stats.append({"label": "随机种子", "value": value.seed})
-    elif "period" in model.parameters:
-        stats.append({"label": "周期长度", "value": options.pop("period", 7)})
+    else:
+        if "period" in model.parameters:
+            stats.append({"label": "周期长度", "value": options.pop("period", 7)})
+        if level := options.pop("interval", None):
+            stats.append({"label": "预测区间", "value": level})
     stats.extend(
         {"label": name, "value": display_value(item)} for name, item in options.items()
     )

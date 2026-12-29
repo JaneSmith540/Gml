@@ -1,7 +1,9 @@
-"""单条或多条等间隔序列的点预测，拟合时只保留外推所需的历史值。"""
+"""为等间隔序列生成点预测和可选的预测区间。"""
 
 from dataclasses import dataclass, field
 from itertools import repeat
+from math import hypot, sqrt
+from statistics import NormalDist
 
 import polars as pl
 
@@ -16,6 +18,29 @@ class _History:
     recent: list[float]
     interval: int | None = None
     count: int = 1
+    error_norm: float = 0.0
+
+    def observe_error(self, value, period, algorithm):
+        """覆盖旧值前，用 hypot 累积该组训练残差的二范数。"""
+        if self.count < period:
+            return
+        previous = self.recent[self.count % period]
+        error = value - previous
+        if algorithm == "DriftForecaster":
+            # 漂移量是相邻变化的均值。按 Welford 递推式扣除均值，不保存差分序列。
+            if self.count == 1:
+                return
+            mean = (previous - self.first_value) / (self.count - 1)
+            error = (error - mean) * sqrt((self.count - 1) / self.count)
+        self.error_norm = hypot(self.error_norm, error)
+
+    def forecast_std(self, step, period, algorithm):
+        if algorithm == "DriftForecaster":
+            factor = step * (1 + step / (self.count - 1))
+            return self.error_norm * sqrt(factor / (self.count - 2))
+        # 末值预测相当于周期为 1 的季节朴素预测。
+        cycles = 1 + (step - 1) // period
+        return self.error_norm * sqrt(cycles / (self.count - period))
 
     def append(self, key, time, value, period):
         interval = time - self.last_time
@@ -94,6 +119,10 @@ def _time_series(name, values, dtype):
     return ticks.cast(dtype)
 
 
+def _interval_columns(level):
+    return f"预测下限_{level}", f"预测上限_{level}"
+
+
 @dataclass(eq=False)
 class ForecastModel:
     algorithm: str
@@ -110,22 +139,27 @@ class ForecastModel:
     effects: dict[str | int | None, tuple[float, float]] | None = field(
         default=None, repr=False
     )
+    interval: str | None = None
 
     def _generated(self):
         if self.covariate_column:
             checks.require_future(self.covariate_column)
-        times, keys, predictions = [], [], []
+        times, keys, predictions, deviations = [], [], [], []
         for key, state in self.histories.items():
             for step in range(1, self.horizon + 1):
                 times.append(state.last_time + state.interval * step)
                 predictions.append(state.predict(step, self.algorithm))
+                if self.interval:
+                    deviations.append(
+                        state.forecast_std(step, self.period, self.algorithm)
+                    )
             if self.series_column:
                 keys.extend(repeat(key, self.horizon))
         columns = []
         if self.series_column:
             columns.append(pl.Series(self.series_column, keys, dtype=self.series_dtype))
         columns.append(_time_series(self.time_column, times, self.time_dtype))
-        return columns, predictions
+        return columns, predictions, deviations
 
     def _provided(self, future, id_column, validation):
         checks.check_columns(
@@ -139,7 +173,7 @@ class ForecastModel:
         checks.check_size(future.height)
         times = future[self.time_column]
         checks.check_time_type(self.time_dtype, times.dtype)
-        predictions, steps = [], {}
+        predictions, steps, deviations = [], {}, []
         for key, time, x in zip(
             _keys(future, self.series_column),
             _times(times),
@@ -152,6 +186,8 @@ class ForecastModel:
             predictions.append(
                 state.predict(step, self.algorithm) + _effect(self.effects, key, x)
             )
+            if self.interval:
+                deviations.append(state.forecast_std(step, self.period, self.algorithm))
 
         if id_column:
             ids = future[id_column]
@@ -167,20 +203,35 @@ class ForecastModel:
         if validation and self.target in future:
             checks.check_target(future[self.target])
             columns.append(future[self.target].alias("实际值"))
-        return columns, predictions
+        return columns, predictions, deviations
 
     def forecast(self, future=None, *, id_column="", validation=False) -> pl.DataFrame:
         """按组预测未来。使用协变量时，未来表须提供各步已知的值。"""
         checks.check_id(future, id_column, self.time_column, self.series_column)
         with checks.forecasting():
-            columns, predictions = (
+            columns, predictions, deviations = (
                 self._generated()
                 if future is None
                 else self._provided(future, id_column, validation)
             )
             values = pl.Series("预测值", predictions, dtype=pl.Float64)
             checks.check_predictions(values)
-            result = pl.DataFrame([*columns, values])
+            columns.append(values)
+            if self.interval:
+                names = _interval_columns(self.interval)
+                checks.check_interval_columns(
+                    names, self.time_column, self.series_column, id_column
+                )
+                coverage = int(self.interval[:-1]) / 100
+                radius = pl.Series(deviations) * NormalDist().inv_cdf(
+                    (1 + coverage) / 2
+                )
+                for name, bound in zip(
+                    names, (values - radius, values + radius), strict=True
+                ):
+                    checks.check_predictions(bound)
+                    columns.append(bound.alias(name))
+            result = pl.DataFrame(columns)
         result.task = "forecasting"
         result.time_column = self.time_column
         result.series_column = self.series_column
@@ -205,6 +256,11 @@ def fit_forecast(
     checks.check_columns(frame, target, time_column, series_column, covariate_column)
     checks.check_target(frame[target])
     period = kwargs.get("period", 7) if algorithm == "SeasonalNaiveForecaster" else 1
+    interval = kwargs.get("interval")
+    if interval:
+        checks.check_interval_columns(
+            _interval_columns(interval), time_column, series_column
+        )
     histories = {}
     with checks.forecasting():
         times = _times(frame[time_column])
@@ -227,9 +283,15 @@ def fit_forecast(
                 checks.check_size((len(histories) + 1) * horizon)
                 histories[key] = _History(time, value, [value])
             else:
-                histories[key].append(key, time, value, period)
+                state = histories[key]
+                if interval:
+                    state.observe_error(value, period, algorithm)
+                state.append(key, time, value, period)
     for key, state in histories.items():
         checks.check_history(key, state.count, period)
+        if interval:
+            minimum = 3 if algorithm == "DriftForecaster" else period + 1
+            checks.check_interval_history(key, state.count, minimum)
     return ForecastModel(
         algorithm,
         period,
@@ -243,4 +305,5 @@ def fit_forecast(
         histories,
         covariate_column,
         effects,
+        interval,
     )

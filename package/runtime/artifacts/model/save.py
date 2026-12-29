@@ -54,6 +54,8 @@ def write_model(folder: Path, value: Fitted | Preprocessor) -> dict:
             series_column=model.series_column,
             horizon=model.horizon,
         )
+        if model.interval:
+            metadata["interval"] = model.interval
         if model.covariate_column:
             metadata["covariate_column"] = model.covariate_column
         if model.algorithm == "SeasonalNaiveForecaster":

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from functools import cache
 
-from ..._error.forecasting import MAX_ROWS, check_forecast_options
+from ..._error.forecasting import INTERVALS, MAX_ROWS, check_forecast_options
 from ...forecasting import ForecastModel, fit_forecast
 from ..specs import ModelSpec
 
@@ -25,11 +25,16 @@ class _Options:
 
 class ForecastExecution:
     def fields(self, spec):
+        fields = {}
         if "period" in spec.parameters:
-            return {
-                "period": {"default": 7, "number": "int", "min": 1, "max": MAX_ROWS}
+            fields["period"] = {
+                "default": 7,
+                "number": "int",
+                "min": 1,
+                "max": MAX_ROWS,
             }
-        return {}
+        fields["interval"] = {"default": None, "choices": list(INTERVALS)}
+        return fields
 
     def create(self, spec, *, algorithm, seed, max_depth, kwargs):
         check_forecast_options(algorithm, kwargs)
@@ -53,6 +58,8 @@ class ForecastExecution:
             if model.algorithm == "SeasonalNaiveForecaster"
             else {}
         )
+        if model.interval:
+            kwargs["interval"] = model.interval
         return self.fit(_Options(model.algorithm, kwargs), x, y)
 
 
@@ -74,7 +81,7 @@ def estimators():
             cls=ForecastModel,
             execution=execution,
             task="forecasting",
-            parameters=frozenset(parameters),
+            parameters=frozenset((*parameters, "interval")),
             label=label,
             aliases=aliases,
             group="时间序列",
