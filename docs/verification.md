@@ -14,6 +14,21 @@ python -B -m unittest discover -v
 
 Linux 和 Windows 都运行带有 sklearn 的完整测试。要复现 Linux 的基础依赖检查，在另一个空的虚拟环境中将第一行的 `".[sklearn]"` 换成 `.`。需要 sklearn 的测试会跳过。
 
+## 核对 sklearn 算法覆盖情况
+
+使用 scikit-learn 1.8.0 时，`all_estimators()` 公开 208 个估计器。排除已弃用的 `PassiveAggressiveClassifier` 和 `PassiveAggressiveRegressor`，共核对 206 个。一个模型能完成多种任务时只计一次。
+
+| 入口 | 数量 | 核对方式 |
+|---|---:|---|
+| 训练模型 | 43 个分类器、54 个回归器 | 比对类名和实际类型，逐个训练，检查新样本的预测值和概率 |
+| [算法处理](sklearn-operations.md) | 109 个其他估计器 | 核对拼图目录，按输入要求逐个运行，检查实例、拟合状态和输出表 |
+
+```sh
+python -B -m unittest tests.test_sklearn_predictors tests.test_sklearn_operations package.nodes.operation.test_operation
+```
+
+这里检查的是内置目录中的估计器和默认参数能否使用。独立函数、实验性接口和全部参数组合不在这项测试范围内。算法是否适合某个数据集，还要用验证集评估。
+
 ## 检查画布和浏览器
 
 浏览器任务使用 Ubuntu 24.04。请准备带有 sklearn 的虚拟环境和 Node.js 24。在项目根目录运行以下命令。Linux 中需要一并安装浏览器系统依赖时，将安装浏览器的命令换成 `python -m playwright install --with-deps chromium`。

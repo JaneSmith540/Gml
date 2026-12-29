@@ -365,7 +365,7 @@ _add(
 _CHAIN = "数值列。可组合 StandardScaler、MinMaxScaler、MaxAbsScaler、RobustScaler、Normalizer、Binarizer 和 PCA。"
 _add(
     "composition",
-    _CHAIN + " steps 按顺序写算法名，transformer_list 并行计算后拼接。",
+    _CHAIN + "steps 按顺序写算法名，transformer_list 并行计算后拼接。",
     _TRANSFORMED,
     {
         "Pipeline": ("串联特征转换", {"steps": ["StandardScaler", "PCA"]}),
@@ -378,7 +378,7 @@ _add(
 _add(
     "composition",
     _CHAIN
-    + " 每个 transformers 配置项用 method 选算法，columns 选列，省略列名时处理全部特征。",
+    + "每个 transformers 配置项用 method 选算法，columns 选列，省略列名时处理全部特征。",
     _TRANSFORMED,
     {
         "ColumnTransformer": (
@@ -389,7 +389,7 @@ _add(
 )
 _add(
     "composition",
-    _CHAIN + " 先在当前表上拟合 estimator，再冻结并转换本表。",
+    _CHAIN + "先在当前表上拟合 estimator，再冻结并转换本表。",
     _TRANSFORMED,
     {"FrozenEstimator": ("冻结转换器", {"estimator": "StandardScaler"})},
 )
