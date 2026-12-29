@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react'
 import { Check, Columns3, RefreshCw } from 'lucide-react'
 import { send } from './runtime'
 import type { Start } from './starter'
+import { targetNames, targetValue, type ColumnResult } from './targets'
 import type { Block, Param, Workflow } from './workflow'
 import './column-picker.css'
 
-type ColumnResult = { columns: string[]; target?: string; defaultTarget?: string; quantileColumns?: string[] }
 type Request = { key: string; data?: ColumnResult | null; error?: string }
-type Mode = 'multiple' | 'pairs'
+type Mode = 'multiple' | 'pairs' | 'targets'
 export type ColumnInput = { mode: Mode; source: ColumnResult }
 
 export function columnMode(block: Block, name: string, field: Param): Mode | undefined {
@@ -65,22 +65,6 @@ export function useColumns(graph: Workflow, id: string, workspace: Start | undef
   }
 }
 
-// 读取列名前只沿用明确配置的目标列，不为显示默认值执行上游。
-export function targetContext(graph: Workflow, id: string) {
-  let upstream: string | undefined
-  let inherited: string | undefined
-  let ref = graph.nodes[id].inputs?.data
-  while (typeof ref === 'string') {
-    const node = graph.nodes[ref.split('.')[0]]
-    if (node.type !== 'table.Prepare@1' && node.type !== 'table.Split@1') break
-    if (node.params?.target) inherited ??= String(node.params.target)
-    if (node.type === 'table.Split@1') break
-    upstream = ref.split('.')[0]
-    ref = node.inputs?.data
-  }
-  return { upstream, inherited }
-}
-
 type SelectProps = {
   id: string; field: Param; value: string; save: (value: string) => void
   source?: ColumnResult; inherited?: string; locked: boolean; pending?: boolean; quantiles?: string[]
@@ -88,7 +72,7 @@ type SelectProps = {
 
 export function ColumnSelect({ id, field, value, save, source, inherited, locked, pending, quantiles }: SelectProps) {
   const [manual, setManual] = useState(false)
-  const fixed = source?.target
+  const fixed = typeof source?.target === 'string' ? source.target : undefined
   const names = quantiles ?? (fixed === undefined ? source?.columns ?? [] : fixed ? [fixed] : [])
   const target = source ? fixed ?? source.defaultTarget ?? (names.includes('target') ? 'target' : '') : inherited
   const fallback = field.optionLabels?.[''] ?? (target ? target + '（自动）' : source ? '无目标列' : '自动')
@@ -125,6 +109,53 @@ export function ColumnSelect({ id, field, value, save, source, inherited, locked
   </>
 }
 
+type TargetProps = Omit<SelectProps, 'value' | 'save' | 'inherited' | 'quantiles'> & {
+  value: unknown
+  save: (value: unknown) => void
+  inherited?: string | string[]
+  train: boolean
+  task: string
+}
+
+export function TargetSelect({ value, inherited, train, task, save, ...props }: TargetProps) {
+  const { id, field, locked, source, pending } = props
+  const [multiple, setMultiple] = useState(Array.isArray(value))
+  const fixed = source?.target ?? inherited
+  const names = targetNames(locked ? fixed : value)
+  const multilabel = train && task === 'multilabel'
+  const multi = multilabel || names.length > 1 || Array.isArray(value) || (!train && !locked && multiple)
+  if (!multi) return <>
+    <ColumnSelect {...props} inherited={typeof fixed === 'string' ? fixed : undefined}
+      value={String(value ?? '')} save={save} />
+    {!locked && !train && <button onClick={() => setMultiple(true)}>多选</button>}
+  </>
+
+  const mismatch = locked && !!value && JSON.stringify(value) !== JSON.stringify(fixed)
+  let warning
+  if (new Set(names).size !== names.length) warning = '目标列有重复，每个标签请只选一次。'
+  else if (train && !multilabel && names.length > 1) warning = '已选多个目标列。请选择「多标签分类」，或只保留一个目标列。'
+  else if (multilabel && names.length < 2) warning = '请' + (locked ? '在「处理特征」中' : '') + '选择至少两个标签列，每列填 0、1 或布尔值。'
+  return <>
+    {locked ? <output id={id}>{names.join('、') || '未选择目标列'}</output> :
+      pending ? <input id={id} disabled placeholder="正在读取列名…" /> :
+      source ? <ColumnPicker mode="targets" label={field.label} source={source} value={value} save={save} /> :
+      <textarea key={JSON.stringify(names)} id={id} defaultValue={names.join('\n')} rows={3}
+        placeholder="每行填写一个目标列名" onBlur={e => {
+          const next = e.currentTarget.value.split('\n').filter(Boolean)
+          if (JSON.stringify(next) !== JSON.stringify(names)) save(targetValue(next))
+        }} />}
+    {!train && !locked && names.length < 2 && <button onClick={() => {
+      if (Array.isArray(value)) save(targetValue(names))
+      setMultiple(false)
+    }}>单选</button>}
+    {mismatch && <small role="alert">已填的目标列与上游不同。
+      <button onClick={() => save('')}>沿用上游目标列</button>
+    </small>}
+    {warning ? <small role="alert">{warning}</small> :
+      !locked && <small>{train ? '每个标签占一列，填 0、1 或布尔值。' : '目标列不作为特征。只保留一列可切回单选。'}</small>}
+  </>
+}
+
 type Pair = [string, string]
 
 function pairsOf(value: unknown, names: string[]): Pair[] | undefined {
@@ -147,9 +178,11 @@ export function ColumnPicker({ mode, source, label, value, save }: Props) {
   if (!pairs) return <small role="alert">请检查列名对的格式。填写 {'{}'} 可还原全部列。</small>
 
   // 同一原列可以导出多次，选列与改名按列名对的位置逐项编辑。
-  const text = String(value ?? '')
+  const targets = mode === 'targets' ? targetNames(value) : undefined
+  const text = targets ? targets.join('、') : String(value ?? '')
   const selected = new Set(rename ? pairs.map(([name]) => name) :
-    text.split(/[,，]/).map(name => name.trim()).filter(Boolean))
+    targets ?? text.split(/[,，]/).map(name => name.trim()).filter(Boolean))
+  const saveNames = (names: string[]) => save(targets ? targetValue(names) : names.join(', '))
   const available = new Set(names)
   const missing = [...selected].filter(name => name && !available.has(name))
   const duplicate = new Set(pairs.map(([, output]) => output)).size !== pairs.length
@@ -168,7 +201,7 @@ export function ColumnPicker({ mode, source, label, value, save }: Props) {
     }
     if (selected.has(name)) selected.delete(name)
     else selected.add(name)
-    save([...selected].join(', '))
+    saveNames([...selected])
   }
 
   const list = <div className="column-picker">
@@ -179,7 +212,7 @@ export function ColumnPicker({ mode, source, label, value, save }: Props) {
       <button onClick={() => save({})}>还原全部</button>
     </div>}
     {missing.length > 0 && <small role="alert">输入中没有「{missing.join('」、「')}」
-      {!rename && <button onClick={() => save([...selected].filter(name => available.has(name)).join(', '))}>移除缺失列</button>}
+      {!rename && <button onClick={() => saveNames([...selected].filter(name => available.has(name)))}>移除缺失列</button>}
     </small>}
     {duplicate && <small role="alert">输出列名有重复，请为每列设置不同的名称。</small>}
     <div className="column-options">

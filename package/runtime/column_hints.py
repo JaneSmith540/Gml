@@ -9,6 +9,7 @@ import polars as pl
 from package.nodes.select.execute import select_columns
 from package.shared._error.files import open_table
 from package.shared._error.node import require_target
+from package.shared._error.prepare import valid_labels
 from package.shared._error.split import split_columns
 from package.shared.protocol.workflow import check_graph_size, ref_id, validate_graph
 from package.shared.rows import DataSlice
@@ -94,8 +95,12 @@ def infer_columns(graph, target, directory):
             return result
         if kind == "table.Prepare@1" and output in ("", "prepared"):
             # 编码后的特征可能依赖数据值，只能确定已锁定的目标列。
-            label = label or data.target or ("target" if "target" in data else "")
-            if isinstance(label, str) and (not label or label in data):
+            if label == "":
+                label = data.target or ("target" if "target" in data else "")
+            if isinstance(label, str):
+                if not label or label in data:
+                    return {"columns": [], "target": label}
+            elif valid_labels(label) and all(name in data for name in label):
                 return {"columns": [], "target": label}
 
     result = resolve(target)

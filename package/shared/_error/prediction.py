@@ -4,8 +4,14 @@ from contextlib import contextmanager
 
 import polars as pl
 
-from ..ml.tasks import quantile_column
+from ..ml.tasks import (
+    actual_label_column,
+    predicted_label_column,
+    probability_label_column,
+    quantile_column,
+)
 from .base import GmlError
+from .prepare import check_indicators
 
 
 def fitted_model(model, *, port):
@@ -21,6 +27,11 @@ def fitted_model(model, *, port):
 def check_prediction_table(data):
     if isinstance(data, pl.DataFrame):
         if "预测值" in data.columns:
+            return
+        labels = getattr(data, "labels", ())
+        if labels and all(
+            predicted_label_column(name) in data.columns for name in labels
+        ):
             return
         levels = getattr(data, "quantiles", ())
         if levels and all(quantile_column(level) in data.columns for level in levels):
@@ -41,6 +52,22 @@ def check_validation(prepared):
         )
 
 
+def check_validation_labels(other, labels):
+    """验证表可以不带标签，提供标签时需包含所有目标列。"""
+    missing = [name for name in labels if name not in other]
+    if len(missing) == len(labels):
+        return False
+    if missing:
+        raise GmlError(
+            "MISSING_LABEL_COLUMNS",
+            f"验证表缺少标签列「{'」、「'.join(missing)}」。请补齐所有标签列，或使用「预测新数据」。",
+            port="data",
+            details={"missing": missing},
+        )
+    check_indicators(other, labels)
+    return True
+
+
 def check_inputs(data, model, id_column):
     if not isinstance(data, pl.DataFrame) or not data.height:
         raise GmlError(
@@ -56,9 +83,16 @@ def check_inputs(data, model, id_column):
     return model
 
 
-def check_output(rows, labels, id_column, quantiles=()):
-    size = len(quantiles) or len(labels)
+def check_output(rows, labels, id_column, quantiles=(), multilabel=()):
+    size = len(quantiles) or len(labels) or len(multilabel)
     if size > 2048 or rows * size > 20_000_000:
+        if multilabel:
+            raise GmlError(
+                "MULTILABEL_TABLE_TOO_LARGE",
+                "多标签预测表过大。请减少标签列，或将数据分批预测。",
+                port="data",
+                details={"rows": rows, "labels": size},
+            )
         if quantiles:
             raise GmlError(
                 "QUANTILE_TABLE_TOO_LARGE",
@@ -76,6 +110,15 @@ def check_output(rows, labels, id_column, quantiles=()):
         id_column == "预测值"
         or any(id_column == f"概率_{label}" for label in labels)
         or any(id_column == quantile_column(level) for level in quantiles)
+        or any(
+            id_column == column(name)
+            for name in multilabel
+            for column in (
+                actual_label_column,
+                predicted_label_column,
+                probability_label_column,
+            )
+        )
     ):
         raise GmlError(
             "ID_COLUMN_CONFLICT",

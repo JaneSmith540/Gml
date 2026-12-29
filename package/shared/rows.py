@@ -2,7 +2,15 @@
 
 import polars as pl
 
-from .ml.tasks import quantile_column
+from .ml.tasks import predicted_label_column, quantile_column
+
+
+def copy_prediction_metadata(data, result):
+    """只选行时，预测列的含义和顺序都不变。"""
+    if levels := getattr(data, "quantiles", ()):
+        result.task, result.quantiles = "quantile", levels
+    if labels := getattr(data, "labels", ()):
+        result.task, result.labels = "multilabel", labels
 
 
 class DataSlice(pl.DataFrame):
@@ -17,8 +25,7 @@ class DataSlice(pl.DataFrame):
         if hasattr(self, "row_ids"):
             result.row_ids = self.row_ids.clone()
         result.target, result.task = self.target, self.task
-        if hasattr(self, "quantiles"):
-            result.quantiles = self.quantiles
+        copy_prediction_metadata(self, result)
         result.fold_source, result.fold_side = self.fold_source, self.fold_side
         return result
 
@@ -29,7 +36,8 @@ def changed_columns(data: pl.DataFrame, columns, *, pairs=None) -> DataSlice:
     levels = tuple(
         q for q in getattr(data, "quantiles", ()) if quantile_column(q) in result.columns
     )
-    prediction = "原行号" in data and ("预测值" in data or bool(levels))
+    labels = getattr(data, "labels", ())
+    prediction = "原行号" in data and ("预测值" in data or bool(levels or labels))
     if hasattr(data, "row_ids"):
         result.row_ids = data.row_ids.clone()
     elif prediction:
@@ -42,6 +50,10 @@ def changed_columns(data: pl.DataFrame, columns, *, pairs=None) -> DataSlice:
         result.target = target
     if levels:
         result.task, result.quantiles = "quantile", levels
+    elif labels:
+        # 只剩部分预测列时，不把评分范围悄悄缩小到剩余标签。
+        if all(predicted_label_column(name) in result for name in labels):
+            result.task, result.labels = "multilabel", labels
     elif (result.target or prediction) and getattr(data, "task", "") != "quantile":
         result.task = getattr(data, "task", "auto")
     return result
@@ -64,6 +76,5 @@ def head(data: pl.DataFrame, count: int) -> pl.DataFrame:
         result.row_ids = data.row_ids.head(count)
     if isinstance(data, DataSlice):
         result.target, result.task = data.target, data.task
-    if levels := getattr(data, "quantiles", ()):
-        result.task, result.quantiles = "quantile", levels
+    copy_prediction_metadata(data, result)
     return result

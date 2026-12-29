@@ -18,11 +18,14 @@ def _rules(result):
 def summary(result):
     if isinstance(result, pl.DataFrame):
         return table_preview.summary(result)
+    rules = _rules(result)
     selected = getattr(result, "requested_task", "auto")
     task = task_label(result.task if selected == "auto" else selected)
     if result.task == "quantile":
         task += f"（{'、'.join(map(str, result.model.quantiles))}）"
-    return f"{task} · {result.model_id or type(result.model).__name__} · {len(_rules(result).columns)} 个特征"
+    elif result.task == "multilabel":
+        task += f"（{len(rules.target)} 个标签）"
+    return f"{task} · {result.model_id or type(result.model).__name__} · {len(rules.columns)} 个特征"
 
 
 def preview(result, offset=0, limit=25):

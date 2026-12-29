@@ -30,8 +30,13 @@ export type ModelCatalog = {
 export type Fields = Record<string, ModelField>
 
 // 细分任务决定模型能否使用，执行类型只用于查找对应的常用算法。
-export function executionFor(catalog: ModelCatalog, task: string) {
+function executionFor(catalog: ModelCatalog, task: string) {
   return catalog.searchCatalog?.execution[task] ?? task
+}
+
+// 同一模型用于不同任务时，保留它的专用参数。
+export function shortcutModel(catalog: ModelCatalog, algorithm: string, task: string) {
+  return catalog.shortcuts?.[executionFor(catalog, task)]?.[algorithm]
 }
 
 function supports(model: Estimator, task: string) {
@@ -44,7 +49,10 @@ export function algorithmOptions(catalog: ModelCatalog & Param, task: string) {
   if (task === 'auto') return { estimators, options }
   const models: Record<string, Estimator> = {}
   for (const [key, model] of Object.entries(estimators)) {
-    if (supports(model, task)) models[key] = model.tasks.includes(task) ? { ...model, tasks: [task] } : model
+    if (!supports(model, task)) continue
+    const tasks = model.tasks.includes(task) ? [task] :
+      model.tasks.filter(key => executionFor(catalog, key) === task)
+    models[key] = { ...model, tasks }
   }
   const aliases = catalog.shortcuts?.[executionFor(catalog, task)]
   return { estimators: models, options: options.filter(key => models[aliases?.[key] ?? key]) }
@@ -53,12 +61,14 @@ export function algorithmOptions(catalog: ModelCatalog & Param, task: string) {
 export function taskConflict(catalog: ModelCatalog, algorithm: string, task: string) {
   if (task === 'auto') return
   const execution = executionFor(catalog, task)
-  const key = catalog.shortcuts?.[execution]?.[algorithm] ?? algorithm
+  const key = shortcutModel(catalog, algorithm, task) ?? algorithm
   const model = catalog.estimators?.[key]
   if (model && supports(model, task)) return
   // 常用算法不一定覆盖全部任务。例如决策树和随机森林没有分位数回归的快捷项。
+  // 多标签分类也属于分类。此时列出可用的具体任务，避免笼统地提示「只适用于分类」。
+  const specific = model && (model.task === execution || model.tasks.includes(model.task) || task === 'multilabel')
   const tasks = model
-    ? (model.task === execution || model.tasks.includes(model.task) ? model.tasks : [model.task])
+    ? (specific ? model.tasks : [model.task])
     : Object.keys(catalog.shortcuts ?? {}).filter(kind => catalog.shortcuts?.[kind][algorithm])
   if (!tasks.length) return
   return tasks.map(key => catalog.searchCatalog?.tasks[key] ?? key).join('、')
@@ -102,7 +112,7 @@ export function modelFields(catalog: ModelCatalog, algorithm: string, task: stri
     if (!name) return {}
     const fields = settings(name)
     // 常用的线性模型沿用 GML 已有的迭代次数设置。
-    if (algorithm === 'linear' && kind === 'classification' && fields.max_iter) {
+    if (algorithm === 'linear' && name === shortcuts?.classification?.linear && fields.max_iter) {
       return { ...fields, max_iter: { ...fields.max_iter, default: linearIterations } }
     }
     return fields

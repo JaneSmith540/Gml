@@ -21,7 +21,7 @@ TASKS = {
     "multiclass": TaskSpec("多分类", "classification"),
     "regression": TaskSpec("回归", "regression"),
     "quantile": TaskSpec("分位数回归", "quantile"),
-    "multilabel": TaskSpec("多标签分类"),
+    "multilabel": TaskSpec("多标签分类", "multilabel"),
     "multioutput": TaskSpec("多目标回归"),
     "forecasting": TaskSpec("时间序列预测"),
     "detection": TaskSpec("目标检测"),
@@ -68,9 +68,9 @@ SCENES = {
             ),
             "multilabel": TaskDetails(
                 "根据购买记录，为同一位顾客标出多个感兴趣的商品类别。",
-                "表格，每行可以同时有多个标签",
-                "标签列和判定阈值",
-                "每行命中的标签集合",
+                "表格或已处理的特征，每个标签占一列。用 1 表示有，0 表示没有，也可使用布尔值。",
+                "选择至少两个目标列，设置算法和模型参数。",
+                "每个标签分别输出预测结果和命中概率。",
             ),
             "multioutput": TaskDetails(
                 "根据户型和朝向，同时预测一栋楼的供暖和制冷能耗。",
@@ -202,6 +202,18 @@ def normalize_quantiles(value, *, field="kwargs.quantile") -> tuple[float, ...]:
 
 def quantile_column(level: float) -> str:
     return f"分位数_{level}"
+
+
+def actual_label_column(label: str) -> str:
+    return f"实际_{label}"
+
+
+def predicted_label_column(label: str) -> str:
+    return f"预测_{label}"
+
+
+def probability_label_column(label: str) -> str:
+    return f"概率_{label}"
 
 
 def _scene_task(scene: str, key: str, details: TaskDetails):

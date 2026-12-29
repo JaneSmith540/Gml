@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, ChevronRight, SlidersHorizontal, Settings2 } from 'lucide-react'
 import { AlgorithmPicker } from './AlgorithmPicker'
-import { ColumnPicker, ColumnSelect, columnMode, targetContext, useColumns, type ColumnInput } from './ColumnPicker'
+import { ColumnPicker, ColumnSelect, columnMode, TargetSelect, useColumns, type ColumnInput } from './ColumnPicker'
 import { FilePicker } from './FilePicker'
 import { ModelParameters } from './ModelParameters'
 import { TaskPicker, type TaskScene } from './TaskPicker'
-import { executionFor, modelContext, modelFields, taskConflict, type ModelCatalog } from './modelFields'
+import { shortcutModel, modelContext, modelFields, taskConflict, type ModelCatalog } from './modelFields'
 import { quantileColumns, quantileWarning } from './quantiles'
+import { evaluationLabels, targetContext } from './targets'
 import { mirrorKind } from './objectRefs'
 import { canUpload } from './runtime'
 import type { Start } from './starter'
@@ -125,7 +126,7 @@ function parameterContext(graph: Workflow, id: string, piece: Piece, publicOnly:
       if (name === 'seed') return method !== 'time_rolling_window'
     }
     if (!context.visible(name)) return false
-    if (upstream && publicOnly && field.kind === 'column') return false
+    if (publicOnly && field.kind === 'column' && (upstream || evaluationLabels(graph, id))) return false
     if (upstream && context.train && name === 'exclude') {
       return !publicOnly && !!block.params?.exclude
     }
@@ -159,7 +160,7 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
     if (editable && name === 'algorithm' && value !== algorithm) delete params.kwargs
     if (name === 'task' && shortcut && task !== 'auto' && structured && params.kwargs &&
         !taskConflict(algorithmField, algorithm, String(value)) &&
-        executionFor(algorithmField, task) !== executionFor(algorithmField, String(value))) {
+        shortcutModel(algorithmField, algorithm, task) !== shortcutModel(algorithmField, algorithm, String(value))) {
       // 保留通用设置和用户填写的分位数。分位数与新任务冲突时，由用户决定是否移除。
       const common = modelFields(algorithmField, algorithm, 'auto')
       params.kwargs = Object.fromEntries(Object.entries(options).filter(([key]) =>
@@ -176,6 +177,7 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
     })
   const hasColumns = fields.some(({ mode, field }) => mode || field.kind === 'column')
   const { trigger, columns, pending } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
+  const labels = evaluationLabels(graph, id, columns)
   // 「选列与改名」也使用对象参数，按用途分组，保留常用的选列控件。
   const extra = ({ name }: typeof fields[number]) => name === 'kwargs'
     || ((train || block.type === 'table.Split@1') && ['seed', 'oof_folds', 'max_depth'].includes(name))
@@ -195,13 +197,32 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
   function render({ name, field, dataset, mode }: typeof fields[number]) {
     const key = `${id}:${block.type}:${name}`
     const inputId = `param-${id}-${name}`
+    if (field.kind === 'column' && labels) {
+      if (name === 'predicted' && (!published || Object.hasOwn(published, 'actual'))) return null
+      const custom = ['actual', 'predicted'].some(key =>
+        block.params?.[key] !== undefined && block.params[key] !== piece.params[key].default)
+      return <div key={key} className="field">
+        <label>标签列</label>
+        <small>按列配对，评估全部标签{labels.length ? '（' + labels.join('、') + '）' : ''}。</small>
+        {custom && <small role="alert">请先清除单列设置，或切换到「分类」单独评估。
+          <button onClick={() => {
+            const params = { ...block.params }
+            delete params.actual
+            delete params.predicted
+            change({ params })
+          }}>清除单列设置</button>
+        </small>}
+      </div>
+    }
     if (field.kind === 'column') return <div key={key} className="field">
       <label htmlFor={inputId}>{field.label}</label>
       <div className="column-select">
-        <ColumnSelect id={inputId} field={field} source={columns} locked={!!upstream} pending={pending}
-          quantiles={quantileColumns(graph, id, name, columns)}
-          inherited={name === 'target' ? inherited : undefined}
-          value={String(block.params?.[name] ?? field.default ?? '')} save={value => save(name, value)} />
+        {name === 'target' && (train || block.type === 'table.Prepare@1') ?
+          <TargetSelect id={inputId} field={field} source={columns} locked={!!upstream} pending={pending}
+            train={train} task={task} inherited={inherited} value={block.params?.[name]} save={value => save(name, value)} /> :
+          <ColumnSelect id={inputId} field={field} source={columns} locked={!!upstream} pending={pending}
+            quantiles={quantileColumns(graph, id, name, columns)}
+            value={String(block.params?.[name] ?? field.default ?? '')} save={value => save(name, value)} />}
         {upstream && select && <button title="在处理特征中修改目标列" aria-label="在处理特征中修改目标列"
           onClick={() => select(upstream)}><ArrowUpRight /></button>}
       </div>

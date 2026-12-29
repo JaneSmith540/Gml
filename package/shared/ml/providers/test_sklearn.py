@@ -11,14 +11,14 @@ from .sklearn import estimators
 
 @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
 class SklearnProviderTests(unittest.TestCase):
-    def test_catalog_preserves_model_names_and_single_target_tasks(self):
+    def test_catalog_preserves_model_names_and_declares_tasks(self):
         models = estimators()
         self.assertIs(legacy_estimators(), models)
         forest = models["RandomForestClassifier"]
         self.assertIsInstance(forest, Estimator)
         self.assertEqual(forest.provider, "sklearn")
         self.assertEqual(forest.modalities, ("tabular",))
-        self.assertEqual(forest.tasks, ("binary", "multiclass"))
+        self.assertEqual(forest.tasks, ("binary", "multiclass", "multilabel"))
         self.assertEqual(forest.group, "集成学习")
         self.assertEqual(forest.label, "随机森林分类")
         self.assertIn("rf", forest.aliases)
@@ -77,6 +77,7 @@ class SklearnProviderTests(unittest.TestCase):
 
         tags = get_tags(DecisionTreeClassifier())
         tags.classifier_tags.multi_class = False
+        tags.classifier_tags.multi_label = False
         with (
             patch("sklearn.utils.get_tags", return_value=tags),
             patch(

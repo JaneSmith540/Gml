@@ -19,7 +19,7 @@ def check(root):
 
     if not Path(server.__file__).resolve().is_relative_to(root):
         raise RuntimeError("请从工作台压缩包中加载服务。")
-    for name in ("iris-classifier", "quantile-regression"):
+    for name in ("iris-classifier", "quantile-regression", "multilabel-classification"):
         validate_graph(decode((root / "examples" / f"{name}.gml.json").read_bytes()))
     with server.create_server(port=0) as app, sync_playwright() as playwright:
         thread = Thread(target=app.serve_forever, daemon=True)

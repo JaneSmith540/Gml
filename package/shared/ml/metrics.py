@@ -22,6 +22,9 @@ METRICS = {
     "rmse": MetricSpec("均方根误差 RMSE", minimize=True, summary_label="均方根误差"),
     "r2": MetricSpec("决定系数 R²"),
     "pinball_loss": MetricSpec("平均分位数损失", minimize=True),
+    "subset_accuracy": MetricSpec("整行准确率", value_format=".2%"),
+    "hamming_loss": MetricSpec("汉明损失", minimize=True),
+    "f1_micro": MetricSpec("微平均 F1"),
 }
 
 # 第一项用于摘要。报告和分折表沿用原有列顺序。
@@ -29,6 +32,7 @@ TASK_METRICS = {
     "classification": ("accuracy", "precision_macro", "recall_macro", "f1_macro"),
     "regression": ("rmse", "mae", "r2"),
     "quantile": ("pinball_loss",),
+    "multilabel": ("subset_accuracy", "hamming_loss", "f1_micro", "f1_macro"),
 }
 
 

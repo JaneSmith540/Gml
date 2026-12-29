@@ -69,5 +69,7 @@ def predictions(model) -> pl.DataFrame:
         table = table.with_columns(pl.col("^概率_.*$").fill_null(0.0))
     elif model.task == "quantile":
         table.quantiles = model.model.quantiles
+    elif model.task == "multilabel":
+        table.labels = tuple(prepared.target)
     table.task = model.task
     return table

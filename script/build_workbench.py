@@ -61,11 +61,10 @@ def main():
         Path("pyproject.toml"): "pyproject.toml",
         Path("docs/bundle.md"): "docs/bundle.md",
         Path("docs/workbench.md"): "README.md",
-        Path("examples/iris-classifier.gml.json"): "examples/iris-classifier.gml.json",
-        Path(
-            "examples/quantile-regression.gml.json"
-        ): "examples/quantile-regression.gml.json",
     }
+    for name in ("iris-classifier", "quantile-regression", "multilabel-classification"):
+        path = Path(f"examples/{name}.gml.json")
+        entries[path] = path.as_posix()
     launcher = Path("script/start.bat")
     if (ROOT / launcher).is_file():
         entries[launcher] = launcher.as_posix()

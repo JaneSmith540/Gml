@@ -125,7 +125,7 @@ def _published(graph, values):
 
 def _frame(table):
     # Polars 只保存列，另外保留工作台在表外记录的属性。
-    fields = ("row_ids", "task", "target", "fold_side", "quantiles")
+    fields = ("row_ids", "task", "target", "fold_side", "quantiles", "labels")
     return table, {k: getattr(table, k) for k in fields if hasattr(table, k)}
 
 

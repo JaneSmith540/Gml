@@ -5,7 +5,12 @@ from pathlib import Path
 import polars as pl
 
 from package.shared._error.artifacts import loading, require_loaded
-from package.shared.ml.tasks import normalize_quantiles, quantile_column
+from package.shared._error.prepare import check_labels
+from package.shared.ml.tasks import (
+    normalize_quantiles,
+    predicted_label_column,
+    quantile_column,
+)
 from package.shared.rows import DataSlice
 
 from ..storage import read_json
@@ -47,4 +52,11 @@ def load_data(folder) -> pl.DataFrame:
                 all(quantile_column(q) in data.columns for q in levels), "分位数预测列"
             )
             data.quantiles = levels
+        if data.task == "multilabel":
+            check_labels(metadata["labels"], field="folder")
+            data.labels = tuple(metadata["labels"])
+            require_loaded(
+                all(predicted_label_column(label) in data for label in data.labels),
+                "多标签预测列",
+            )
         return data

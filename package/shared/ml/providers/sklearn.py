@@ -1,4 +1,4 @@
-"""按需发现适用于单目标表格的 sklearn 模型，提供画布搜索用的名称和类别。"""
+"""按需发现适用于表格的 sklearn 模型，提供画布搜索用的名称和类别。"""
 
 from dataclasses import dataclass
 from functools import cache
@@ -46,7 +46,7 @@ class SklearnExecution:
             options["random_state"] = seed
         if "max_depth" in spec.parameters:
             options["max_depth"] = max_depth
-        if algorithm == "linear" and spec.task == "classification":
+        if algorithm == "linear" and spec.task in ("classification", "multilabel"):
             options["max_iter"] = LINEAR_ITERATIONS
         model = spec.cls(**options)
         checks.check_kwargs(model, kwargs)
@@ -57,7 +57,14 @@ class SklearnExecution:
             )
         if "quantile" in spec.tasks:
             checks.check_single_quantile(kwargs.get("quantile"))
-        return model.set_params(**kwargs)
+        model.set_params(**kwargs)
+        if spec.task == "multilabel" and spec.cls.__name__ == "LogisticRegression":
+            with importing_sklearn():
+                from sklearn.multiclass import OneVsRestClassifier
+
+            # 每列拟合一个二分类器，某一折只有一种取值时也能预测。
+            return OneVsRestClassifier(model)
+        return model
 
     def fit(self, model, x, y):
         features = x.to_numpy()
@@ -77,6 +84,14 @@ class SklearnExecution:
 
 
 _EXECUTION = SklearnExecution()
+
+# 已验证这些树模型能联合拟合多个标签，并按标签返回类别和概率。
+_MULTILABEL_TREES = {
+    "DecisionTreeClassifier",
+    "ExtraTreeClassifier",
+    "RandomForestClassifier",
+    "ExtraTreesClassifier",
+}
 
 # 这些模型的构造签名允许省略参数，实际使用时还需要额外配置。
 _SKIP = {
@@ -206,11 +221,17 @@ def estimators() -> dict[str, ModelSpec]:
             and callable(getattr(cls, "predict", None))
         ):
             task = kinds[tags.estimator_type]
-            # GML 的表格训练只接收一列目标，即使模型还支持多标签任务。
             tasks = (task,)
             if task == "classification":
                 multiclass = tags.classifier_tags and tags.classifier_tags.multi_class
                 tasks = ("binary", "multiclass") if multiclass else ("binary",)
+                if name == "LogisticRegression" or (
+                    name in _MULTILABEL_TREES
+                    and tags.classifier_tags
+                    and tags.classifier_tags.multi_label
+                    and tags.target_tags.multi_output
+                ):
+                    tasks += ("multilabel",)
             elif name == "QuantileRegressor":
                 tasks = ("regression", "quantile")
             label, aliases = _label(name)
