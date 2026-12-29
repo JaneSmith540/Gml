@@ -29,6 +29,7 @@ class ConditionalEstimatorTests(unittest.TestCase):
         models = field["estimators"]
         for name, label, requirement in (
             ("MultinomialNB", "多项式朴素贝叶斯", "非负"),
+            ("CategoricalNB", "类别朴素贝叶斯", "非负整数"),
             ("ComplementNB", "补集朴素贝叶斯", "非负"),
             ("GammaRegressor", "伽马回归", "大于 0"),
             ("PoissonRegressor", "泊松回归", "至少有一个正数"),
@@ -38,7 +39,6 @@ class ConditionalEstimatorTests(unittest.TestCase):
                 self.assertIn(requirement, models[name]["requirement"])
                 self.assertIn("alpha", models[name]["fields"])
         self.assertFalse(models["Ridge"].get("requirement"))
-        self.assertNotIn("CategoricalNB", models)
 
     def test_bayes_checks_processed_features_and_accepts_unscaled_counts(self):
         rows = pl.DataFrame(
@@ -148,6 +148,74 @@ class ConditionalEstimatorTests(unittest.TestCase):
                     _ = result.predictions
                 self.assertEqual(caught.exception.code, code)
                 self.assertIn(caught.exception.details["fold"], (1, 2))
+
+    def test_categorical_nb_rejects_fractional_and_unknown_codes(self):
+        data = pl.DataFrame({"特征": [0, 1] * 6, "target": [0, 1] * 6})
+        options = {"task": "binary", "algorithm": "CategoricalNB"}
+        run = train(prepare(data, standardize=False), **options, oof_folds=3)
+        self.assertEqual(evaluate_table(run.predictions).metrics["accuracy"], 1)
+        with self.assertRaisesRegex(GmlError, "非负整数"):
+            train(data, **options)
+        for feature, hint in ((0.5, "非负整数"), (2, "min_categories")):
+            with self.subTest(feature=feature), self.assertRaisesRegex(GmlError, hint):
+                run.fitted.predict(pl.DataFrame({"特征": [feature]}))
+
+    def test_isotonic_and_canonical_models_have_usable_single_target_defaults(self):
+        rows = pl.DataFrame({"特征": range(12), "target": range(12)})
+        options = {"task": "regression", "oof_folds": 3}
+        for name in ("IsotonicRegression", "CCA", "PLSCanonical"):
+            with self.subTest(algorithm=name):
+                run = train(rows, algorithm=name, **options)
+                self.assertTrue(run.predictions["预测值"].is_finite().all())
+                if name == "IsotonicRegression":
+                    new = pl.DataFrame({"特征": [100]})
+                    self.assertEqual(run.fitted.predict(new)[0], 11)
+                    with self.assertRaisesRegex(GmlError, "一列特征"):
+                        train(
+                            rows.with_columns(额外=pl.lit(1)), algorithm=name, **options
+                        )
+                else:
+                    self.assertEqual(run.model.n_components, 1)
+                    with self.assertRaisesRegex(GmlError, "目标列数"):
+                        train(
+                            rows, algorithm=name, kwargs={"n_components": 2}, **options
+                        )
+
+    def test_radius_neighbors_report_empty_neighborhoods_after_reload(self):
+        rows = pl.DataFrame({"特征": [0, 1] * 6, "target": [0, 1] * 6})
+        for name, task in (
+            ("RadiusNeighborsClassifier", "binary"),
+            ("RadiusNeighborsRegressor", "regression"),
+        ):
+            with self.subTest(algorithm=name), TemporaryDirectory() as folder:
+                result = train(
+                    rows, algorithm=name, task=task, kwargs={"radius": 0.5}, oof_folds=3
+                )
+                self.assertTrue(result.predictions["预测值"].is_finite().all())
+                model = load_model(save_model(result.fitted, directory=folder))
+                with self.assertRaisesRegex(GmlError, "半径"):
+                    infer_table(pl.DataFrame({"特征": [100]}), model)
+
+    def test_semi_supervised_models_use_minus_one_only_for_training(self):
+        rows = pl.DataFrame({"特征": [0, 1] * 6 + [1], "target": [0, 1] * 6 + [-1]})
+        for name in ("LabelPropagation", "LabelSpreading"):
+            with self.subTest(algorithm=name):
+                run = train(rows, algorithm=name, task="binary", oof_folds=3)
+                self.assertEqual(list(run.model.classes_), [0, 1])
+                self.assertEqual(
+                    run.predictions["原行号"].to_list(), list(range(1, 13))
+                )
+                self.assertEqual(evaluate_table(run.predictions).metrics["accuracy"], 1)
+                self.assertEqual(infer_table(rows, run.fitted).height, 13)
+                with self.assertRaisesRegex(GmlError, "已标注"):
+                    train(
+                        rows.filter(pl.col("target") != 0),
+                        algorithm=name,
+                        task="binary",
+                    )
+        # 普通分类的 -1 仍为真实类别。
+        full = train(rows, algorithm="tree", task="multiclass")
+        self.assertEqual(list(full.model.classes_), [-1, 0, 1])
 
     def test_legacy_model_without_registration_still_accepts_negative_values(self):
         rows = pl.DataFrame({"特征": [-2, -1, 0, 1], "target": [-3, -2, -1, 0]})

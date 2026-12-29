@@ -529,6 +529,11 @@ print(type(result.fitted.model).__name__, result.prepared.train.shape)
 
 | 算法 | 搜索词 | 数据要求 |
 |---|---|---|
+| 类别朴素贝叶斯 | `CategoricalNB` | 处理后的特征须为非负整数。类别从 0 开始连续编号。预测时不能超过训练时已知的编号范围，可用 `min_categories` 预留类别 |
+| 保序回归 | `IsotonicRegression` | 处理后只保留一列特征。超出训练范围时默认使用最近端点的值 |
+| 典型相关分析、典型偏最小二乘回归 | `CCA`、`PLSCanonical` | 成分数默认是 1。多目标回归可以调大，上限为训练行数、特征数和目标列数中的最小值 |
+| 半径近邻分类、回归 | `RadiusNeighborsClassifier`、`RadiusNeighborsRegressor` | 预测点的半径范围内要有训练样本。找不到邻居时可调大 `radius`，分类也可设置 `outlier_label` |
+| 标签传播、标签扩散 | `LabelPropagation`、`LabelSpreading` | 用数字 -1 表示未标注的行。每折训练集至少包含两个已标注类别。验证时只保留已标注行。要为所有行生成预测，请用「预测新数据」 |
 | 多项式朴素贝叶斯 | `MultinomialNB`、`mnb` | 训练和预测时，处理后的特征都不能有负数 |
 | 补集朴素贝叶斯 | `ComplementNB`、`cnb` | 训练和预测时，处理后的特征都不能有负数 |
 | 泊松回归 | `PoissonRegressor` | 训练目标不能有负数，且至少有一个正数 |
