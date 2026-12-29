@@ -4,6 +4,7 @@ TASKS = {
     "clustering": "聚类",
     "reduction": "降维",
     "anomaly_detection": "异常检测",
+    "preprocessing": "特征转换",
     "selection": "特征选择",
     "density_estimation": "密度估计",
     "neighbors": "近邻搜索",
@@ -219,4 +220,83 @@ _add(
         ),
     },
     target=True,
+)
+
+_TRANSFORMED = "输出转换后的特征和原有目标列。"
+_add(
+    "preprocessing",
+    "数值列。幂变换的 box-cox 方法要求输入为正数。",
+    _TRANSFORMED,
+    {
+        "StandardScaler": ("标准化", {"with_mean": True, "with_std": True}),
+        "MinMaxScaler": ("最大最小值缩放", {"feature_range": [0, 1]}),
+        "MaxAbsScaler": ("按最大绝对值缩放", {}),
+        "RobustScaler": ("按分位数缩放", {"quantile_range": [25, 75]}),
+        "Normalizer": ("按行归一化", {"norm": "l2"}),
+        "Binarizer": ("阈值二值化", {"threshold": 0.0}),
+        "QuantileTransformer": ("分位数变换", {"n_quantiles": 10}),
+        "PowerTransformer": ("幂变换", {"method": "yeo-johnson"}),
+    },
+)
+_add(
+    "preprocessing",
+    "数值列，可以含空值。整列为空时请检查保留空列的设置。",
+    _TRANSFORMED,
+    {
+        "SimpleImputer": ("单变量填补", {"strategy": "mean"}),
+        "KNNImputer": ("近邻填补", {"n_neighbors": 5}),
+        "MissingIndicator": ("标记缺失值", {"features": "all"}),
+    },
+)
+_add(
+    "preprocessing",
+    "数值列。func 可选 log1p、sqrt、square 或 abs。对数和平方根需注意输入范围。",
+    _TRANSFORMED,
+    {"FunctionTransformer": ("逐元素函数变换", {"func": "log1p"})},
+)
+_add(
+    "preprocessing",
+    "数值列。最多输出 1 万列，多项式和样条次数不超过 20。",
+    _TRANSFORMED,
+    {
+        "PolynomialFeatures": ("多项式特征", {"degree": 2}),
+        "SplineTransformer": ("样条特征", {"n_knots": 5, "degree": 3}),
+        "KBinsDiscretizer": (
+            "连续特征分箱",
+            {"n_bins": 5, "quantile_method": "averaged_inverted_cdf"},
+        ),
+        "RandomTreesEmbedding": ("随机树嵌入", {"n_estimators": 10, "max_depth": 3}),
+    },
+)
+_add(
+    "preprocessing",
+    "数值列。按行内积构造线性核矩阵。",
+    "输出中心化核矩阵，每列对应一个输入样本。原有目标列随表保留。",
+    {"KernelCenterer": ("核矩阵中心化", {})},
+)
+_add(
+    "preprocessing",
+    "数值列。核近似的输出宽度由 n_components 控制。",
+    _TRANSFORMED,
+    {
+        "RBFSampler": ("径向基核近似", {"n_components": 16}),
+        "Nystroem": ("奈斯特罗姆核近似", {"n_components": 8}),
+        "PolynomialCountSketch": ("多项式核近似", {"n_components": 16, "degree": 2}),
+    },
+)
+_add(
+    "preprocessing",
+    "非负数值列。词频加权适合文档词频矩阵。",
+    _TRANSFORMED,
+    {
+        "AdditiveChi2Sampler": ("加性卡方核近似", {"sample_steps": 2}),
+        "SkewedChi2Sampler": ("偏斜卡方核近似", {"n_components": 16}),
+        "TfidfTransformer": ("词频与逆文档频率加权", {}),
+    },
+)
+_add(
+    "preprocessing",
+    "0 至 1 之间的数值列，每个数表示该特征取 1 的概率。",
+    _TRANSFORMED,
+    {"BernoulliRBM": ("伯努利受限玻尔兹曼机", {"n_components": 8})},
 )

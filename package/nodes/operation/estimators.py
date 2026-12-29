@@ -22,6 +22,17 @@ def construct(method, params):
             f"{method} 不支持设置参数「{name}」。",
             f"kwargs.{name}",
         )
+        if isinstance(fields[name].default, tuple) and isinstance(params[name], list):
+            params[name] = tuple(params[name])
+        if name == "dtype":
+            import numpy as np
+
+            checks.require(
+                params[name] in ("float64", "float32", "int64", "int32"),
+                "请使用 float64、float32、int64 或 int32。",
+                "kwargs.dtype",
+            )
+            params[name] = np.dtype(params[name]).type
     if "random_state" in fields:
         params.setdefault("random_state", 42)
     return cls(**params)

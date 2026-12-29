@@ -66,6 +66,8 @@ class OperationTests(unittest.TestCase):
                 data = self.data
                 if method in {"Isomap", "SpectralEmbedding"}:
                     data = data.drop("a")
+                if method == "BernoulliRBM":
+                    data = data.select(pl.all().exclude("target") / 5, "target")
                 result = execute(data, method=method)
                 self.assertIsInstance(result, pl.DataFrame)
                 self.assertTrue(result.height and result.width)
@@ -96,6 +98,28 @@ class OperationTests(unittest.TestCase):
             with ZipFile(Path(folder) / output["file"]) as archive:
                 self.assertIn("package/nodes/operation/registry.py", archive.namelist())
                 self.assertIn(b"scikit-learn", archive.read("requirements.txt"))
+
+    def test_numeric_features(self):
+        data = pl.DataFrame({"值": [1, None, 3], "target": ["甲", "乙", "甲"]})
+        result = ml.sklearn_operation(data, method="SimpleImputer")
+        self.assertEqual(result["值"].to_list(), [1, 2, 3])
+        scaled = ml.sklearn_operation(
+            result, method="MinMaxScaler", kwargs={"feature_range": [-1, 1]}
+        )
+        self.assertEqual(scaled["值"].to_list(), [-1, 0, 1])
+        self.assertTrue(scaled["target"].equals(data["target"]))
+        squared = ml.sklearn_operation(
+            scaled, method="FunctionTransformer", kwargs={"func": "square"}
+        )
+        self.assertEqual(squared["值"].to_list(), [1, 0, 1])
+        for method, params in (
+            ("FunctionTransformer", {"func": "__import__"}),
+            ("SplineTransformer", {"degree": 1000000}),
+            ("PolynomialFeatures", {"degree": 20}),
+            ("RBFSampler", {"n_components": 10001}),
+        ):
+            with self.subTest(method=method), self.assertRaises(GmlError):
+                ml.sklearn_operation(self.data, method=method, kwargs=params)
 
     def test_feature_columns_and_target(self):
         original = self.data.rename({"target": "类别"})

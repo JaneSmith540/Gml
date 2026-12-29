@@ -9,6 +9,7 @@ from package.shared.rows import changed_columns
 from .estimators import construct
 from .features import features
 from .registry import OPERATIONS
+from .transform import transform
 
 
 def _append(data, target, **columns):
@@ -133,6 +134,8 @@ def sklearn_operation(data, *, method="KMeans", target="", exclude="", kwargs=No
     with importing_sklearn(), checks.running(method, spec["inputs"]):
         import numpy as np
 
+        if spec["task"] == "preprocessing":
+            return transform(data, target, names, method, params)
         x = data.select(names).to_numpy().astype(float)
         checks.input_table(np.isfinite(x).all(), "请先填补空值并移除无穷值。")
         if spec["task"] in {"reduction", "selection"}:
