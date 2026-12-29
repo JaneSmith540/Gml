@@ -45,7 +45,10 @@ class OperationTests(unittest.TestCase):
         self.assertEqual(spec["params"]["method"]["options"], list(OPERATIONS))
         for method, op in OPERATIONS.items():
             with self.subTest(method=method):
-                result = execute(self.data, method=method)
+                data = self.data
+                if method in {"Isomap", "SpectralEmbedding"}:
+                    data = data.drop("a")
+                result = execute(data, method=method)
                 self.assertIsInstance(result, pl.DataFrame)
                 self.assertTrue(result.height and result.width)
 
@@ -75,6 +78,40 @@ class OperationTests(unittest.TestCase):
             with ZipFile(Path(folder) / output["file"]) as archive:
                 self.assertIn("package/nodes/operation/registry.py", archive.namelist())
                 self.assertIn(b"scikit-learn", archive.read("requirements.txt"))
+
+    def test_feature_columns_and_target(self):
+        original = self.data.rename({"target": "类别"})
+        result = ml.sklearn_operation(original, method="SelectKBest", target="类别")
+        self.assertEqual(result.columns, ["a", "类别"])
+        self.assertEqual(result.target, "类别")
+        embedding = ml.sklearn_operation(result, method="PLSSVD")
+        self.assertEqual(embedding.shape, (48, 2))
+        self.assertTrue(embedding["类别"].equals(original["类别"]))
+        with self.assertRaises(GmlError) as caught:
+            ml.sklearn_operation(original, method="RFE")
+        self.assertEqual(caught.exception.field, "target")
+
+    def test_custom_selection_and_dictionary(self):
+        result = ml.sklearn_operation(
+            self.data,
+            method="RFE",
+            kwargs={
+                "estimator": "Ridge",
+                "estimator_params": {"alpha": 2},
+                "n_features_to_select": 1,
+            },
+        )
+        self.assertEqual(result.columns, ["a", "target"])
+        for dictionary in ([[1, 0, 0, 0]], [[1, 0]]):
+            kwargs = {"dictionary": dictionary}
+            if len(dictionary[0]) == 4:
+                features = ml.sklearn_operation(
+                    self.data, method="SparseCoder", kwargs=kwargs
+                )
+                self.assertEqual(features.shape, (48, 2))
+            else:
+                with self.assertRaisesRegex(GmlError, "字典"):
+                    ml.sklearn_operation(self.data, method="SparseCoder", kwargs=kwargs)
 
     def test_clustering_and_outliers(self):
         result = ml.sklearn_operation(self.data, kwargs={"n_clusters": 3})
