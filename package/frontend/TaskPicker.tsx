@@ -106,6 +106,9 @@ export function TaskPicker({ id, scenes, value, save, label, help, options, opti
         不选协变量时，只接历史表即可预测。选用后，请在「验证数据」或「预测新数据」中提供同名列的未来值。
         每条序列须紧接历史，长度不能超过预测步数。接入「处理特征」时读取原表。
       </small>}
+      {value === 'text_classification' && <small>
+        目标列填写类别。训练只读取原表中的一列文本，预测时请提供同名文本列。
+      </small>}
       {!known && <small role="alert">暂未支持此任务，请重新选择。</small>}
     </div>
     {!!metrics?.length && <div className="field task-metrics">

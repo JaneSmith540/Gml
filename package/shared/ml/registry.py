@@ -28,9 +28,15 @@ ALIASES = {
     "multioutput": _REGRESSORS.copy(),
 }
 
+# 这两种任务直接读取原始列。画布和训练共用默认算法和输入模态。
+TASK_DEFAULTS = {
+    "forecasting": {"modality": "time_series", "algorithm": "NaiveForecaster"},
+    "text_classification": {"modality": "text", "algorithm": "TfidfLogisticRegression"},
+}
+
 # 仅登记受信任的发现函数，加载本模块时不会导入第三方模型库。
 PROVIDERS = {
-    "sklearn": ("scikit-learn", sklearn.estimators),
+    "sklearn": ("scikit-learn", sklearn.training_estimators),
     "gml": ("GML", time_series.estimators),
 }
 
@@ -42,19 +48,22 @@ def models_for(
     return _matching({frozenset(modalities)}, task)
 
 
+_SKLEARN_INPUTS = {frozenset({"tabular"}), frozenset({"text"})}
+
+
 def training_models(*, include_tabular=True):
     """定义模型和搜索可跨场景浏览，实际拟合仍要求模态完全一致。"""
     inputs = {frozenset({"time_series"})}
     if include_tabular:
-        inputs.add(frozenset({"tabular"}))
+        inputs.update(_SKLEARN_INPUTS)
     return _matching(inputs, None)
 
 
 def _matching(inputs, task):
     models = {}
     for provider, (_, discover) in PROVIDERS.items():
-        if discover is sklearn.estimators and (
-            frozenset({"tabular"}) not in inputs or not find_spec("sklearn")
+        if discover is sklearn.training_estimators and (
+            _SKLEARN_INPUTS.isdisjoint(inputs) or not find_spec("sklearn")
         ):
             continue
         for name, model in discover().items():
@@ -70,6 +79,7 @@ def _matching(inputs, task):
 def search_catalog():
     """只导出筛选所需的名称。可用的任务和模态由各模型的声明决定。"""
     return {
+        "taskDefaults": {task: spec.copy() for task, spec in TASK_DEFAULTS.items()},
         "modalities": MODALITIES.copy(),
         "learningModes": LEARNING_MODES.copy(),
         "providers": {key: label for key, (label, _) in PROVIDERS.items()},

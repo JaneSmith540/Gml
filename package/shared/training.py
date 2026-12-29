@@ -7,11 +7,11 @@ from ._error import prediction, train as checks
 from ._error.model_options import check_definition, using_definition
 from ._error.node import importing_sklearn
 from .ml.providers.time_series import ForecastRequest
-from .ml.registry import ALIASES, models_for
+from .ml.registry import ALIASES, TASK_DEFAULTS, models_for
 from .ml.tasks import MULTI_TARGET_TASKS, TRAINING_TASKS
 from .model_options import ModelDefinition
 from .validation import predictions
-from .preprocessing import Prepared, Preprocessor, prepare
+from .preprocessing import Prepared, Preprocessor, prepare, prepare_text
 from .tasks import task_for
 
 
@@ -98,16 +98,26 @@ class TrainingResult:
         """重新拟合每个处理步骤和模型，保留参数，丢弃已学到的状态。"""
         prepared = self.prepared.refit(data, other)
         x, y = _training_arrays(prepared, self.task)
-        spec = _checked_spec(self.model_id, self.task, y, provider=self.provider)
+        spec = _checked_spec(
+            self.model_id,
+            self.task,
+            y,
+            requested_task=self.requested_task,
+            provider=self.provider,
+            refit=True,
+        )
         with checks.fitting(self.model_id):
             model = spec.execution.refit(self.model, x, y)
         return replace(self, prepared=prepared, model=model)
 
 
-def _checked_spec(name, task, y, *, provider=None, requested_task=None):
+def _checked_spec(name, task, y, *, requested_task, provider=None, refit=False):
     # 首次训练核对手选任务。重训时各折可能缺少某类，按该折实际类别检查模型能力。
-    target_task = checks.check_classes(y, task, requested_task)
-    modality = "time_series" if task == "forecasting" else "tabular"
+    target_task = checks.check_classes(y, task, None if refit else requested_task)
+    modality = "tabular"
+    if requested_task in TASK_DEFAULTS:
+        modality = TASK_DEFAULTS[requested_task]["modality"]
+        target_task = requested_task
     spec = models_for((modality,)).get(name)
     checks.check_algorithm(name, spec, task, target_task, provider=provider)
     # 一个模型可用于多种任务，只在本次训练中切换执行方式。
@@ -122,6 +132,7 @@ def train(
     target="",
     task="auto",
     algorithm=None,
+    text_column="",
     time_column="",
     series_column="",
     covariate_column="",
@@ -137,25 +148,25 @@ def train(
         check_definition(definition)
         algorithm, kwargs = definition.algorithm, definition.kwargs
         seed, max_depth = definition.seed, definition.max_depth
+    preset = TASK_DEFAULTS.get(task) if isinstance(task, str) else None
     if algorithm is None:
-        algorithm = "NaiveForecaster" if task == "forecasting" else "linear"
+        algorithm = preset["algorithm"] if preset else "linear"
     kwargs = {} if kwargs is None else kwargs
     checks.check_options(algorithm, seed, max_depth, task, target, kwargs)
     if isinstance(data, Prepared):
-        checks.check_prepared(
-            data, target, "" if task == "forecasting" else exclude, other
-        )
-    if task == "forecasting":
-        raw = data
-        if isinstance(data, Prepared):
-            raw, target = data.data, data.target
+        checks.check_prepared(data, target, "" if preset else exclude, other)
+        if preset:
             if other is None:
                 other = data.other
-        target = target or getattr(raw, "target", "") or "target"
+            data, target = data.data, data.target
+    if task == "text_classification":
+        prepared = prepare_text(data, other, target=target, text_column=text_column)
+    elif task == "forecasting":
+        target = target or getattr(data, "target", "") or "target"
         request = ForecastRequest(
             target, time_column, series_column, horizon, covariate_column
         )
-        prepared = _HistoryInput(raw, other, request)
+        prepared = _HistoryInput(data, other, request)
     elif isinstance(data, Prepared):
         prepared = (
             data

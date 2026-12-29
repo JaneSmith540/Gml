@@ -7,7 +7,7 @@ from ..define.definition import SPEC as DEFINE, algorithm_field
 TYPE = "table.Fit@1"
 SPEC = {
     "label": "训练模型",
-    "description": "训练表格或时间序列模型。可直接接入验证数据。接入模型定义时，算法和参数由上游提供。",
+    "description": "训练表格、时间序列或文本模型。可直接接入验证数据。接入模型定义时，算法和参数由上游提供。",
     "category": "训练与预测",
     "inputs": {"data": "Frame", "other": "Frame", "definition": "ModelDefinition"},
     "inputLabels": {"data": "训练数据", "other": "验证数据", "definition": "模型定义"},
@@ -31,6 +31,13 @@ SPEC = {
             "help": "输入原表时填写。已接入处理后的特征时，在「处理特征」中选列。",
         },
         "task": task_field(training=True),
+        "text_column": {
+            "kind": "column",
+            "label": "文本列",
+            "default": "",
+            "optionLabels": {"": "选择文本列"},
+            "help": "选择原表中的一列非空文本。模型只读取这一列来预测目标类别。",
+        },
         "time_column": {
             "kind": "column",
             "label": "时间列",
@@ -67,7 +74,7 @@ SPEC = {
             "default": 5,
             "min": 2,
             "max": 1000,
-            "help": "表格模型没有验证表时，读取预测表会在当前训练表内做折外预测。已有验证表时沿用原划分。",
+            "help": "表格模型和文本分类模型没有验证表时，读取预测表会在当前训练表内做折外预测。已有验证表时沿用原划分。",
         },
     },
     "cache": True,

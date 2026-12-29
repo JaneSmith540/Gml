@@ -50,8 +50,12 @@ class _Step:
     encoder: object
     columns: list[str]
 
+    @property
+    def inputs(self):
+        return [*self.numbers, *self.fill]
+
     def transform(self, frame, port):
-        checks.check_frame(frame, [*self.numbers, *self.fill], port)
+        checks.check_frame(frame, self.inputs, port)
         checks.check_size(len(self.columns), frame.height)
         if not frame.height:
             return pl.DataFrame(schema=dict.fromkeys(self.columns, pl.Float64))
@@ -67,6 +71,29 @@ class _Step:
             return pl.DataFrame(
                 np.column_stack(blocks), schema=self.columns, orient="row"
             )
+
+
+@dataclass
+class _TextStep:
+    """只选原始文本，词表由模型在拟合时学习。"""
+
+    text_column: str
+
+    @property
+    def settings(self):
+        return {"text_column": self.text_column}
+
+    @property
+    def columns(self):
+        return [self.text_column]
+
+    @property
+    def inputs(self):
+        return self.columns
+
+    def transform(self, frame, port):
+        checks.check_text(frame, self.text_column, port)
+        return frame[self.columns]
 
 
 def _fit(frame, names, target, settings):
@@ -118,7 +145,7 @@ class Preprocessor:
     """可独立转换新数据的规则，不引用原表、切片或特征矩阵。"""
 
     target: str | list[str]
-    steps: tuple[_Step, ...] = field(repr=False)
+    steps: tuple[_Step | _TextStep, ...] = field(repr=False)
     train_rows: int
     task: str
 
@@ -139,7 +166,7 @@ class Prepared:
     train: pl.DataFrame
     valid: pl.DataFrame | None
     target: str | list[str]
-    steps: tuple[_Step, ...] = field(repr=False)
+    steps: tuple[_Step | _TextStep, ...] = field(repr=False)
 
     @property
     def prepared(self):
@@ -161,11 +188,25 @@ class Prepared:
         """在新一折的原始行上重新学习所有步骤。"""
         current = data
         for step in self.steps:
-            current = prepare(current, target=self.target, **step.settings)
+            fit = prepare_text if isinstance(step, _TextStep) else prepare
+            current = fit(current, target=self.target, **step.settings)
         current.other = other
         if other is not None:
             current.valid = current.transform(other)
         return current
+
+
+def prepare_text(data, other=None, *, target, text_column) -> Prepared:
+    target = checks.text_target(data, target, text_column)
+    step = _TextStep(text_column)
+    return Prepared(
+        data,
+        other,
+        step.transform(data, "data"),
+        step.transform(other, "other") if other is not None else None,
+        target,
+        (step,),
+    )
 
 
 def prepare(
