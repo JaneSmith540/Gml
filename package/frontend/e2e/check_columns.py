@@ -53,11 +53,16 @@ class ColumnTests(ServiceCase):
         self.click("添加拼图")
         page.get_by_placeholder("搜索拼图或功能").fill("导出文件")
         page.get_by_role("button", name="导出文件").first.click()
+        # 重新打开「处理特征」会自动读取原先连接的第二张切片。
+        # 等这次读取完成后再切换，避免用点击速度决定请求次数。
         self.node("prep").click()
+        expect(target).to_be_enabled()
+        expected = ["split.first", "split.second", "split.second"]
+        self.assertEqual(targets, expected)
         page.locator(".incoming > summary").click()
         page.get_by_label("学习规则的数据", exact=True).select_option("export.output")
         expect(page.get_by_text("读取列名不会执行导出", exact=False)).to_be_visible()
-        self.assertEqual(targets, ["split.first", "split.second"])
+        self.assertEqual(targets, expected)
 
     def test_prepared_target_and_upstream_link(self):
         self.node("fit").click()
