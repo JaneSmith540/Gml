@@ -4,7 +4,7 @@ import { searchAlgorithms } from './algorithmSearch.ts'
 import { algorithmOptions, modelFields, taskConflict } from './modelFields.ts'
 
 const catalog = {
-  execution: { binary: 'classification', multiclass: 'classification', regression: 'regression', quantile: null },
+  execution: { binary: 'classification', multiclass: 'classification', regression: 'regression', quantile: 'quantile' },
   tasks: { classification: '分类', regression: '回归', binary: '二分类', multiclass: '多分类', quantile: '分位数回归' },
   modalities: { tabular: '表格' },
   providers: { sklearn: 'scikit-learn' },
@@ -24,7 +24,7 @@ const models = {
   RandomForestClassifier: classifier,
   RandomForestRegressor: { ...forest, task: 'regression', tasks: ['regression'] },
   KNeighborsClassifier: { ...classifier, aliases: ['knn'], group: '最近邻' },
-  QuantileRegressor: { ...forest, task: 'regression', tasks: ['regression'], aliases: [], group: '线性模型' },
+  QuantileRegressor: { ...forest, task: 'regression', tasks: ['regression', 'quantile'], aliases: [], group: '线性模型' },
   LogisticRegression: { ...classifier, aliases: ['lr'], group: '线性模型' },
 }
 const search = (query, keys = Object.keys(labels)) => searchAlgorithms(keys, query, labels, models, catalog)
@@ -62,6 +62,17 @@ test('保留快捷项，优先显示完整匹配，忽略大小写、空格、�
   assert.deepEqual(search('RANDOM_Forest-ClassifiER'), ['RandomForestClassifier'])
   assert.deepEqual(search('R-F'), ['RandomForestClassifier', 'RandomForestRegressor'])
   assert.deepEqual(search('  '), Object.keys(labels))
+})
+
+test('分位数回归按任务筛选，普通回归仍能选中同一模型', () => {
+  const field = { options: Object.keys(labels), estimators: models, searchCatalog: catalog }
+  const { options, estimators } = algorithmOptions(field, 'quantile')
+  assert.deepEqual(options, ['QuantileRegressor'])
+  assert.deepEqual(estimators.QuantileRegressor.tasks, ['quantile'])
+  assert.deepEqual(searchAlgorithms(options, 'sklearn quantile', labels, estimators, catalog), options)
+  assert.deepEqual(searchAlgorithms(options, 'regression', labels, estimators, catalog), [])
+  assert.deepEqual(algorithmOptions(field, 'regression').estimators.QuantileRegressor.tasks, ['regression'])
+  assert.deepEqual(models.QuantileRegressor.tasks, ['regression', 'quantile'])
 })
 
 test('单独的任务关键词按任务标识或名称筛选，逻辑回归仍可按名称搜索', () => {

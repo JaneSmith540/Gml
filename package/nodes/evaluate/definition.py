@@ -14,7 +14,12 @@ SPEC = {
     "params": {
         "task": task_field(),
         "actual": {"label": "实际值列", "kind": "column", "default": "实际值"},
-        "predicted": {"label": "预测值列", "kind": "column", "default": "预测值"},
+        "predicted": {
+            "label": "预测值列",
+            "kind": "column",
+            "default": "预测值",
+            "help": "分位数回归默认评估全部分位数，也可以选一列单独评估。",
+        },
     },
     "cache": True,
 }

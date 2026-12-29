@@ -1,7 +1,7 @@
 """预览算法、适用任务和模型参数，不访问训练数据。"""
 
-from package.shared.ml.registry import models_for
-from package.shared.ml.tasks import TASKS
+from package.shared.ml.registry import ALIASES, models_for
+from package.shared.ml.tasks import TASKS, task_label
 from package.shared.table_preview import display_value
 
 from .definition import SPEC
@@ -11,7 +11,8 @@ def preview(value):
     algorithm = value.algorithm
     label = SPEC["params"]["algorithm"]["optionLabels"].get(algorithm)
     if label:
-        tasks = "分类或回归（训练时确定）"
+        kinds = [task_label(k) for k, aliases in ALIASES.items() if algorithm in aliases]
+        tasks = "或".join(kinds) + "（训练时确定）"
         has_depth = algorithm in ("tree", "forest")
     else:
         model = models_for(("tabular",))[algorithm]

@@ -62,6 +62,9 @@ def main():
         Path("docs/bundle.md"): "docs/bundle.md",
         Path("docs/workbench.md"): "README.md",
         Path("examples/iris-classifier.gml.json"): "examples/iris-classifier.gml.json",
+        Path(
+            "examples/quantile-regression.gml.json"
+        ): "examples/quantile-regression.gml.json",
     }
     launcher = Path("script/start.bat")
     if (ROOT / launcher).is_file():

@@ -76,7 +76,8 @@ def _checked_spec(name, task, y, *, provider=None, requested_task=None):
     target_task = checks.check_classes(y, task, requested_task)
     spec = models_for(("tabular",)).get(name)
     checks.check_algorithm(name, spec, task, target_task, provider=provider)
-    return spec
+    # 一个模型可用于多种任务，只在本次训练中切换执行方式。
+    return spec if spec.task == task else replace(spec, task=task)
 
 
 def train(
@@ -111,8 +112,8 @@ def train(
         task = getattr(prepared.data, "task", "auto")
     task = task_for(y, task)
     # 快捷名称只在首次训练时解析一次。逐折训练始终使用同一个注册项。
-    model_id = ALIASES[task].get(algorithm, algorithm)
     with using_definition(definition):
+        model_id = checks.resolve_algorithm(algorithm, task, ALIASES)
         spec = _checked_spec(model_id, task, y, requested_task=requested_task)
         with checks.fitting(model_id):
             model = spec.execution.create(

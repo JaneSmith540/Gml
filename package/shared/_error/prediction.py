@@ -4,6 +4,7 @@ from contextlib import contextmanager
 
 import polars as pl
 
+from ..ml.tasks import quantile_column
 from .base import GmlError
 
 
@@ -18,12 +19,17 @@ def fitted_model(model, *, port):
 
 
 def check_prediction_table(data):
-    if not isinstance(data, pl.DataFrame) or "预测值" not in data.columns:
-        raise GmlError(
-            "EXPECTED_PREDICTIONS",
-            "请接入训练步骤的预测表。只有模型时，请用「预测新数据」并接入一张表。",
-            port="data",
-        )
+    if isinstance(data, pl.DataFrame):
+        if "预测值" in data.columns:
+            return
+        levels = getattr(data, "quantiles", ())
+        if levels and all(quantile_column(level) in data.columns for level in levels):
+            return
+    raise GmlError(
+        "EXPECTED_PREDICTIONS",
+        "请接入训练步骤的预测表。只有模型时，请用「预测新数据」并接入一张表。",
+        port="data",
+    )
 
 
 def check_validation(prepared):
@@ -50,15 +56,27 @@ def check_inputs(data, model, id_column):
     return model
 
 
-def check_output(rows, labels, id_column):
-    if len(labels) > 2048 or rows * len(labels) > 20_000_000:
+def check_output(rows, labels, id_column, quantiles=()):
+    size = len(quantiles) or len(labels)
+    if size > 2048 or rows * size > 20_000_000:
+        if quantiles:
+            raise GmlError(
+                "QUANTILE_TABLE_TOO_LARGE",
+                "分位数预测表过大。请减少分位点，或将数据分批预测。",
+                port="data",
+                details={"rows": rows, "quantiles": size},
+            )
         raise GmlError(
             "PROBABILITY_TABLE_TOO_LARGE",
             "概率表过大。请核对分类目标列，或将数据分批预测。",
             port="data",
             details={"rows": rows, "classes": len(labels)},
         )
-    if id_column == "预测值" or any(id_column == f"概率_{label}" for label in labels):
+    if (
+        id_column == "预测值"
+        or any(id_column == f"概率_{label}" for label in labels)
+        or any(id_column == quantile_column(level) for level in quantiles)
+    ):
         raise GmlError(
             "ID_COLUMN_CONFLICT",
             f"编号列「{id_column}」与预测结果列重名。请更换编号列或使用原行号。",

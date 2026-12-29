@@ -3,6 +3,7 @@
 import polars as pl
 
 from ._error import prediction as checks
+from .ml.tasks import quantile_column
 
 
 def predict_rows(data: pl.DataFrame, model, *, id_column="") -> pl.DataFrame:
@@ -13,7 +14,8 @@ def predict_rows(data: pl.DataFrame, model, *, id_column="") -> pl.DataFrame:
     labels = (
         estimator.classes_ if model.task == "classification" and callable(proba) else ()
     )
-    checks.check_output(data.height, labels, id_column)
+    levels = estimator.quantiles if model.task == "quantile" else ()
+    checks.check_output(data.height, labels, id_column, levels)
 
     if id_column:
         ids = data[id_column]
@@ -24,7 +26,15 @@ def predict_rows(data: pl.DataFrame, model, *, id_column="") -> pl.DataFrame:
 
     with checks.predicting():
         x = model.prediction_features(data)
-        columns = {id_column or "原行号": ids, "预测值": estimator.predict(x)}
+        columns = {id_column or "原行号": ids}
+        values = estimator.predict(x)
+        if levels:
+            for index, level in enumerate(levels):
+                columns[quantile_column(level)] = values[:, index]
+            result = pl.DataFrame(columns)
+            result.task, result.quantiles = model.task, levels
+            return result
+        columns["预测值"] = values
         if len(labels):
             probabilities = proba(x)
             for index, label in enumerate(labels):

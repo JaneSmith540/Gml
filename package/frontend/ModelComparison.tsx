@@ -31,10 +31,12 @@ export function ModelComparison({ comparison, graph }: Props) {
 
   return <div className="model-comparison">
     {comparison.map(({ task, taskLabel, comparable, metrics, rows }) => {
-      return <section key={task}>
+      return <section key={taskLabel}>
         <div className="comparison-intro">
           <h2>{taskLabel} · {rows.length} 份评估</h2>
-          {rows.length === 1 ? <p>分类与回归分开显示，请比较同一任务的模型。</p>
+          {rows.length === 1 ? <p>{task === 'quantile'
+            ? '请比较分位数组合相同的模型。'
+            : '请比较同一任务的模型。'}</p>
             : comparable ? <p>输入、目标列和评估样本一致。↑ 越高越好，↓ 越低越好。</p>
               : <p className="comparison-warning">请先核对数据来源、目标列和分折是否一致，再比较得分。</p>}
         </div>

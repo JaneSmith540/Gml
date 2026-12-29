@@ -7,6 +7,7 @@ import polars as pl
 from package.shared._error import evaluate as checks
 from package.shared._error.node import importing_sklearn
 from package.shared.ml.metrics import METRICS, metric_keys
+from package.shared.ml.tasks import quantile_column
 from package.shared.tasks import task_for
 
 
@@ -15,6 +16,7 @@ class Report:
     task: str
     metrics: dict[str, float | None]
     folds: pl.DataFrame
+    quantiles: tuple[float, ...] = ()
 
 
 def _classification(y, p, metrics):
@@ -42,6 +44,20 @@ def _regression(y, p, metrics):
     }
 
 
+def _quantile(frame, actual, levels, metrics):
+    y = frame[actual].cast(pl.Float64).to_numpy()
+    losses = []
+    for level in levels:
+        prediction = frame[quantile_column(level)].cast(pl.Float64).to_numpy()
+        loss = metrics.mean_pinball_loss(y, prediction, alpha=level)
+        losses.append(float(loss))
+    # 各分位等权。只有一个分位时，避免重复展示同一项得分。
+    values = [sum(losses) / len(levels)]
+    if len(levels) > 1:
+        values.extend(losses)
+    return dict(zip(metric_keys("quantile", levels), values, strict=True))
+
+
 _SCORERS = {"classification": _classification, "regression": _regression}
 
 
@@ -51,28 +67,32 @@ def evaluate_table(
     """按指定列评估。自动判断时优先沿用模型的任务类型。"""
     if task == "auto":
         task = getattr(data, "task", "") or "auto"
-    checks.check_table(data, actual, predicted)
+    levels = checks.evaluation_quantiles(data, predicted) if task == "quantile" else ()
+    predictions = [quantile_column(q) for q in levels] if levels else [predicted]
+    checks.check_table(data, actual, predictions, quantile=bool(levels))
     task = task_for(data[actual], task)
     keys = metric_keys(task)
-    scorer = _SCORERS[task]
     score_keys = [key for key in METRICS if key in keys]
     with importing_sklearn():
         from sklearn import metrics
 
     def score(frame):
         with checks.scoring(task):
-            scores = scorer(frame[actual], frame[predicted], metrics)
-            values = {key: scores[key] for key in score_keys}
+            if levels:
+                values = _quantile(frame, actual, levels, metrics)
+            else:
+                scores = _SCORERS[task](frame[actual], frame[predicted], metrics)
+                values = {key: scores[key] for key in score_keys}
             checks.check_scores(values)
             return values
 
     overall = score(data)
     folds = pl.DataFrame()
     if "折号" in data.columns:
-        columns = list(dict.fromkeys(["折号", actual, predicted]))
+        columns = list(dict.fromkeys(["折号", actual, *predictions]))
         rows = [
             {"折号": part["折号"][0], "行数": part.height, **score(part)}
             for part in data[columns].partition_by("折号")
         ]
         folds = pl.DataFrame(rows, infer_schema_length=None).sort("折号")
-    return Report(task, overall, folds)
+    return Report(task, overall, folds, levels)

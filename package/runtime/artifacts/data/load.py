@@ -5,7 +5,7 @@ from pathlib import Path
 import polars as pl
 
 from package.shared._error.artifacts import loading, require_loaded
-
+from package.shared.ml.tasks import normalize_quantiles, quantile_column
 from package.shared.rows import DataSlice
 
 from ..storage import read_json
@@ -41,4 +41,10 @@ def load_data(folder) -> pl.DataFrame:
                 "数据表",
             )
         data.task = metadata.get("task", "auto")
+        if data.task == "quantile":
+            levels = normalize_quantiles(metadata["quantiles"], field="folder")
+            require_loaded(
+                all(quantile_column(q) in data.columns for q in levels), "分位数预测列"
+            )
+            data.quantiles = levels
         return data

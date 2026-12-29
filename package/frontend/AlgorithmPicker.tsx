@@ -92,7 +92,7 @@ function Choices(props: Props) {
     <div className="algorithm-search">
       <Search aria-hidden="true" />
       <input autoFocus ref={input} role="combobox" aria-label="搜索算法" autoComplete="off" spellCheck={false}
-        placeholder={`搜索算法、类别或模型库，例如 sklearn ${tasks[task] ?? '多分类'} rf`} value={query}
+        placeholder={`搜索算法、类别或模型库，例如 sklearn ${tasks[task] ?? '多分类'}`} value={query}
         aria-expanded="true" aria-autocomplete="list" aria-controls={id + '-list'}
         aria-activedescendant={active ? id + '-' + active : undefined}
         onChange={e => browse('', e.target.value)}
@@ -115,12 +115,12 @@ function Choices(props: Props) {
         {Object.entries(modalities).map(([key, label]) =>
           <option key={key} value={key} disabled={!inputs.has(key)}>{label}{!inputs.has(key) && '（暂未支持）'}</option>)}
       </select>
-      <div className="algorithm-tasks" role="group" aria-label="按任务筛选">
+      {types.length > 1 && <div className="algorithm-tasks" role="group" aria-label="按任务筛选">
         {['', ...types].map(key =>
           <button key={key} aria-pressed={filter === key} onClick={() => { setFilter(key); browse('', query) }}>
             {key ? tasks[key] : '全部'}
           </button>)}
-      </div>
+      </div>}
       {Object.keys(providers).length === 1 ? <small>{Object.values(providers)[0]}</small> :
         <select aria-label="模型库" value={provider}
           onChange={event => { setProvider(event.target.value); browse('', query) }}>

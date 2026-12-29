@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 
-from ..ml.tasks import EXECUTION_LABELS, TASKS, TRAINING_TASKS
+from ..ml.tasks import EXECUTION_LABELS, TASKS, TRAINING_TASKS, task_label
 from .base import GmlError
 from .parameters import check_integer
 
@@ -29,7 +29,7 @@ def _check_training_task(task):
     if isinstance(task, str) and task in TASKS:
         message = f"「训练模型」暂不支持{TASKS[task].label}。请重新选择「预测任务」。"
     else:
-        message = "无法识别「预测任务」。请选择自动判断、分类、二分类、多分类或回归。"
+        message = "无法识别「预测任务」。请从已开放的表格任务中重新选择。"
     raise GmlError("INVALID_TASK", message, field="task")
 
 
@@ -53,6 +53,19 @@ def check_options(algorithm, seed, max_depth, task, target, kwargs):
         )
 
 
+def resolve_algorithm(algorithm, task, aliases):
+    """快捷名称只在当前任务提供对应模型时有效。"""
+    if algorithm in aliases[task]:
+        return aliases[task][algorithm]
+    if any(algorithm in group for group in aliases.values()):
+        raise GmlError(
+            "ALGORITHM_TASK_MISMATCH",
+            f"「{algorithm}」不适用于{task_label(task)}，请更换算法或预测任务。",
+            field="algorithm",
+        )
+    return algorithm
+
+
 def check_algorithm(name, spec, task, target_task, *, provider=None):
     if spec is None or (provider is not None and spec.provider != provider):
         raise GmlError(
@@ -60,13 +73,14 @@ def check_algorithm(name, spec, task, target_task, *, provider=None):
             f"当前模型库不支持「{name}」。请从算法列表中重新选择。",
             field="algorithm",
         )
-    if spec.task != task or target_task not in spec.tasks:
-        label = (
-            EXECUTION_LABELS[task] if spec.task != task else TASKS[target_task].label
-        )
+    if target_task not in spec.tasks:
+        label = task_label(task if spec.task != task else target_task)
+        advice = f"请选择{label}算法，或检查「预测任务」。"
+        if task == "classification" and "quantile" in spec.tasks:
+            advice = "请选择分类算法。如果自动判断有误，请将「预测任务」设为「回归」或「分位数回归」。"
         raise GmlError(
             "ALGORITHM_TASK_MISMATCH",
-            f"「{name}」不适用于{label}。请选择{label}算法，或检查「预测任务」。",
+            f"「{name}」不适用于{label}。{advice}",
             field="algorithm",
         )
 
@@ -146,6 +160,15 @@ def check_supported_argument(key):
             "UNSUPPORTED_MODEL_ARGUMENT",
             f"「额外模型参数」不支持指定「{key}」。请移除该参数。",
             field=f"kwargs.{key}",
+        )
+
+
+def check_single_quantile(value):
+    if isinstance(value, (list, tuple)):
+        raise GmlError(
+            "INVALID_QUANTILE",
+            "普通回归只接受一个分位数，如 0.5。要填写一组分位数，请将「预测任务」设为「分位数回归」。",
+            field="kwargs.quantile",
         )
 
 

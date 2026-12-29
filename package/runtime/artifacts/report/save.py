@@ -16,6 +16,9 @@ def save_report(report: Report, *, directory) -> Path:
         write_json(folder / "metrics.json", report.metrics)
         if report.folds.height:
             report.folds.write_parquet(folder / "fold_scores.parquet")
-        return {"task": report.task, "folds": report.folds.height}
+        metadata = {"task": report.task, "folds": report.folds.height}
+        if report.quantiles:
+            metadata["quantiles"] = report.quantiles
+        return metadata
 
     return store(directory, "Report", write)

@@ -67,5 +67,7 @@ def predictions(model) -> pl.DataFrame:
     # 早期时间窗口可能还没有出现后面的类别。
     if model.task == "classification":
         table = table.with_columns(pl.col("^概率_.*$").fill_null(0.0))
+    elif model.task == "quantile":
+        table.quantiles = model.model.quantiles
     table.task = model.task
     return table

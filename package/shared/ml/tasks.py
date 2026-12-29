@@ -1,5 +1,6 @@
 """按学习场景介绍任务，区分可训练的任务和仅供浏览的任务。"""
 
+from .._error.parameters import check_quantiles
 from .specs import SceneSpec, TaskDetails, TaskSpec
 
 # 旧工作流和模型存档继续使用这两个任务名。auto 是选择方式。
@@ -19,7 +20,7 @@ TASKS = {
     "binary": TaskSpec("二分类", "classification"),
     "multiclass": TaskSpec("多分类", "classification"),
     "regression": TaskSpec("回归", "regression"),
-    "quantile": TaskSpec("分位数回归"),
+    "quantile": TaskSpec("分位数回归", "quantile"),
     "multilabel": TaskSpec("多标签分类"),
     "multioutput": TaskSpec("多目标回归"),
     "forecasting": TaskSpec("时间序列预测"),
@@ -62,8 +63,8 @@ SCENES = {
             "quantile": TaskDetails(
                 "估计同一路线的配送时间中位数和第 90 百分位数。",
                 "表格和一个数值目标列",
-                "目标列和分位数，如 0.1、0.5、0.9",
-                "每行在各分位数上的预测值",
+                "在模型参数中填写一个或多个分位数，如 0.1、0.5、0.9。默认 0.5 表示中位数。",
+                "每个分位数分别输出一列预测值。",
             ),
             "multilabel": TaskDetails(
                 "根据购买记录，为同一位顾客标出多个感兴趣的商品类别。",
@@ -188,6 +189,21 @@ TRAINING_TASKS = {
 }
 
 
+def task_label(task: str) -> str:
+    return TASKS[task].label if task in TASKS else EXECUTION_LABELS[task]
+
+
+def normalize_quantiles(value, *, field="kwargs.quantile") -> tuple[float, ...]:
+    """按填写顺序保留分位数。训练、预测列和评估使用同一套规则。"""
+    levels = value if isinstance(value, (list, tuple)) else [value]
+    check_quantiles(levels, field)
+    return tuple(float(level) for level in levels)
+
+
+def quantile_column(level: float) -> str:
+    return f"分位数_{level}"
+
+
 def _scene_task(scene: str, key: str, details: TaskDetails):
     # 指标校验也要读取任务名，构建训练面板时再加载指标。
     from .metrics import METRICS, metric_keys
@@ -197,7 +213,7 @@ def _scene_task(scene: str, key: str, details: TaskDetails):
     metrics = metric_keys(execution) if execution else ()
     return {
         "id": key,
-        "label": TASKS[key].label if key in TASKS else EXECUTION_LABELS[key],
+        "label": task_label(key),
         "available": execution is not None,
         "execution": execution,
         "example": details.example,

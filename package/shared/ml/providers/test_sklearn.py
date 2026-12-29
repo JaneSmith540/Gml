@@ -23,7 +23,53 @@ class SklearnProviderTests(unittest.TestCase):
         self.assertEqual(forest.label, "随机森林分类")
         self.assertIn("rf", forest.aliases)
         self.assertEqual(models["RidgeCV"].label, "岭回归（交叉验证）")
-        self.assertEqual(models["QuantileRegressor"].tasks, ("regression",))
+        self.assertEqual(models["QuantileRegressor"].tasks, ("regression", "quantile"))
+
+    def test_quantile_refit_clones_each_level_and_keeps_its_parameters(self):
+        import numpy as np
+        import polars as pl
+        from sklearn.linear_model import QuantileRegressor
+
+        from package.shared.training import train
+
+        rows = pl.DataFrame({"x": range(12), "target": [i**2 for i in range(12)]})
+        levels = [0.9, 0.1]
+        full = train(rows, task="quantile", kwargs={"quantile": levels, "alpha": 0.1})
+        fold = full.refit(rows.head(8), rows.tail(4))
+        self.assertEqual(fold.model.quantiles, tuple(levels))
+        for previous, current in zip(full.model.models, fold.model.models, strict=True):
+            self.assertIsNot(previous, current)
+            self.assertEqual(previous.get_params(), current.get_params())
+
+        # 用同一折的处理规则逐个拟合，核对列的顺序和数值。
+        actual = fold.fitted.predict(rows.tail(4))
+        for index, level in enumerate(levels):
+            expected = QuantileRegressor(quantile=level, alpha=0.1).fit(
+                fold.prepared.train.to_numpy(), rows["target"].head(8).to_numpy()
+            )
+            np.testing.assert_allclose(
+                actual[:, index], expected.predict(fold.prepared.valid.to_numpy())
+            )
+
+    def test_regular_regression_still_uses_a_single_quantile_regressor(self):
+        import polars as pl
+        from sklearn.linear_model import QuantileRegressor
+
+        from package.shared._error import GmlError
+        from package.shared.training import train
+
+        rows = pl.DataFrame({"x": range(10), "target": range(10)})
+        for task in ("regression", "auto"):
+            options = {"task": task, "algorithm": "QuantileRegressor"}
+            result = train(rows, **options, kwargs={"quantile": 0.9})
+            self.assertIsInstance(result.model, QuantileRegressor)
+            self.assertEqual((result.task, result.model.quantile), ("regression", 0.9))
+            with self.assertRaisesRegex(GmlError, "分位数回归") as caught:
+                train(rows, **options, kwargs={"quantile": [0.1, 0.9]})
+            self.assertEqual(caught.exception.field, "kwargs.quantile")
+        with self.assertRaisesRegex(GmlError, "分类.*分位数回归") as caught:
+            train(rows.head(2), algorithm="QuantileRegressor")
+        self.assertEqual(caught.exception.code, "ALGORITHM_TASK_MISMATCH")
 
     def test_binary_only_classifier_respects_sklearn_tags(self):
         from sklearn.tree import DecisionTreeClassifier
