@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Timer
 import unittest
 
 from package.runtime.kernel import LocalKernel
@@ -34,6 +35,20 @@ class KernelTests(unittest.TestCase):
         return self.kernel.request(
             "run", {"graph": self.graph, "target": target, "workspace": workspace}
         )
+
+    def test_run_waits_for_background_reads_but_never_queues_a_second_run(self):
+        # 模拟刷新后仍在读取列名。后台查询只占用进程连接。
+        self.kernel._lock.acquire()
+        release = Timer(0.03, self.kernel._lock.release)
+        release.start()
+        self.addCleanup(release.join)
+        self.assertEqual(self.execute()["executed"], ["data"])
+        # 已有操作正在等待连接时，第二次点击运行也不能进入队列。
+        with self.kernel._commands:
+            with self.assertRaises(GmlError) as error:
+                self.execute()
+            self.assertEqual(error.exception.code, "KERNEL_BUSY")
+        self.assertEqual(self.execute()["reused"], ["data"])
 
     def test_reuse_and_isolate_workspaces(self):
         first = self.execute()

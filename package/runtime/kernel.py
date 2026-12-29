@@ -1,5 +1,6 @@
 """在常驻 Python 进程中保存工作流对象，调用端只接收预览。"""
 
+from contextlib import nullcontext
 import json
 from multiprocessing import get_context
 from pathlib import Path
@@ -160,6 +161,7 @@ class LocalKernel:
         # 只有临时对象目录随本机服务关闭而清理。
         self._project_objects = project_objects
         self._objects = None
+        self._commands = Lock()
         self._lock = Lock()
         self._process = self._connection = None
 
@@ -215,8 +217,12 @@ class LocalKernel:
 
     def request(self, action, payload, *, transfer=None):
         checks.check_request(action, payload)
-        # 打开参数面板不应启动内核或打断正在进行的计算。
-        with checks.exclusive(self._lock):
+        # 刷新后自动读列名和对象可能先占用连接。允许一次运行短暂等待读取完成，
+        # 同时拒绝第二条操作指令，避免重复训练或导出。
+        background = action in ("column-hints", "objects")
+        command = nullcontext() if background else checks.exclusive(self._commands)
+        timeout = 0.25 if action in ("run", "run-all") else 0
+        with command, checks.exclusive(self._lock, timeout=timeout):
             if action == "column-hints" and (
                 self._process is None or not self._process.is_alive()
             ):
