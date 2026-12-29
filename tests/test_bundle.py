@@ -12,6 +12,7 @@ from zipfile import ZipFile
 
 from package.nodes.custom import load_pieces, use_pieces
 from package.runtime.bundle import build_bundle
+from package.runtime.python_view import parse_python
 from package.shared._error import GmlError
 
 
@@ -163,6 +164,29 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(len(lines), 3)
         self.assertNotIn("分数", lines[0])
         self.assertEqual(len(lines[0].split(",")), 2)
+
+    def test_text_similarity_round_trip_and_export_without_sklearn(self):
+        self.nodes["compare"] = {
+            "type": "table.TextSimilarity@1",
+            "inputs": {"data": "raw"},
+            "params": {"left_column": "原文", "right_column": "候选", "threshold": 0.5},
+        }
+        self.nodes["save"] = _export("compare", "匹配.csv")
+        self.unpack()
+        self.assertNotIn(
+            "scikit-learn", (self.package / "requirements.txt").read_text()
+        )
+        source = (self.package / "workflow.py").read_text(encoding="utf-8")
+        self.assertIn("ml.text_similarity(", source)
+        self.assertEqual(parse_python(source), self.graph)
+        (self.root / "样本.csv").write_text(
+            "原文,候选\n甲乙丙,甲乙丁\n", encoding="utf-8"
+        )
+        self.run_script("--data-dir", str(self.root))
+        exported = self.package / "output" / "匹配.csv"
+        header, row = exported.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(header, "原文,候选,相似度,是否匹配")
+        self.assertTrue(row.endswith(",true"))
 
     def test_same_original_filename_needs_distinct_files(self):
         self.nodes["other"] = _file("aaaaaaaaaaaa-样本.csv")

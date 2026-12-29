@@ -7,7 +7,7 @@ from .specs import SceneSpec, TaskDetails, TaskSpec
 EXECUTION_LABELS = {"classification": "分类", "regression": "回归"}
 
 # 有独立拼图的任务只提供入口指引，不写入「训练模型」的预测任务。
-TASK_PIECES = {"extraction": "提取特征"}
+TASK_PIECES = {"text_similarity": "文本相似度", "extraction": "提取特征"}
 
 LEARNING_MODES = {
     "supervised": "监督学习",
@@ -36,6 +36,7 @@ TASKS = {
     "detection": TaskSpec("目标检测"),
     "segmentation": TaskSpec("语义分割"),
     "ner": TaskSpec("命名实体识别"),
+    "text_similarity": TaskSpec("文本匹配"),
     "matching": TaskSpec("语义匹配"),
     "retrieval": TaskSpec("语义检索"),
     "extraction": TaskSpec("特征提取"),
@@ -159,6 +160,12 @@ SCENES = {
                 "文本、实体的起止位置和类型标注",
                 "实体类型列表",
                 "识别出的实体、位置和类型",
+            ),
+            "text_similarity": TaskDetails(
+                "在「添加拼图」中搜索「文本相似度」，逐行核对两个来源的商品名称。仅比较字符，不判断同义词。",
+                "同一张表中两列非空文本",
+                "选择两列文本，设置 0 到 1 之间的匹配阈值。",
+                "原表追加「相似度」和「是否匹配」两列。",
             ),
             "matching": TaskDetails(
                 "判断一张商品图片与一段商品描述是否相符。",

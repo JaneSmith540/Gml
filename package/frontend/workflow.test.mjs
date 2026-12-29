@@ -271,6 +271,17 @@ test('多标签分类只列出支持的模型，单标签分类不会混入多�
   assert.deepEqual(find(single, '多标签分类'), [])
 })
 
+test('文本相似度保留配对列、阈值和下游表格连线', () => {
+  const type = 'table.TextSimilarity@1'
+  const piece = catalog[type]
+  const params = { left_column: '原文', right_column: '改写', threshold: 0 }
+  const compare = { type, inputs: { data: 'file' }, params }
+  const graph = draft({ file, compare, head: { ...first, inputs: { data: 'compare' } } })
+  assert.deepEqual(parse(graph), graph)
+  assert.equal(caption({ type }, piece), '请选择两列文本')
+  assert.equal(caption(compare, piece), '原文 ↔ 改写 · 匹配阈值 0')
+})
+
 test('提取特征仅通过处理后的特征传递目标列，特征表可以单独使用', () => {
   const type = 'table.ExtractFeatures@1'
   const params = { image_column: '图片', text_column: '描述', target: '价格' }

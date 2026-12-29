@@ -50,7 +50,7 @@ def _sources():
         "shared/_error": (
             "__init__ base bundle custom data_contract definitions evaluate export expression "
             "files folds forecasting json merge mirror model_contract model_options node parameters prediction prepare "
-            "preview profile select sklearn sklearn_table split stack submission tasks "
+            "preview profile select similarity sklearn sklearn_table split stack submission tasks "
             "train validation workflow"
         ),
     }
@@ -59,7 +59,7 @@ def _sources():
             yield (Path("package") / group / f"{name}.py").as_posix()
     for node in (
         "custom define evaluate export expression file first_rows infer merge predict prepare "
-        "profile select sklearn split stack train"
+        "profile select similarity sklearn split stack train"
     ).split():
         for module in ("__init__", "definition", "execute", "preview"):
             yield f"package/nodes/{node}/{module}.py"

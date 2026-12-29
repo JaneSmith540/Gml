@@ -88,6 +88,28 @@ class SessionTests(unittest.TestCase):
         }
         self.assertIsNone(hints("raw"))
 
+    def test_similarity_hints_keep_target_and_add_two_columns(self):
+        from package.runtime.column_hints import infer_columns
+
+        self.source.write_text("原文,候选,分数\n甲,乙,0\n", encoding="utf-8")
+        self.nodes["cut"] = {
+            "type": "table.Split@1",
+            "inputs": {"data": "raw"},
+            "params": {"target": "分数"},
+        }
+        self.nodes["compare"] = {
+            "type": "table.TextSimilarity@1",
+            "inputs": {"data": "cut.first"},
+            "params": {"left_column": "原文", "right_column": "候选"},
+        }
+        hints = infer_columns(self.graph, "compare", self.root)
+        self.assertEqual(
+            hints["columns"], ["原文", "候选", "分数", "相似度", "是否匹配"]
+        )
+        self.assertEqual(hints["defaultTarget"], "分数")
+        self.source.write_text("原文,候选,分数,相似度\n", encoding="utf-8")
+        self.assertIsNone(infer_columns(self.graph, "compare", self.root))
+
     def test_extraction_hints_keep_target_only_on_prepared_output(self):
         from package.runtime.column_hints import infer_columns
 

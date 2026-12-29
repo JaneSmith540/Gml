@@ -65,6 +65,22 @@ class TaskPickerTests(CanvasCase):
             column.select_option("")
             expect(column).to_have_value("")
 
+    def test_text_matching_is_a_piece_separate_from_semantic_matching(self):
+        page = self.page
+        self.node("fit").click()
+        page.get_by_label("算法", exact=True).click()
+        dialog = page.get_by_role("dialog", name="选择算法")
+        dialog.get_by_label("搜索算法").fill("文本匹配")
+        expect(dialog.get_by_role("status")).to_contain_text("选择「文本相似度」")
+        page.keyboard.press("Escape")
+        page.get_by_label("学习场景", exact=True).click()
+        self.click("多模态学习")
+        self.click("文本匹配")
+        dialog = page.get_by_role("dialog", name="学习场景与任务")
+        expect(dialog).to_contain_text("独立拼图")
+        self.click("语义匹配")
+        expect(dialog).to_contain_text("暂未支持")
+
     def test_text_tasks_switch_model_and_metrics(self):
         page = self.page
         self.node("fit").click()
@@ -263,6 +279,33 @@ class TaskPickerTests(CanvasCase):
 
 
 class TaskRunTests(ServiceCase):
+    def test_text_similarity_changes_match_when_threshold_changes(self):
+        page = self.page
+        page.get_by_label("工作流起点").select_option("local")
+        with page.expect_file_chooser() as selected:
+            self.click("选择本机文件")
+        selected.value.set_files(
+            {
+                "name": "配对.csv",
+                "mimeType": "text/csv",
+                "buffer": "原文,改写\n甲乙,甲乙丙\n".encode(),
+            }
+        )
+        uploaded = page.get_by_role("complementary").get_by_text("配对.csv", exact=True)
+        expect(uploaded).to_be_visible()
+        self.click("添加拼图")
+        page.get_by_placeholder("搜索拼图或功能").fill("文本匹配")
+        self.click("文本相似度")
+        page.get_by_label("第一列文本", exact=True).select_option("原文")
+        page.get_by_label("第二列文本", exact=True).select_option("改写")
+        expect(page.get_by_label("匹配阈值", exact=True)).to_have_value("0.8")
+        self.click("运行至此")
+        expect(self.result.get_by_role("cell", name="false")).to_be_visible()
+        expect(self.result.get_by_role("columnheader", name="相似度")).to_be_visible()
+        enter(page, "匹配阈值", "0.7")
+        self.click("运行至此")
+        expect(self.result.get_by_role("cell", name="true")).to_be_visible()
+
     def test_select_multiclass_and_run_iris(self):
         page = self.page
         self.node("fit").click()
