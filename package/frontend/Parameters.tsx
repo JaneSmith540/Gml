@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, ChevronRight, SlidersHorizontal, Settings2 } from 'lucide-react'
+import { OperationPicker, type OperationFields } from './OperationPicker'
 import { AlgorithmPicker } from './AlgorithmPicker'
 import { ColumnPicker, ColumnSelect, columnMode, TargetSelect, useColumns, type ColumnInput } from './ColumnPicker'
 import { FilePicker } from './FilePicker'
@@ -25,7 +26,7 @@ type Props = {
   change: (patch: Partial<Block>) => void
 }
 
-type Field = Param & ModelCatalog & { min?: number; max?: number; placeholder?: string; families?: TaskFamily[] }
+type Field = Param & ModelCatalog & Partial<OperationFields> & { min?: number; max?: number; placeholder?: string; families?: TaskFamily[] }
 
 function readValue(text: string, field: Field) {
   if (field.kind === 'kwargs') {
@@ -76,6 +77,10 @@ function Parameter({ id, dataset, field, value, save, picker, task, define }: Fi
     },
   }
 
+  if (field.operations && field.tasks) {
+    return <OperationPicker {...field} operations={field.operations} tasks={field.tasks}
+      id={id} value={text} save={save} />
+  }
   if (field.families?.length) {
     return <TaskPicker {...field} families={field.families} id={id} value={task} save={save} />
   }
@@ -160,6 +165,7 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
     }
     // 不把上个算法的专用选项传给新模型，整次切换可一次撤销。
     if (editable && name === 'algorithm' && value !== algorithm) delete params.kwargs
+    if (block.type === 'table.SklearnOperation@1' && name === 'method') delete params.kwargs
     if (name === 'task' && shortcut && task !== 'auto' && structured && params.kwargs &&
         !taskConflict(algorithmField, algorithm, String(value)) &&
         shortcutModel(algorithmField, algorithm, task) !== shortcutModel(algorithmField, algorithm, String(value))) {
@@ -202,7 +208,8 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
   </details>
 
   function render({ name, field, dataset, mode }: typeof fields[number]) {
-    const key = `${id}:${block.type}:${name}`
+    const method = name === 'kwargs' && block.type === 'table.SklearnOperation@1' ? block.params?.method : ''
+    const key = `${id}:${block.type}:${name}:${method}`
     const inputId = `param-${id}-${name}`
     if (field.kind === 'modalities' && algorithmField?.searchCatalog) {
       return <InputPicker key={key} id={inputId} {...field} catalog={algorithmField.searchCatalog}

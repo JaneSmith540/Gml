@@ -44,7 +44,8 @@ export function Library({ catalog, definitions, add, remove, close }: {
     group: { label: '组合拼图', category: '画布', description: '双击进入子画布（画中画），添加并封装拼图。' },
     ...catalog,
   }).filter(([type, piece]) => !mirrorKind(type) &&
-    [type, piece.label, piece.category, piece.description].join(' ').toLowerCase().includes(text))
+    [type, piece.label, piece.category, piece.description,
+      ...Object.values(catalog[type]?.params.method?.optionLabels ?? {})].join(' ').toLowerCase().includes(text))
   return <aside className="library" aria-label="拼图库">
     <div className="row"><strong>拼图库</strong>
       <button onClick={close} aria-label="关闭拼图库"><X /></button>

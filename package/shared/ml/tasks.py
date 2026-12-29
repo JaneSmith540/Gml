@@ -68,7 +68,7 @@ TASK_DESCRIPTIONS = {
     "segmentation": "每个像素或区域属于哪一类",
     "ner": "文本中哪些片段是人名、地名等",
     "matching": "给定的两项有多相似。当前可比较两段文本的字面相似度。",
-    "retrieval": "从候选库找出最相关的几项",
+    "retrieval": "从候选库找出最相关的几项。安装 sklearn 后，可用「近邻搜索」查找同一张表中距离最近的样本。",
     "ranking": "一组候选项应该怎么排",
     "extraction": "把原始内容变成可复用的特征",
     "clustering": "没有标签时，哪些样本自然成组",
