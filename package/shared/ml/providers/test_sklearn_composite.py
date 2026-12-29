@@ -21,6 +21,12 @@ class CompositeEstimatorTests(unittest.TestCase):
     def test_composite_fields_only_offer_options_for_fresh_models(self):
         tuning = estimators()["TunedThresholdClassifierCV"]
         fields = tuning.execution.fields(tuning)
+        self.assertEqual(fields["thresholds"]["min"], 2)
+        for key in ("RadiusNeighborsClassifier", "RadiusNeighborsRegressor"):
+            spec = estimators()[key]
+            self.assertNotIn(
+                None, spec.execution.fields(spec)["radius"].get("choices", [])
+            )
         self.assertEqual(fields["cv"]["number"], "int")
         self.assertNotIn("prefit", fields["cv"]["choices"])
         self.assertNotIn("refit", fields)

@@ -44,7 +44,13 @@ def _field(name, value, rules):
         return None
     # 某些约束允许留空，但计算近邻和迭代时仍要求数字。l1_ratio 的空值已弃用。
     nullable = None in rules or "cv_object" in rules
-    if value is not None and name in {"n_neighbors", "p", "max_iter", "l1_ratio"}:
+    if value is not None and name in {
+        "n_neighbors",
+        "radius",
+        "p",
+        "max_iter",
+        "l1_ratio",
+    }:
         nullable = False
     choices = [None] if nullable else []
     if "boolean" in rules or ("verbose" in rules and isinstance(value, bool)):
@@ -75,6 +81,9 @@ def _field(name, value, rules):
     field.update(_numbers(rules))
     if name in {"epsilon", "power_t"}:
         field.setdefault("min", 0)
+    if name == "thresholds":
+        # 调优时至少需要比较两个候选阈值。
+        field["min"] = 2
     if name == "n_subsamples":
         field["min"] = 1
     if isinstance(value, tuple) and "number" in field:
