@@ -45,6 +45,10 @@ TASK_DEFAULTS = {
         "modalities": ("image", "text"),
         "algorithm": "PixelTfidfLogisticRegression",
     },
+    "image_text_regression": {
+        "modalities": ("image", "text"),
+        "algorithm": "PixelTfidfRidge",
+    },
 }
 
 # 仅登记受信任的发现函数，加载本模块时不会导入第三方模型库。

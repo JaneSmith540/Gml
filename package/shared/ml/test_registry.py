@@ -35,6 +35,7 @@ class TaskCatalogTests(unittest.TestCase):
                 "image_classification",
                 "image_regression",
                 "image_text_classification",
+                "image_text_regression",
             ],
         )
         self.assertEqual(list(field["optionLabels"]), field["options"])
@@ -74,7 +75,7 @@ class TaskCatalogTests(unittest.TestCase):
             for scene in task_field(training=True)["scenes"]
             for item in scene["tasks"]
         }
-        self.assertIn(("multimodal", "regression"), tasks)
+        self.assertNotIn(("multimodal", "regression"), tasks)
         self.assertNotIn(("tabular", "classification"), tasks)
         self.assertEqual(
             {pair for pair, item in tasks.items() if item["available"]},
@@ -96,6 +97,7 @@ class TaskCatalogTests(unittest.TestCase):
                 ("multimodal", "image_classification"),
                 ("multimodal", "image_regression"),
                 ("multimodal", "image_text_classification"),
+                ("multimodal", "image_text_regression"),
             },
         )
         for (scene, key), item in tasks.items():

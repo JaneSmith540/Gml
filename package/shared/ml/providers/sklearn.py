@@ -116,7 +116,7 @@ def _pixel_features(rows):
 
 
 class _ImageTextExecution(SklearnExecution):
-    """按行合并像素和文本特征，用同一个分类器拟合。"""
+    """按行合并像素和文本特征，交给同一个分类器或回归器拟合。"""
 
     def create(self, spec, **options):
         with importing_sklearn():
@@ -356,5 +356,14 @@ def training_estimators() -> dict[str, ModelSpec]:
         group="图文联合分类",
         modalities=("image", "text"),
         tasks=("image_text_classification",),
+    )
+    models["PixelTfidfRidge"] = replace(
+        models["TfidfRidge"],
+        execution=_ImageTextExecution(),
+        label="彩色像素 + 字符 TF-IDF + 岭回归",
+        aliases=("图文", "图文回归", "图文联合回归", "tfidf"),
+        group="图文联合回归",
+        modalities=("image", "text"),
+        tasks=("image_text_regression",),
     )
     return models

@@ -115,6 +115,9 @@ export function TaskPicker({ id, scenes, value, save, label, help, options, opti
       {value === 'image_text_classification' && <small>
         从同一张表选择图片列、文本列和类别列。使用图片 ZIP 时，在根目录添加 texts.csv，三列分别选「图片」「文本」「类别」。
       </small>}
+      {value === 'image_text_regression' && <small>
+        选择图片列、文本列和数值目标列。使用图片 ZIP 时，将图片、texts.csv 和 labels.csv 放在根目录，三列分别选「图片」「文本」「目标值」。
+      </small>}
       {value === 'image_regression' && <small>
         选择图片列和数值目标列。使用图片 ZIP 时，将「图片列」设为「图片」，将「目标列」设为 labels.csv 中的「目标值」。
       </small>}

@@ -20,11 +20,12 @@ class TaskPickerTests(CanvasCase):
         for text in ("时间列", "预测步数", "选用时间序列预测"):
             expect(dialog).to_contain_text(text)
         self.click("多模态学习")
-        self.click("回归")
-        expect(dialog).to_contain_text("暂未支持")
-        expect(dialog.get_by_text("选用回归")).to_have_count(0)
+        self.click("图文联合回归")
+        expect(dialog.get_by_role("button", name="选用图文联合回归")).to_be_visible()
         page.set_viewport_size({"width": 390, "height": 740})
         self.click("目标检测")
+        expect(dialog).to_contain_text("暂未支持")
+        expect(dialog.get_by_text("选用目标检测")).to_have_count(0)
         expect(dialog.get_by_text("图像、物体类别和位置标注")).to_be_in_viewport()
         expect(dialog).to_be_in_viewport(ratio=1)
         self.click("扩展任务")
@@ -95,14 +96,16 @@ class TaskPickerTests(CanvasCase):
         expect(column).to_have_count(0)
         expect(page.get_by_label("文本列", exact=True)).to_be_enabled()
 
-    def test_image_text_classification_requires_both_columns(self):
+    def test_image_text_tasks_keep_both_columns_and_switch_model(self):
         page = self.page
         self.node("fit").click()
         algorithm = page.get_by_label("算法", exact=True)
         algorithm.click()
         dialog = page.get_by_role("dialog", name="选择算法")
         dialog.get_by_label("搜索算法").fill("图文")
-        expect(dialog.get_by_role("status")).to_contain_text("选用「图文联合分类」")
+        expect(dialog.get_by_role("status")).to_contain_text(
+            "选用「图文联合分类」或「图文联合回归」"
+        )
         page.keyboard.press("Escape")
         page.get_by_label("学习场景", exact=True).click()
         self.click("多模态学习")
@@ -115,7 +118,18 @@ class TaskPickerTests(CanvasCase):
         expect(algorithm).to_contain_text("彩色像素 + 字符 TF-IDF")
         algorithm.click()
         expect(dialog.get_by_label("数据模态")).to_have_value("image+text")
-        expect(dialog.get_by_role("listbox").get_by_role("option")).to_have_count(1)
+        choices = dialog.get_by_role("listbox").get_by_role("option")
+        expect(choices).to_have_count(1)
+        expect(choices).to_contain_text("PixelTfidfLogisticRegression")
+        page.keyboard.press("Escape")
+        page.get_by_label("预测任务", exact=True).select_option("image_text_regression")
+        expect(page.get_by_label("图片列", exact=True)).to_be_enabled()
+        expect(page.get_by_label("文本列", exact=True)).to_be_enabled()
+        expect(page.locator(".task-metrics")).to_contain_text("RMSE")
+        expect(algorithm).to_contain_text("岭回归")
+        algorithm.click()
+        expect(choices).to_have_count(1)
+        expect(choices).to_contain_text("PixelTfidfRidge")
 
     def test_define_filters_complete_input_combinations(self):
         self.click("添加拼图")
@@ -125,9 +139,12 @@ class TaskPickerTests(CanvasCase):
         inputs = dialog.get_by_label("数据模态")
         inputs.select_option(label="图像 + 文本")
         options = dialog.get_by_role("listbox").get_by_role("option")
-        expect(options).to_have_count(1)
         dialog.get_by_label("搜索算法").fill("图文")
-        expect(options).to_contain_text("PixelTfidfLogisticRegression")
+        expect(options).to_have_count(2)
+        filters = dialog.get_by_role("group", name="按任务筛选")
+        filters.get_by_role("button", name="图文联合回归").click()
+        expect(options).to_have_count(1)
+        expect(options).to_contain_text("PixelTfidfRidge")
         for modality in ("text", "image"):
             inputs.select_option(modality)
             expect(options).to_have_count(0)
