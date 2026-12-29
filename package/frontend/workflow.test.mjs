@@ -111,10 +111,28 @@ test('文本分类只使用文本模型，接入模型定义后仍可选择文�
     assert.equal(taskConflict(algorithm, name, other), '文本分类')
   }
   const all = algorithmOptions(catalog[define.type].params.algorithm, 'auto', true)
-  assert.deepEqual(searchAlgorithms(all.options, '文本 sklearn TF-IDF',
-    algorithm.optionLabels, all.estimators, algorithm.searchCatalog), [name])
+  const search = query => searchAlgorithms(all.options, query, algorithm.optionLabels, all.estimators, algorithm.searchCatalog)
+  assert.deepEqual(search('文本 sklearn TF-IDF'), [name, 'TfidfRidge'])
+  assert.deepEqual(search('文本 分类'), [name])
+  assert.deepEqual(search('文本 回归'), ['TfidfRidge'])
   const linked = modelContext({ ...block, inputs: { definition: 'define' } }, piece)
   assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['target', 'task', 'text_column', 'oof_folds'])
+})
+
+test('文本回归只显示文本回归模型，保留表格岭回归的参数', () => {
+  const piece = catalog[fit.type]
+  const { algorithm } = piece.params
+  const task = 'text_regression'
+  const block = { ...fit, params: { task, target: '价格', text_column: '描述' } }
+  const context = modelContext(block, piece)
+  assert.equal(context.algorithm, 'TfidfRidge')
+  assert.ok(context.visible('text_column') && !context.visible('exclude'))
+  assert.deepEqual(algorithmOptions(algorithm, task).options, ['TfidfRidge'])
+  assert.equal(taskConflict(algorithm, 'TfidfRidge', 'regression'), '文本回归')
+  assert.equal(taskConflict(algorithm, 'TfidfLogisticRegression', task), '文本分类')
+  const fields = modelFields(algorithm, 'TfidfRidge', task)
+  assert.equal(fields.alpha.default, 1)
+  assert.ok(!fields.solver && modelFields(algorithm, 'Ridge', 'regression').solver)
 })
 
 test('时间序列预测默认采用末值预测，接入模型后仍保留时间、标识、协变量和步数', () => {

@@ -31,6 +31,7 @@ class TaskCatalogTests(unittest.TestCase):
                 "multioutput",
                 "forecasting",
                 "text_classification",
+                "text_regression",
             ],
         )
         self.assertEqual(list(field["optionLabels"]), field["options"])
@@ -75,10 +76,20 @@ class TaskCatalogTests(unittest.TestCase):
             {pair for pair, item in tasks.items() if item["available"]},
             {
                 ("tabular", key)
-                for key in TRAINING_TASKS.keys()
-                - {"forecasting", "text_classification"}
+                for key in (
+                    "binary",
+                    "multiclass",
+                    "regression",
+                    "quantile",
+                    "multilabel",
+                    "multioutput",
+                )
             }
-            | {("time_series", "forecasting"), ("multimodal", "text_classification")},
+            | {
+                ("time_series", "forecasting"),
+                ("multimodal", "text_classification"),
+                ("multimodal", "text_regression"),
+            },
         )
         for (scene, key), item in tasks.items():
             with self.subTest(scene=scene, task=key):

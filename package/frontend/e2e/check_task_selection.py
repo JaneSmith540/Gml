@@ -35,7 +35,7 @@ class TaskPickerTests(CanvasCase):
         expect(task).to_have_value("regression")
         expect(page.locator(".task-metrics")).to_contain_text("RMSE")
 
-    def test_text_classification_shows_only_text_models(self):
+    def test_text_tasks_switch_model_and_metrics(self):
         page = self.page
         self.node("fit").click()
         task = page.get_by_label("预测任务", exact=True)
@@ -44,7 +44,9 @@ class TaskPickerTests(CanvasCase):
         algorithm.click()
         dialog = page.get_by_role("dialog", name="选择算法")
         dialog.get_by_label("搜索算法").fill("文本")
-        expect(dialog.get_by_role("status")).to_contain_text("选用「文本分类」")
+        expect(dialog.get_by_role("status")).to_contain_text(
+            "选用「文本分类」或「文本回归」"
+        )
         page.keyboard.press("Escape")
         page.get_by_label("学习场景", exact=True).click()
         self.click("多模态学习")
@@ -57,6 +59,15 @@ class TaskPickerTests(CanvasCase):
         algorithm.click()
         expect(dialog.get_by_label("数据模态")).to_have_value("text")
         expect(dialog.get_by_role("listbox").get_by_role("option")).to_have_count(1)
+        page.keyboard.press("Escape")
+        task.select_option("text_regression")
+        expect(algorithm).to_contain_text("岭回归")
+        expect(page.locator(".task-metrics")).to_contain_text("RMSE")
+        expect(column).to_be_enabled()
+        algorithm.click()
+        choices = dialog.get_by_role("listbox").get_by_role("option")
+        expect(choices).to_have_count(1)
+        expect(choices).to_contain_text("TfidfRidge")
         page.keyboard.press("Escape")
         task.select_option("auto")
         expect(column).to_have_count(0)

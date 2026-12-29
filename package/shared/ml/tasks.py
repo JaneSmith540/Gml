@@ -25,6 +25,7 @@ TASKS = {
     "multioutput": TaskSpec("多目标回归", "multioutput"),
     "forecasting": TaskSpec("时间序列预测", "forecasting"),
     "text_classification": TaskSpec("文本分类", "classification"),
+    "text_regression": TaskSpec("文本回归", "regression"),
     "detection": TaskSpec("目标检测"),
     "segmentation": TaskSpec("语义分割"),
     "ner": TaskSpec("命名实体识别"),
@@ -103,6 +104,12 @@ SCENES = {
                 "一列非空文本和一列类别标签，训练集至少有两个类别",
                 "选择文本列、目标列和分类算法。",
                 "每条文本的预测类别和各类别的概率。",
+            ),
+            "text_regression": TaskDetails(
+                "根据二手商品描述估算成交价。",
+                "一列非空文本和一列数值目标，目标值须有限且无缺失",
+                "选择文本列、目标列和回归算法。",
+                "每条文本对应一个预测值。",
             ),
             "classification": TaskDetails(
                 "根据商品图片和描述判断商品类别。",
@@ -195,7 +202,7 @@ SCENES = {
 TRAINING_SCENES = {
     "tabular": SCENES["tabular"].tasks.keys(),
     "time_series": SCENES["time_series"].tasks.keys(),
-    "multimodal": ("text_classification",),
+    "multimodal": ("text_classification", "text_regression"),
 }
 TRAINING_TASKS = {
     key: TASKS[key].execution

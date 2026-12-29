@@ -159,7 +159,7 @@ def train(
             if other is None:
                 other = data.other
             data, target = data.data, data.target
-    if task == "text_classification":
+    if preset and preset["modality"] == "text":
         prepared = prepare_text(data, other, target=target, text_column=text_column)
     elif task == "forecasting":
         target = target or getattr(data, "target", "") or "target"

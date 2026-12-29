@@ -38,7 +38,8 @@ class SklearnExecution:
     """把表格训练的公共选项转换成 sklearn 的构造参数。"""
 
     def fields(self, spec):
-        return parameter_fields(spec.cls)
+        fields = parameter_fields(spec.cls)
+        return {key: value for key, value in fields.items() if key in spec.parameters}
 
     def create(self, spec, *, algorithm, seed, max_depth, kwargs):
         options = {}
@@ -48,8 +49,8 @@ class SklearnExecution:
             options["max_depth"] = max_depth
         if algorithm == "linear" and spec.task in ("classification", "multilabel"):
             options["max_iter"] = LINEAR_ITERATIONS
+        checks.check_kwargs(spec, kwargs)
         model = spec.cls(**options)
-        checks.check_kwargs(model, kwargs)
         if spec.task == "quantile":
             levels = normalize_quantiles(kwargs.get("quantile", model.quantile))
             return _QuantileRegressors(
@@ -277,7 +278,7 @@ def estimators() -> dict[str, ModelSpec]:
 
 @cache
 def training_estimators() -> dict[str, ModelSpec]:
-    """文本模型沿用逻辑回归的参数，原有表格模型的输入要求不变。"""
+    """文本模型共用字符特征提取步骤，原有表格模型的输入要求不变。"""
     models = estimators().copy()
     models["TfidfLogisticRegression"] = replace(
         models["LogisticRegression"],
@@ -287,5 +288,16 @@ def training_estimators() -> dict[str, ModelSpec]:
         group="文本分类",
         modalities=("text",),
         tasks=("text_classification",),
+    )
+    models["TfidfRidge"] = replace(
+        models["Ridge"],
+        execution=_TextExecution(),
+        label="字符 TF-IDF + 岭回归",
+        aliases=("tfidf", "文本回归"),
+        group="文本回归",
+        modalities=("text",),
+        tasks=("text_regression",),
+        # 文本特征是稀疏矩阵，让岭回归自动选择兼容的求解器。
+        parameters=models["Ridge"].parameters - {"solver"},
     )
     return models
