@@ -73,7 +73,7 @@ class TaskPickerTests(CanvasCase):
         expect(column).to_have_count(0)
         expect(algorithm).to_contain_text("线性模型")
 
-    def test_image_classification_uses_its_own_column_and_model(self):
+    def test_image_tasks_share_column_and_switch_model_and_metrics(self):
         page = self.page
         self.node("fit").click()
         page.get_by_label("学习场景", exact=True).click()
@@ -87,9 +87,15 @@ class TaskPickerTests(CanvasCase):
         column = page.get_by_label("图片列", exact=True)
         expect(column).to_be_enabled()
         expect(page.get_by_label("文本列", exact=True)).to_have_count(0)
-        expect(page.get_by_label("算法", exact=True)).to_contain_text("彩色像素")
+        algorithm = page.get_by_label("算法", exact=True)
+        task = page.get_by_label("预测任务", exact=True)
+        expect(algorithm).to_contain_text("逻辑回归")
         expect(page.locator(".task-metrics")).to_contain_text("准确率")
-        page.get_by_label("预测任务", exact=True).select_option("text_classification")
+        task.select_option("image_regression")
+        expect(column).to_be_enabled()
+        expect(algorithm).to_contain_text("岭回归")
+        expect(page.locator(".task-metrics")).to_contain_text("RMSE")
+        task.select_option("text_classification")
         expect(column).to_have_count(0)
         expect(page.get_by_label("文本列", exact=True)).to_be_enabled()
 

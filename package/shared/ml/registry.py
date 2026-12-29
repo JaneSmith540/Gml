@@ -37,6 +37,7 @@ TASK_DEFAULTS = {
         "modality": "image",
         "algorithm": "PixelLogisticRegression",
     },
+    "image_regression": {"modality": "image", "algorithm": "PixelRidge"},
 }
 
 # 仅登记受信任的发现函数，加载本模块时不会导入第三方模型库。

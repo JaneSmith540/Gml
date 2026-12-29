@@ -308,4 +308,12 @@ def training_estimators() -> dict[str, ModelSpec]:
         modalities=("image",),
         tasks=("image_classification",),
     )
+    models["PixelRidge"] = replace(
+        models["Ridge"],
+        label="彩色像素 + 岭回归",
+        aliases=("像素", "图片回归", "图像回归"),
+        group="图像回归",
+        modalities=("image",),
+        tasks=("image_regression",),
+    )
     return models

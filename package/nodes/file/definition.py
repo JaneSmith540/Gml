@@ -14,7 +14,7 @@ SPEC = {
             "label": "数据文件",
             "kind": "file",
             "default": "",
-            "help": "支持带表头的 UTF-8 CSV、TSV，以及 Parquet、JSONL 和图片 ZIP。将 JPEG 或 PNG 按类别分文件夹，预测新图片时可直接放在 ZIP 根目录。",
+            "help": "支持带表头的 UTF-8 CSV、TSV，以及 Parquet、JSONL 和图片 ZIP。分类时将图片按类别分文件夹，回归时将图片和 labels.csv 放在 ZIP 根目录。预测新图片时只需图片。",
         },
         "text_columns": {
             "label": "按文本读取的列",

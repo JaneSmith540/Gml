@@ -27,6 +27,7 @@ TASKS = {
     "text_classification": TaskSpec("文本分类", "classification"),
     "text_regression": TaskSpec("文本回归", "regression"),
     "image_classification": TaskSpec("图像分类", "classification"),
+    "image_regression": TaskSpec("图像回归", "regression"),
     "detection": TaskSpec("目标检测"),
     "segmentation": TaskSpec("语义分割"),
     "ner": TaskSpec("命名实体识别"),
@@ -117,6 +118,12 @@ SCENES = {
                 "一列 JPEG 或 PNG 图片和一列类别标签，训练集至少有两个类别",
                 "在「读取本地表格」中选择按类别分文件夹的图片 ZIP，指定图片列和目标列。",
                 "每张图片的预测类别和各类别的概率。",
+            ),
+            "image_regression": TaskDetails(
+                "从俯拍图片估计草地覆盖率。",
+                "一列 JPEG 或 PNG 图片和一列数值目标，目标值须有限且无缺失",
+                "选择图片列和目标列。使用图片 ZIP 时，将图片和 labels.csv 直接放在根目录。",
+                "每张图片对应一个预测值。",
             ),
             "classification": TaskDetails(
                 "根据商品图片和描述判断商品类别。",
@@ -209,7 +216,12 @@ SCENES = {
 TRAINING_SCENES = {
     "tabular": SCENES["tabular"].tasks.keys(),
     "time_series": SCENES["time_series"].tasks.keys(),
-    "multimodal": ("text_classification", "text_regression", "image_classification"),
+    "multimodal": (
+        "text_classification",
+        "text_regression",
+        "image_classification",
+        "image_regression",
+    ),
 }
 TRAINING_TASKS = {
     key: TASKS[key].execution

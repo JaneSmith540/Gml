@@ -103,6 +103,43 @@ class FileTests(unittest.TestCase):
             archive.writestr("新图.jpeg", b"new")
         self.assertEqual(self.read(path.name).columns, ["文件名", "图片"])
 
+    def test_image_zip_aligns_numeric_targets_by_file_name(self):
+        path = self.root / "训练.zip"
+        with ZipFile(path, "w", ZIP_DEFLATED) as archive:
+            archive.writestr("01.png", b"a")
+            archive.writestr("02.jpg", b"b")
+            archive.writestr(
+                "labels.csv", "\ufeff文件名,目标值\n02.jpg,1.25\n01.png,-3\n"
+            )
+        with path.open("rb") as stream, patch.object(ZipFile, "open") as opened:
+            self.assertEqual(image_columns(stream), ["文件名", "图片", "目标值"])
+            opened.assert_not_called()
+        self.assertEqual(
+            self.read(path.name).rows(),
+            [("01.png", b"a", -3.0), ("02.jpg", b"b", 1.25)],
+        )
+
+    def test_image_zip_rejects_invalid_numeric_labels(self):
+        path = self.root / "训练.zip"
+        for text, reason in (
+            ("", "缺少"),
+            ("a.png,1\na.png,2", "重复"),
+            ("b.png,3", "找不到"),
+            ("a.png,", "有限数值"),
+            ("a.png,未知", "有限数值"),
+            ("a.png,NaN", "有限数值"),
+            ("a.png,inf", "有限数值"),
+        ):
+            with ZipFile(path, "w") as archive:
+                archive.writestr("a.png", b"a")
+                archive.writestr("labels.csv", "文件名,目标值\n" + text)
+            with (
+                self.subTest(text=text),
+                self.assertRaisesRegex(GmlError, reason) as error,
+            ):
+                self.read(path.name)
+            self.assertEqual(error.exception.field, "file")
+
     def test_image_zip_checks_paths_layout_and_sizes_before_reading(self):
         path = self.root / "图片.zip"
         path.write_bytes(b"broken")

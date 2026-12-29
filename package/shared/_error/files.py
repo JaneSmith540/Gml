@@ -1,6 +1,9 @@
 """检查本地表格的文件名、目录和列，把读表失败转换为可操作的提示。"""
 
 from contextlib import contextmanager
+import csv
+from io import TextIOWrapper
+from math import isfinite
 from pathlib import Path, PureWindowsPath
 from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
 import zlib
@@ -168,12 +171,72 @@ def check_images(entries):
                 f"「{path}」超过 16 MiB，请缩小图片后再试。",
                 field="file",
             )
-        if info.compress_type not in (ZIP_STORED, ZIP_DEFLATED) or info.flag_bits & 1:
-            raise GmlError(
-                "UNSUPPORTED_IMAGE_ZIP",
-                "请使用不加密的 ZIP，压缩方式选择存储或 Deflate。",
-                field="file",
-            )
+        _check_zip_entry(info)
+
+
+def _check_zip_entry(info):
+    if info.compress_type not in (ZIP_STORED, ZIP_DEFLATED) or info.flag_bits & 1:
+        raise GmlError(
+            "UNSUPPORTED_IMAGE_ZIP",
+            "请使用不加密的 ZIP，压缩方式选择存储或 Deflate。",
+            field="file",
+        )
+
+
+def check_image_label_file(labels):
+    if len(labels) != 1 or labels[0].file_size > 4 * 1024**2:
+        raise GmlError(
+            "INVALID_IMAGE_LABEL_FILE",
+            "请在 ZIP 根目录只放一份 labels.csv，大小不超过 4 MiB。",
+            field="file",
+        )
+    _check_zip_entry(labels[0])
+
+
+def image_targets(stream, names):
+    """核对 ZIP 中的图片和数值标签是否一一对应，保留文件名的前导零。"""
+
+    def invalid(message):
+        raise GmlError(
+            "INVALID_IMAGE_TARGETS", f"请检查 labels.csv。{message}", field="file"
+        )
+
+    missing = set(names)
+    if len(missing) != len(names):
+        invalid("ZIP 中存在同名图片，请为每张图片使用不同的文件名。")
+    targets = {}
+    try:
+        with TextIOWrapper(stream, encoding="utf-8-sig", newline="") as text:
+            rows = csv.reader(text, strict=True)
+            if next(rows, None) != ["文件名", "目标值"]:
+                invalid("首行应为「文件名,目标值」。")
+            for row in rows:
+                if not row:
+                    continue
+                if len(row) != 2:
+                    invalid(f"第 {rows.line_num} 行应包含一个文件名和一个数值。")
+                name, value = row
+                if name in targets:
+                    invalid(f"「{name}」重复出现，请只保留一行。")
+                if name not in missing:
+                    invalid(f"ZIP 中找不到「{name}」，请核对文件名和扩展名。")
+                try:
+                    number = float(value)
+                except ValueError:
+                    number = float("nan")
+                if not isfinite(number):
+                    invalid(f"「{name}」的目标值必须是有限数值。")
+                targets[name] = number
+                missing.remove(name)
+    except (UnicodeError, csv.Error) as exc:
+        raise GmlError(
+            "INVALID_IMAGE_TARGETS",
+            "请将 labels.csv 保存为 UTF-8 编码的 CSV 文件。",
+            field="file",
+        ) from exc
+    if missing:
+        invalid(f"缺少「{min(missing)}」的目标值，请为每张图片填写一行。")
+    return targets
 
 
 def text_column_names(text_columns, suffix: str) -> list[str]:

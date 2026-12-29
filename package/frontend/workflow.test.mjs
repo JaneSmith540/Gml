@@ -152,6 +152,23 @@ test('图像分类只显示图像模型，接入模型定义后仍可选图片�
   assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['target', 'task', 'image_column', 'oof_folds'])
 })
 
+test('图像回归复用图片列，只显示适用的回归算法和参数', () => {
+  const piece = catalog[fit.type]
+  const { algorithm } = piece.params
+  const task = 'image_regression'
+  const block = { ...fit, params: { task, image_column: '图片', target: '目标值' } }
+  const context = modelContext(block, piece)
+  assert.equal(context.algorithm, 'PixelRidge')
+  assert.ok(context.visible('image_column') && !context.visible('text_column'))
+  assert.deepEqual(algorithmOptions(algorithm, task).options, ['PixelRidge'])
+  assert.equal(taskConflict(algorithm, 'PixelRidge', 'regression'), '图像回归')
+  assert.equal(taskConflict(algorithm, 'PixelLogisticRegression', task), '图像分类')
+  assert.equal(modelFields(algorithm, 'PixelRidge', task).alpha.default, 1)
+  const all = algorithmOptions(catalog[define.type].params.algorithm, 'auto', true)
+  assert.deepEqual(searchAlgorithms(all.options, '图像 回归',
+    algorithm.optionLabels, all.estimators, algorithm.searchCatalog), ['PixelRidge'])
+})
+
 test('时间序列预测默认采用末值预测，接入模型后仍保留时间、标识、协变量和步数', () => {
   const piece = catalog[fit.type]
   const params = { task: 'forecasting', time_column: '日期', series_column: '门店', covariate_column: '促销', horizon: 2 }
