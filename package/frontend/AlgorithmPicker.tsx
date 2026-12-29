@@ -2,7 +2,7 @@ import { Check, ChevronDown, Search, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Param } from './workflow.ts'
 import { searchAlgorithms, type SearchCatalog } from './algorithmSearch'
-import { algorithmOptions, taskConflict, type Estimator, type ModelCatalog } from './modelFields'
+import { algorithmOptions, inputKey, taskConflict, type Estimator, type ModelCatalog } from './modelFields'
 import './algorithm-picker.css'
 
 type Props = Param & ModelCatalog & {
@@ -29,19 +29,22 @@ function Choices(props: Props) {
   // 固定的预测任务限制可用算法，面板里的筛选只在打开期间生效。
   const { estimators, options } = algorithmOptions(props, task, props.define)
   const models = Object.values(estimators)
-  const supported = new Set(Object.values(props.estimators).flatMap(model => model.modalities))
-  const inputs = new Set(models.flatMap(model => model.modalities))
+  const supported = new Set(Object.values(props.estimators).map(inputKey))
+  const inputs = new Set(models.map(inputKey))
+  const inputLabels = { ...modalities }
+  for (const key of supported) inputLabels[key] = key.split('+').map(id => modalities[id]).join(' + ')
   const defaultInput = inputs.size === 1 ? [...inputs][0] : ''
   const [modality, setModality] = useState(defaultInput)
   const [provider, setProvider] = useState('')
-  const matching = models.filter(model => !modality || model.modalities.includes(modality))
+  const matchesInput = (model: Estimator) => !modality || inputKey(model) === modality
+  const matching = models.filter(matchesInput)
   const libraries = Object.entries(providers).filter(([key]) => matching.some(model => model.provider === key))
   const types = Object.keys(execution).filter(key => execution[key] &&
     matching.some(model => (!provider || model.provider === provider) && model.tasks.includes(key)))
   const available = options.filter(key => {
     const model = estimators[key]
     if (!model) return !filter && !provider && (!modality || modality === 'tabular')
-    return (!modality || model.modalities.includes(modality)) &&
+    return matchesInput(model) &&
       (!provider || provider === model.provider) &&
       (!filter || model.tasks.includes(filter))
   })
@@ -89,8 +92,11 @@ function Choices(props: Props) {
   ]
   const unsupported = unavailable.find(key => key === keyword || (tasks[key] ?? modalities[key]) === keyword)
   const otherTasks = props.define ? [] : Object.entries(searchCatalog.taskDefaults ?? {})
-    .filter(([key, { modality: input }]) =>
-      key !== task && supported.has(input) && [input, modalities[input], key, tasks[key]].includes(keyword))
+    .filter(([key, preset]) => {
+      const input = inputKey(preset)
+      return key !== task && supported.has(input) && ([input, inputLabels[input], key, tasks[key]].includes(keyword) ||
+        props.estimators[preset.algorithm]?.aliases.includes(keyword))
+    })
     .map(([key]) => tasks[key])
   const example = modality === 'time_series' ? '季节' : `sklearn ${tasks[task] ?? '多分类'}`
   return <>
@@ -122,7 +128,7 @@ function Choices(props: Props) {
       <select aria-label="数据模态" value={modality}
         onChange={event => { setModality(event.target.value); setProvider(''); setFilter(''); browse('', query) }}>
         {inputs.size > 1 && <option value="">全部模态</option>}
-        {Object.entries(modalities).map(([key, label]) =>
+        {Object.entries(inputLabels).map(([key, label]) =>
           <option key={key} value={key} disabled={!inputs.has(key)}>
             {label}{!inputs.has(key) && (supported.has(key) ? '（请切换任务）' : '（暂未支持）')}
           </option>)}

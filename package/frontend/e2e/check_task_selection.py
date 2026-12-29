@@ -78,10 +78,6 @@ class TaskPickerTests(CanvasCase):
         self.node("fit").click()
         page.get_by_label("学习场景", exact=True).click()
         self.click("多模态学习")
-        self.click("分类")
-        expect(page.get_by_role("dialog", name="学习场景与任务")).to_contain_text(
-            "暂未支持"
-        )
         self.click("图像分类")
         self.click("选用图像分类")
         column = page.get_by_label("图片列", exact=True)
@@ -98,6 +94,43 @@ class TaskPickerTests(CanvasCase):
         task.select_option("text_classification")
         expect(column).to_have_count(0)
         expect(page.get_by_label("文本列", exact=True)).to_be_enabled()
+
+    def test_image_text_classification_requires_both_columns(self):
+        page = self.page
+        self.node("fit").click()
+        algorithm = page.get_by_label("算法", exact=True)
+        algorithm.click()
+        dialog = page.get_by_role("dialog", name="选择算法")
+        dialog.get_by_label("搜索算法").fill("图文")
+        expect(dialog.get_by_role("status")).to_contain_text("选用「图文联合分类」")
+        page.keyboard.press("Escape")
+        page.get_by_label("学习场景", exact=True).click()
+        self.click("多模态学习")
+        self.click("图文联合分类")
+        self.click("选用图文联合分类")
+        expect(page.get_by_label("图片列", exact=True)).to_be_enabled()
+        expect(page.get_by_label("文本列", exact=True)).to_be_enabled()
+        expect(page.get_by_label("目标列", exact=True)).to_be_disabled()
+        expect(page.locator(".task-metrics")).to_contain_text("准确率")
+        expect(algorithm).to_contain_text("彩色像素 + 字符 TF-IDF")
+        algorithm.click()
+        expect(dialog.get_by_label("数据模态")).to_have_value("image+text")
+        expect(dialog.get_by_role("listbox").get_by_role("option")).to_have_count(1)
+
+    def test_define_filters_complete_input_combinations(self):
+        self.click("添加拼图")
+        self.click("定义模型")
+        self.page.get_by_label("算法", exact=True).click()
+        dialog = self.page.get_by_role("dialog", name="选择算法")
+        inputs = dialog.get_by_label("数据模态")
+        inputs.select_option(label="图像 + 文本")
+        options = dialog.get_by_role("listbox").get_by_role("option")
+        expect(options).to_have_count(1)
+        dialog.get_by_label("搜索算法").fill("图文")
+        expect(options).to_contain_text("PixelTfidfLogisticRegression")
+        for modality in ("text", "image"):
+            inputs.select_option(modality)
+            expect(options).to_have_count(0)
 
     def test_forecast_uses_raw_columns_and_restores_tabular_defaults(self):
         page = self.page

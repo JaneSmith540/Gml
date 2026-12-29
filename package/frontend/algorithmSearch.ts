@@ -9,7 +9,7 @@ export type SearchModel = {
 }
 
 export type SearchCatalog = {
-  taskDefaults?: Record<string, { modality: string; algorithm: string }>
+  taskDefaults?: Record<string, { modalities: string[]; algorithm: string }>
   execution: Record<string, string | null>
   tasks: Record<string, string>
   modalities: Record<string, string>

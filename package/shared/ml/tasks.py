@@ -28,6 +28,7 @@ TASKS = {
     "text_regression": TaskSpec("文本回归", "regression"),
     "image_classification": TaskSpec("图像分类", "classification"),
     "image_regression": TaskSpec("图像回归", "regression"),
+    "image_text_classification": TaskSpec("图文联合分类", "classification"),
     "detection": TaskSpec("目标检测"),
     "segmentation": TaskSpec("语义分割"),
     "ner": TaskSpec("命名实体识别"),
@@ -125,11 +126,11 @@ SCENES = {
                 "选择图片列和目标列。使用图片 ZIP 时，将图片和 labels.csv 直接放在根目录。",
                 "每张图片对应一个预测值。",
             ),
-            "classification": TaskDetails(
+            "image_text_classification": TaskDetails(
                 "根据商品图片和描述判断商品类别。",
-                "文本、图像等输入及类别标签",
-                "输入列和标签列",
-                "每个样本的预测类别",
+                "每行一张 JPEG 或 PNG 图片、一段非空文本和一个类别标签，训练集至少有两个类别",
+                "选择图片列、文本列和目标列。使用图片 ZIP 时，在根目录放入 texts.csv。",
+                "每组图文的预测类别和各类别的概率。",
             ),
             "regression": TaskDetails(
                 "根据二手车照片和卖家描述估算成交价。",
@@ -221,6 +222,7 @@ TRAINING_SCENES = {
         "text_regression",
         "image_classification",
         "image_regression",
+        "image_text_classification",
     ),
 }
 TRAINING_TASKS = {

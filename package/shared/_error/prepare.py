@@ -107,19 +107,26 @@ def _target_column(data, target, previous):
     return target
 
 
-def single_input_target(data, target, column, modality):
+def input_target(data, target, inputs):
     target = _target_column(data, target, None)
-    label = "图片" if modality == "image" else "文本"
-    field = f"{modality}_column"
-    if not isinstance(column, str) or not column or column not in data:
+    for field, column in inputs.items():
+        modality = field.removesuffix("_column")
+        label = "图片" if modality == "image" else "文本"
+        if not isinstance(column, str) or not column or column not in data:
+            raise GmlError(
+                f"INVALID_{modality.upper()}_COLUMN",
+                f"请从训练表中选择一列{label}。",
+                field=field,
+            )
+        if column == target:
+            raise GmlError(
+                f"{modality.upper()}_IS_TARGET",
+                f"{label}列和目标列必须不同。",
+                field=field,
+            )
+    if len(set(inputs.values())) != len(inputs):
         raise GmlError(
-            f"INVALID_{modality.upper()}_COLUMN",
-            f"请从训练表中选择一列{label}。",
-            field=field,
-        )
-    if column == target:
-        raise GmlError(
-            f"{modality.upper()}_IS_TARGET", f"{label}列和目标列必须不同。", field=field
+            "DUPLICATE_INPUT_COLUMN", "图片列和文本列必须不同。", field="text_column"
         )
     return target
 
