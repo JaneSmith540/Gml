@@ -344,6 +344,8 @@ test('多标签分类只列出支持的模型，单标签分类不会混入多�
 test('算法处理在画布上显示所选方法，重命名后仍能看到算法', () => {
   const type = 'table.SklearnOperation@1'
   const piece = catalog[type]
+  assert.equal(title({ type }, piece), 'K 均值')
+  assert.equal(title({ type, params: { method: 'PCA' } }, piece), '主成分分析')
   assert.match(caption({ type }, piece), /KMeans/)
   const block = { type, name: '客户分组', params: { method: 'DBSCAN' } }
   assert.equal(title(block, piece), '客户分组')

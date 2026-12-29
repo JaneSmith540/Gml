@@ -38,6 +38,11 @@ export function starter(start: Start): Workflow {
 
 export function title(block: Block, piece: Piece) {
   if (block.name) return block.name
+  if (block.type === 'table.SklearnOperation@1') {
+    const field = piece.params.method
+    const method = String(block.params?.method ?? field.default)
+    return field.optionLabels?.[method]?.split('（')[0] || piece.label
+  }
   if (block.type === 'model.Define@1') {
     const field = piece.params.algorithm
     const algorithm = String(block.params?.algorithm ?? field.default)
