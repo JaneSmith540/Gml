@@ -126,6 +126,55 @@ class OperationTests(unittest.TestCase):
                 self.assertIn("package/nodes/operation/registry.py", archive.namelist())
                 self.assertIn(b"scikit-learn", archive.read("requirements.txt"))
 
+    def test_composition_respects_column_names(self):
+        params = {
+            "transformers": [
+                {"method": "StandardScaler", "columns": ["b"]},
+                {
+                    "method": "MinMaxScaler",
+                    "columns": ["a"],
+                    "kwargs": {"feature_range": [1, 2]},
+                },
+            ]
+        }
+        output = ml.sklearn_operation(
+            self.data, method="ColumnTransformer", kwargs=params
+        )
+        self.assertEqual(output.columns, ["step1__b", "step2__a", "target"])
+        self.assertAlmostEqual(output["step1__b"].mean(), 0)
+        self.assertAlmostEqual(output["step2__a"].min(), 1)
+        params["transformers"][0]["columns"] = ["target"]
+        with self.assertRaisesRegex(GmlError, "不能包含目标列"):
+            ml.sklearn_operation(self.data, method="ColumnTransformer", kwargs=params)
+        for config in (
+            {"steps": ["StandardScaler", "sklearn.decomposition.PCA"]},
+            {"steps": [{"method": "StandardScaler", "kwargs": {"memory": "cache"}}]},
+            {"memory": "cache"},
+        ):
+            with self.subTest(config=config), self.assertRaises(GmlError):
+                ml.sklearn_operation(self.data, method="Pipeline", kwargs=config)
+
+    def test_search_and_limits(self):
+        search = ml.sklearn_operation(
+            self.data,
+            method="GridSearchCV",
+            kwargs={
+                "estimator": "Ridge",
+                "param_grid": {"alpha": [0.5, 10]},
+            },
+        )
+        self.assertEqual(search["排名"].to_list(), [1, 2])
+        self.assertIn("alpha", search["参数"][0])
+        self.assertGreater(search["平均分"][0], search["平均分"][1])
+        for config in (
+            {"param_grid": {"C": list(range(257))}},
+            {"param_grid": {"n_jobs": [-1]}},
+            {"pre_dispatch": "2*n_jobs"},
+            {"estimator": "os.system"},
+        ):
+            with self.subTest(config=config), self.assertRaises(GmlError):
+                ml.sklearn_operation(self.data, method="GridSearchCV", kwargs=config)
+
     def test_image_rows_and_text_boundaries(self):
         result = ml.sklearn_operation(self._images(), method="PatchExtractor")
         self.assertEqual(result.shape, (4, 51))

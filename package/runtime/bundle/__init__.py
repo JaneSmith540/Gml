@@ -40,7 +40,9 @@ def _sources():
         "runtime/engine": "__init__ run session",
         "nodes": "__init__ catalog",
         "nodes/extract": "__init__ definition execute",
-        "nodes/operation": "__init__ definition encoding estimators execute features preview registry transform",
+        "nodes/operation": (
+            "__init__ composition definition encoding estimators execute features preview registry transform"
+        ),
         "nodes/mirror": "__init__ definition execute",
         "shared": (
             "__init__ estimators expressions folds forecasting model_options prediction preprocessing rows submission "

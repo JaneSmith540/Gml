@@ -9,6 +9,7 @@ TASKS = {
     "density_estimation": "密度估计",
     "neighbors": "近邻搜索",
     "covariance": "协方差估计",
+    "composition": "组合与搜索",
 }
 OPERATIONS = {}
 
@@ -359,4 +360,62 @@ _add(
     "保留一列 JPEG 或 PNG 图片内容。统一缩放至 16 × 16，patch_size 是图块的高和宽。",
     "每个图块一行，包含原行号、图块编号、展平的 RGB 像素和原有目标。",
     {"PatchExtractor": ("提取图片图块", {"patch_size": [4, 4], "max_patches": 2})},
+)
+
+_CHAIN = "数值列。可组合 StandardScaler、MinMaxScaler、MaxAbsScaler、RobustScaler、Normalizer、Binarizer 和 PCA。"
+_add(
+    "composition",
+    _CHAIN + " steps 按顺序写算法名，transformer_list 并行计算后拼接。",
+    _TRANSFORMED,
+    {
+        "Pipeline": ("串联特征转换", {"steps": ["StandardScaler", "PCA"]}),
+        "FeatureUnion": (
+            "并联特征转换",
+            {"transformer_list": ["StandardScaler", "Normalizer"]},
+        ),
+    },
+)
+_add(
+    "composition",
+    _CHAIN
+    + " 每个 transformers 配置项用 method 选算法，columns 选列，省略列名时处理全部特征。",
+    _TRANSFORMED,
+    {
+        "ColumnTransformer": (
+            "按列组合转换",
+            {"transformers": [{"method": "StandardScaler"}]},
+        )
+    },
+)
+_add(
+    "composition",
+    _CHAIN + " 先在当前表上拟合 estimator，再冻结并转换本表。",
+    _TRANSFORMED,
+    {"FrozenEstimator": ("冻结转换器", {"estimator": "StandardScaler"})},
+)
+_SEARCH = "数值列和一个目标列。estimator 可选 LogisticRegression（分类，调 C）或 Ridge（回归，调 alpha）。每个参数提供一组候选值，最多 256 种组合。"
+_add(
+    "composition",
+    _SEARCH,
+    "每个候选一行，列出排名、参数、交叉验证的平均分和标准差。分数越高排名越靠前。",
+    {
+        "GridSearchCV": (
+            "交叉验证网格搜索",
+            {
+                "estimator": "LogisticRegression",
+                "cv": 3,
+                "param_grid": {"C": [0.1, 1, 10]},
+            },
+        ),
+        "RandomizedSearchCV": (
+            "交叉验证随机搜索",
+            {
+                "estimator": "LogisticRegression",
+                "cv": 3,
+                "n_iter": 2,
+                "param_distributions": {"C": [0.1, 1, 10]},
+            },
+        ),
+    },
+    target=True,
 )
