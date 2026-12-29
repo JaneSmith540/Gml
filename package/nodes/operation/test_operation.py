@@ -9,6 +9,7 @@ import unittest
 import polars as pl
 
 from package.nodes.catalog import bind
+from package.nodes.editor import editor_catalog
 from package.runtime import steps as ml
 from package.runtime.bundle import build_bundle
 from package.runtime.python_view import generate_python, parse_python
@@ -36,6 +37,23 @@ class OperationTests(unittest.TestCase):
                 "target": y,
             }
         )
+
+    def test_supported_tasks_link_to_this_piece(self):
+        fields = editor_catalog()["table.Fit@1"]["params"]
+        families = {item["id"]: item for item in fields["task"]["families"]}
+        links = fields["algorithm"]["searchCatalog"]["taskPieces"]
+        for key in (
+            "clustering",
+            "reduction",
+            "anomaly_detection",
+            "density_estimation",
+            "retrieval",
+        ):
+            self.assertEqual(families[key]["piece"], "算法处理")
+            self.assertEqual(links[key], "算法处理")
+        for name in OPERATIONS:
+            self.assertEqual(links[name.lower()], "算法处理")
+        self.assertNotIn("piece", families["detection"])
 
     def test_declared_methods_run_on_real_data(self):
         spec, execute = bind(TYPE)

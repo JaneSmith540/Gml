@@ -5,7 +5,7 @@ from .registry import OPERATIONS, TASKS
 TYPE = "table.SklearnOperation@1"
 SPEC = {
     "label": "算法处理",
-    "description": "在当前表上做聚类、异常检测、密度估计、近邻检索或协方差估计。需要独立验证时，请先划分数据。",
+    "description": f"在当前表上运行 sklearn 算法，支持{'、'.join(TASKS.values())}等。可按算法名搜索。需要独立验证时，请先划分数据。",
     "category": "数据处理",
     "inputs": {"data": "Frame"},
     "inputLabel": "输入表",
