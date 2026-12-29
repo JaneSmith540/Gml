@@ -28,10 +28,11 @@ ALIASES = {
     "multioutput": _REGRESSORS.copy(),
 }
 
-# 这两种任务直接读取原始列。画布和训练共用默认算法和输入模态。
+# 这些任务直接读取原始列。画布和训练共用默认算法和输入模态。
 TASK_DEFAULTS = {
     "forecasting": {"modality": "time_series", "algorithm": "NaiveForecaster"},
     "text_classification": {"modality": "text", "algorithm": "TfidfLogisticRegression"},
+    "text_regression": {"modality": "text", "algorithm": "TfidfRidge"},
 }
 
 # 仅登记受信任的发现函数，加载本模块时不会导入第三方模型库。

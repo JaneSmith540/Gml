@@ -99,12 +99,13 @@ export function modelContext(block: Block, piece: Piece) {
   const algorithm = modelAlgorithm(block, piece)
   const task = String(block.params?.task ?? piece.params.task?.default ?? 'auto')
   const conflict = train && field && taskConflict(field, algorithm, task)
+  const preset = field?.searchCatalog?.taskDefaults?.[task]
   const forecast = train && task === 'forecasting'
   const model = field?.estimators?.[algorithm]
   function visible(name: string) {
-    if (train && name === 'text_column') return task === 'text_classification'
+    if (train && name === 'text_column') return preset?.modality === 'text'
     if (train && ['time_column', 'series_column', 'covariate_column', 'horizon'].includes(name)) return forecast
-    if (train && name === 'exclude' && field?.searchCatalog?.taskDefaults?.[task]) return false
+    if (train && name === 'exclude' && preset) return false
     if (forecast && name === 'oof_folds') return false
     if (forecast || (define && model?.task === 'forecasting')) {
       if (name === 'seed' || name === 'max_depth') return false

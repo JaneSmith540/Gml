@@ -88,8 +88,10 @@ function Choices(props: Props) {
     ...Object.keys(modalities).filter(key => !supported.has(key)),
   ]
   const unsupported = unavailable.find(key => key === keyword || (tasks[key] ?? modalities[key]) === keyword)
-  const otherScene = !props.define && Object.entries(searchCatalog.taskDefaults ?? {}).find(([key, { modality: input }]) =>
-    key !== task && supported.has(input) && [input, modalities[input], key, tasks[key]].includes(keyword))?.[0]
+  const otherTasks = props.define ? [] : Object.entries(searchCatalog.taskDefaults ?? {})
+    .filter(([key, { modality: input }]) =>
+      key !== task && supported.has(input) && [input, modalities[input], key, tasks[key]].includes(keyword))
+    .map(([key]) => tasks[key])
   const example = modality === 'time_series' ? '季节' : `sklearn ${tasks[task] ?? '多分类'}`
   return <>
     <div className="algorithm-header">
@@ -160,7 +162,7 @@ function Choices(props: Props) {
           </div>)}
         </div>)}
         {!keys.length && <div role="status">
-          {otherScene ? `请在「学习场景」中选用「${tasks[otherScene]}」。` :
+          {otherTasks.length ? `请在「学习场景」中选用「${otherTasks.join('」或「')}」。` :
             unsupported ? `暂未支持「${tasks[unsupported] ?? modalities[unsupported]}」。` : '没有匹配的算法。'}
           <button onClick={reset}>重置筛选</button>
         </div>}

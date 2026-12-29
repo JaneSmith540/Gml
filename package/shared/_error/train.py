@@ -232,14 +232,13 @@ def check_single_quantile(value):
         )
 
 
-def check_kwargs(model, kwargs):
-    supported = model.get_params(deep=False)
+def check_kwargs(spec, kwargs):
     for key in kwargs:
         check_supported_argument(key)
-        if key not in supported:
+        if key not in spec.parameters:
             raise GmlError(
                 "UNKNOWN_MODEL_ARGUMENT",
-                f"{type(model).__name__} 没有参数「{key}」。请核对参数名。",
+                f"「{spec.label}」不支持参数「{key}」。请核对参数名。",
                 field=f"kwargs.{key}",
             )
 
