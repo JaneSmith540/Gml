@@ -70,6 +70,14 @@ class TextClassificationTests(unittest.TestCase):
         self.assertAlmostEqual(probabilities[0], probabilities[1])
         self.assertGreater(probabilities[0], 0.5)
 
+    def test_binary_with_text_matches_existing_files(self):
+        original = train(self.data, oof_folds=2, **self.params)
+        params = {**self.params, "task": "binary", "modalities": ["text"]}
+        result = train(self.data, oof_folds=2, **params)
+        self.assertTrue(result.predictions.equals(original.predictions))
+        with self.assertRaisesRegex(GmlError, "至少有 3 个"):
+            train(self.data, **{**params, "task": "multiclass"})
+
     def test_fold_predictions_keep_rows_and_labels(self):
         more = pl.DataFrame(
             {"留言": ["开发票", "发票呢", "要发票"], "类别": ["财务"] * 3}

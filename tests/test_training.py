@@ -25,6 +25,12 @@ def _training_graph(dataset, **params):
 
 @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
 class TrainingFlowTests(unittest.TestCase):
+    def test_task_and_modalities_round_trip_independently(self):
+        graph = _training_graph("load_iris", task="multiclass", modalities=["tabular"])
+        restored = parse_python(generate_python(graph))
+        self.assertEqual(graph, restored)
+        self.assertEqual(run(restored, target="fit").model_id, "LogisticRegression")
+
     def test_binary_keeps_classification_predictions_and_model_archive(self):
         graph = _training_graph(
             "load_breast_cancer", task="binary", algorithm="tree", oof_folds=3
