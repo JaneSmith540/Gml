@@ -47,6 +47,70 @@ class ForecastTrainingTests(unittest.TestCase):
             infer_table(pl.DataFrame({"日": [4]}), recovered).rows(), [(1, 4, 9.0)]
         )
 
+    def test_known_covariate_is_fitted_per_series_and_never_uses_future_sales(self):
+        history = pl.DataFrame(
+            {
+                "店": ["甲", "乙"] * 4,
+                "日": [1, 1, 2, 2, 3, 3, 4, 4],
+                "促销": [0, 0, 1, 1, 1, 1, 0, 0],
+                "量": [10, 90, 15, 80, 15, 80, 10, 90],
+            }
+        )
+        future = pl.DataFrame(
+            {
+                "店": ["乙", "甲", "乙", "甲"],
+                "日": [5, 5, 6, 6],
+                "促销": [1, 1, 0, 0],
+                "量": [1, 2, 3, 4],
+            }
+        )
+        for algorithm, kwargs in (
+            ("NaiveForecaster", {}),
+            ("SeasonalNaiveForecaster", {"period": 2}),
+            ("DriftForecaster", {}),
+        ):
+            with self.subTest(algorithm=algorithm):
+                result = train(
+                    history,
+                    define_model(algorithm=algorithm, kwargs=kwargs),
+                    other=future,
+                    series_column="店",
+                    covariate_column="促销",
+                    **self.params,
+                )
+                self.assertEqual(
+                    result.predictions["预测值"].to_list(), [80, 15, 90, 10]
+                )
+                self.assertEqual(result.predictions["实际值"].to_list(), [1, 2, 3, 4])
+                predicted = infer_table(future.drop("量"), result.fitted)
+                self.assertTrue(predicted.equals(result.predictions.drop("实际值")))
+
+    def test_covariate_requires_future_values_but_does_not_block_training(self):
+        history = self.history.with_columns(pl.lit(0).alias("促销"))
+        result = train(history, covariate_column="促销", **self.params)
+        with self.assertRaises(GmlError) as error:
+            _ = result.predictions
+        self.assertEqual(error.exception.code, "MISSING_FUTURE_COVARIATE")
+        # 历史中没有促销，未来新增促销时仍沿用末值。
+        future = pl.DataFrame({"日": [4], "促销": [1]})
+        self.assertEqual(infer_table(future, result.fitted)["预测值"].item(), 9)
+        with self.assertRaisesRegex(GmlError, "促销") as missing:
+            train(
+                history,
+                other=future.drop("促销"),
+                covariate_column="促销",
+                **self.params,
+            ).predictions
+        self.assertEqual(missing.exception.port, "other")
+        for x in (None, "是", float("inf"), float("nan")):
+            bad = future.with_columns(pl.lit(x).alias("促销"))
+            with self.assertRaisesRegex(GmlError, "促销"):
+                infer_table(bad, result.fitted)
+        for name in ("量", "日", "缺少的列"):
+            with self.assertRaises(GmlError) as error:
+                train(history, covariate_column=name, **self.params)
+            self.assertEqual(error.exception.field, "covariate_column")
+
     def test_long_date_series_uses_raw_slices(self):
         # 4500 个日期做独热编码会超过特征表上限。直接验证只需读取两列。
         times = pl.date_range(

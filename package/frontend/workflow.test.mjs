@@ -93,14 +93,16 @@ test('时间序列和表格模型可以一起搜索，训练时只显示当前�
   }
 })
 
-test('时间序列预测默认采用末值预测，接入模型后仍保留时间、标识和步数', () => {
+test('时间序列预测默认采用末值预测，接入模型后仍保留时间、标识、协变量和步数', () => {
   const piece = catalog[fit.type]
-  const params = { task: 'forecasting', time_column: '日期', series_column: '门店', horizon: 2 }
+  const params = { task: 'forecasting', time_column: '日期', series_column: '门店', covariate_column: '促销', horizon: 2 }
   const block = { ...fit, params }
   assert.equal(modelContext(block, piece).algorithm, 'NaiveForecaster')
   assert.match(caption(block, piece), /末值预测.*时间序列预测/)
   const visible = node => Object.keys(piece.params).filter(modelContext(node, piece).visible)
-  const inputs = ['target', 'task', 'time_column', 'series_column', 'horizon']
+  const inputs = ['target', 'task', 'time_column', 'series_column', 'covariate_column', 'horizon']
+  assert.equal(piece.params.covariate_column.default, '')
+  assert.ok(!visible(fit).includes('covariate_column'))
   assert.deepEqual(visible(block), [...inputs, 'algorithm'])
   const seasonal = { algorithm: 'SeasonalNaiveForecaster', kwargs: { period: 3 } }
   const source = { type: define.type, params: seasonal }

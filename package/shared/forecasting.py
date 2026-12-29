@@ -57,6 +57,32 @@ def _keys(frame, name):
     return frame[name] if name else repeat(None, frame.height)
 
 
+def _fit_effects(frame, target, series_column, covariate_column):
+    """只用本折历史，按组估计协变量每增加一个单位时目标的平均变化。"""
+    key = pl.col(series_column) if series_column else pl.lit(None)
+    x = pl.col(covariate_column).cast(pl.Float64)
+    y = pl.col(target).cast(pl.Float64)
+    # 该组历史中协变量没变过时，沿用原预测，不猜测变化幅度。
+    variance = x.var(ddof=0)
+    slope = pl.when(variance == 0).then(0.0).otherwise(pl.cov(x, y, ddof=0) / variance)
+    stats = frame.group_by(key.alias("key")).agg(
+        x.mean().alias("center"), slope.alias("slope")
+    )
+    checks.check_predictions(stats["slope"])
+    return {key: (center, slope) for key, center, slope in stats.iter_rows()}
+
+
+def _covariates(frame, column):
+    return frame[column].cast(pl.Float64) if column else repeat(None, frame.height)
+
+
+def _effect(effects, key, value):
+    if effects is None:
+        return 0.0
+    center, slope = effects[key]
+    return slope * (value - center) if slope else 0.0
+
+
 def _time_series(name, values, dtype):
     if dtype.is_integer():
         return pl.Series(name, values, dtype=dtype)
@@ -80,8 +106,14 @@ class ForecastModel:
     time_dtype: pl.DataType
     series_dtype: pl.DataType | None
     histories: dict[str | int | None, _History] = field(repr=False)
+    covariate_column: str = ""
+    effects: dict[str | int | None, tuple[float, float]] | None = field(
+        default=None, repr=False
+    )
 
     def _generated(self):
+        if self.covariate_column:
+            checks.require_future(self.covariate_column)
         times, keys, predictions = [], [], []
         for key, state in self.histories.items():
             for step in range(1, self.horizon + 1):
@@ -97,19 +129,29 @@ class ForecastModel:
 
     def _provided(self, future, id_column, validation):
         checks.check_columns(
-            future, self.target, self.time_column, self.series_column, future=True
+            future,
+            self.target,
+            self.time_column,
+            self.series_column,
+            self.covariate_column,
+            future_port="other" if validation else "data",
         )
         checks.check_size(future.height)
         times = future[self.time_column]
         checks.check_time_type(self.time_dtype, times.dtype)
         predictions, steps = [], {}
-        for key, time in zip(
-            _keys(future, self.series_column), _times(times), strict=True
+        for key, time, x in zip(
+            _keys(future, self.series_column),
+            _times(times),
+            _covariates(future, self.covariate_column),
+            strict=True,
         ):
             state = self.histories.get(key)
             step = steps[key] = steps.get(key, 0) + 1
             checks.check_future(key, state, step, self.horizon, time)
-            predictions.append(state.predict(step, self.algorithm))
+            predictions.append(
+                state.predict(step, self.algorithm) + _effect(self.effects, key, x)
+            )
 
         if id_column:
             ids = future[id_column]
@@ -128,7 +170,7 @@ class ForecastModel:
         return columns, predictions
 
     def forecast(self, future=None, *, id_column="", validation=False) -> pl.DataFrame:
-        """无未来表时按组生成全部步数，提供未来表时只预测所列的后续时间。"""
+        """按组预测未来。使用协变量时，未来表须提供各步已知的值。"""
         checks.check_id(future, id_column, self.time_column, self.series_column)
         with checks.forecasting():
             columns, predictions = (
@@ -151,6 +193,7 @@ def fit_forecast(
     target,
     time_column,
     series_column="",
+    covariate_column="",
     horizon=1,
     algorithm="NaiveForecaster",
     kwargs=None,
@@ -159,16 +202,27 @@ def fit_forecast(
     kwargs = {} if kwargs is None else kwargs
     checks.check_forecast_options(algorithm, kwargs)
     check_integer("horizon", horizon, "预测步数", 1, checks.MAX_ROWS)
-    checks.check_columns(frame, target, time_column, series_column)
+    checks.check_columns(frame, target, time_column, series_column, covariate_column)
     checks.check_target(frame[target])
     period = kwargs.get("period", 7) if algorithm == "SeasonalNaiveForecaster" else 1
     histories = {}
     with checks.forecasting():
         times = _times(frame[time_column])
         values = frame[target].cast(pl.Float64)
-        for key, time, value in zip(
-            _keys(frame, series_column), times, values, strict=True
+        effects = (
+            _fit_effects(frame, target, series_column, covariate_column)
+            if covariate_column
+            else None
+        )
+        # 先扣除已知协变量的线性影响，再对剩余序列应用原有算法。
+        for key, time, value, x in zip(
+            _keys(frame, series_column),
+            times,
+            values,
+            _covariates(frame, covariate_column),
+            strict=True,
         ):
+            value -= _effect(effects, key, x)
             if key not in histories:
                 checks.check_size((len(histories) + 1) * horizon)
                 histories[key] = _History(time, value, [value])
@@ -187,4 +241,6 @@ def fit_forecast(
         frame[time_column].dtype,
         frame[series_column].dtype if series_column else None,
         histories,
+        covariate_column,
+        effects,
     )

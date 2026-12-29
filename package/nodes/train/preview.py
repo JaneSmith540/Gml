@@ -23,7 +23,10 @@ def summary(result):
     task = task_label(result.task if selected == "auto" else selected)
     if result.task == "forecasting":
         model = result.model
-        return f"{task} · {model.algorithm} · {len(model.histories)} 条序列 · 预测 {model.horizon} 步"
+        detail = (
+            f" · 协变量「{model.covariate_column}」" if model.covariate_column else ""
+        )
+        return f"{task} · {model.algorithm} · {len(model.histories)} 条序列 · 预测 {model.horizon} 步{detail}"
     if result.task == "quantile":
         task += f"（{'、'.join(map(str, result.model.quantiles))}）"
     elif result.task == "multilabel":
@@ -45,7 +48,13 @@ def preview(result, offset=0, limit=25):
             "target": model.target,
             "rows": model.train_rows,
             "columns": [
-                name for name in (model.time_column, model.series_column) if name
+                name
+                for name in (
+                    model.time_column,
+                    model.series_column,
+                    model.covariate_column,
+                )
+                if name
             ],
             "horizon": model.horizon,
             "series": len(model.histories),

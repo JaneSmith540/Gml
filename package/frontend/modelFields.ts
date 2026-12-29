@@ -100,7 +100,7 @@ export function modelContext(block: Block, piece: Piece) {
   const forecast = train && task === 'forecasting'
   const model = field?.estimators?.[algorithm]
   function visible(name: string) {
-    if (train && ['time_column', 'series_column', 'horizon'].includes(name)) return forecast
+    if (train && ['time_column', 'series_column', 'covariate_column', 'horizon'].includes(name)) return forecast
     if (forecast && ['exclude', 'oof_folds'].includes(name)) return false
     if (forecast || (define && model?.task === 'forecasting')) {
       if (name === 'seed' || name === 'max_depth') return false

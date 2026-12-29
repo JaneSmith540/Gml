@@ -124,6 +124,7 @@ def train(
     algorithm=None,
     time_column="",
     series_column="",
+    covariate_column="",
     horizon=1,
     max_depth=6,
     seed=42,
@@ -151,7 +152,9 @@ def train(
             if other is None:
                 other = data.other
         target = target or getattr(raw, "target", "") or "target"
-        request = ForecastRequest(target, time_column, series_column, horizon)
+        request = ForecastRequest(
+            target, time_column, series_column, horizon, covariate_column
+        )
         prepared = _HistoryInput(raw, other, request)
     elif isinstance(data, Prepared):
         prepared = (
