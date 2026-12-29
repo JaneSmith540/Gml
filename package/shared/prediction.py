@@ -4,6 +4,7 @@ import polars as pl
 
 from ._error import prediction as checks
 from .ml.tasks import (
+    MULTI_TARGET_TASKS,
     actual_label_column,
     predicted_label_column,
     probability_label_column,
@@ -28,12 +29,16 @@ def predict_rows(data: pl.DataFrame, model, *, id_column="") -> pl.DataFrame:
     estimator = model.model
     # 部分分类器只给出类别，SVC 等模型还会随参数改变概率预测能力。
     proba = getattr(estimator, "predict_proba", None)
-    labels = (
+    classes = (
         estimator.classes_ if model.task == "classification" and callable(proba) else ()
     )
     levels = estimator.quantiles if model.task == "quantile" else ()
-    multilabel = tuple(model.preprocessor.target) if model.task == "multilabel" else ()
-    checks.check_output(data.height, labels, id_column, levels, multilabel)
+    targets = (
+        tuple(model.preprocessor.target) if model.task in MULTI_TARGET_TASKS else ()
+    )
+    checks.check_output(
+        data.height, classes, id_column, levels, targets, task=model.task
+    )
 
     if id_column:
         ids = data[id_column]
@@ -46,14 +51,15 @@ def predict_rows(data: pl.DataFrame, model, *, id_column="") -> pl.DataFrame:
         x = model.prediction_features(data)
         columns = {id_column or "原行号": ids}
         values = estimator.predict(x)
-        if multilabel:
-            for name, predicted in zip(multilabel, values.T, strict=True):
+        if targets:
+            for name, predicted in zip(targets, values.T, strict=True):
                 columns[predicted_label_column(name)] = predicted
-            probabilities = _positive_probabilities(estimator, x)
-            for name, probability in zip(multilabel, probabilities, strict=True):
-                columns[probability_label_column(name)] = probability
+            if model.task == "multilabel":
+                probabilities = _positive_probabilities(estimator, x)
+                for name, probability in zip(targets, probabilities, strict=True):
+                    columns[probability_label_column(name)] = probability
             result = pl.DataFrame(columns)
-            result.task, result.labels = model.task, multilabel
+            result.task, result.labels = model.task, targets
             return result
         if levels:
             for index, level in enumerate(levels):
@@ -62,9 +68,9 @@ def predict_rows(data: pl.DataFrame, model, *, id_column="") -> pl.DataFrame:
             result.task, result.quantiles = model.task, levels
             return result
         columns["预测值"] = values
-        if len(labels):
+        if len(classes):
             probabilities = proba(x)
-            for index, label in enumerate(labels):
+            for index, label in enumerate(classes):
                 columns[f"概率_{label}"] = probabilities[:, index]
         return pl.DataFrame(columns)
 
@@ -75,8 +81,8 @@ def validation_rows(model) -> pl.DataFrame:
     checks.check_validation(prepared)
     other = prepared.other
     target = prepared.target
-    if model.task == "multilabel":
-        has_labels = checks.check_validation_labels(other, target)
+    if model.task in MULTI_TARGET_TASKS:
+        has_labels = checks.check_validation_labels(other, target, model.task)
         result = predict_rows(other, model)
         if has_labels:
             for index, name in enumerate(target, start=1):

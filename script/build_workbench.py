@@ -62,7 +62,12 @@ def main():
         Path("docs/bundle.md"): "docs/bundle.md",
         Path("docs/workbench.md"): "README.md",
     }
-    for name in ("iris-classifier", "quantile-regression", "multilabel-classification"):
+    for name in (
+        "iris-classifier",
+        "quantile-regression",
+        "multilabel-classification",
+        "multioutput-regression",
+    ):
         path = Path(f"examples/{name}.gml.json")
         entries[path] = path.as_posix()
     launcher = Path("script/start.bat")

@@ -26,6 +26,7 @@ type Props = { comparison: Comparison; graph: Workflow }
 function comparisonHint(task: string) {
   if (task === 'quantile') return '请比较分位数组合相同的模型。'
   if (task === 'multilabel') return '请比较标签列相同的模型。'
+  if (task === 'multioutput') return '请比较目标列相同的模型。'
   return '请比较同一任务的模型。'
 }
 

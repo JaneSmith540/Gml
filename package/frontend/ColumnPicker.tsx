@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Columns3, RefreshCw } from 'lucide-react'
 import { send } from './runtime'
 import type { Start } from './starter'
-import { targetNames, targetValue, type ColumnResult } from './targets'
+import { needsMultipleTargets, targetNames, targetValue, type ColumnResult } from './targets'
 import type { Block, Param, Workflow } from './workflow'
 import './column-picker.css'
 
@@ -122,8 +122,8 @@ export function TargetSelect({ value, inherited, train, task, save, ...props }: 
   const [multiple, setMultiple] = useState(Array.isArray(value))
   const fixed = source?.target ?? inherited
   const names = targetNames(locked ? fixed : value)
-  const multilabel = train && task === 'multilabel'
-  const multi = multilabel || names.length > 1 || Array.isArray(value) || (!train && !locked && multiple)
+  const required = train && needsMultipleTargets(task)
+  const multi = required || names.length > 1 || Array.isArray(value) || (!train && !locked && multiple)
   if (!multi) return <>
     <ColumnSelect {...props} inherited={typeof fixed === 'string' ? fixed : undefined}
       value={String(value ?? '')} save={save} />
@@ -132,9 +132,13 @@ export function TargetSelect({ value, inherited, train, task, save, ...props }: 
 
   const mismatch = locked && !!value && JSON.stringify(value) !== JSON.stringify(fixed)
   let warning
-  if (new Set(names).size !== names.length) warning = '目标列有重复，每个标签请只选一次。'
-  else if (train && !multilabel && names.length > 1) warning = '已选多个目标列。请选择「多标签分类」，或只保留一个目标列。'
-  else if (multilabel && names.length < 2) warning = '请' + (locked ? '在「处理特征」中' : '') + '选择至少两个标签列，每列填 0、1 或布尔值。'
+  if (new Set(names).size !== names.length) warning = '目标列有重复，每列请只选一次。'
+  else if (train && !required && names.length > 1) warning = '已选多个目标列。请选择「多标签分类」或「多目标回归」，或只保留一列。'
+  else if (required && names.length < 2) {
+    const hint = task === 'multioutput' ? '选择至少两个数值目标列。' : '选择至少两个标签列，每列填 0、1 或布尔值。'
+    warning = '请' + (locked ? '在「处理特征」中' : '') + hint
+  }
+  const help = task === 'multioutput' ? '每个目标占一列，填写数值。' : '每个标签占一列，填 0、1 或布尔值。'
   return <>
     {locked ? <output id={id}>{names.join('、') || '未选择目标列'}</output> :
       pending ? <input id={id} disabled placeholder="正在读取列名…" /> :
@@ -152,7 +156,7 @@ export function TargetSelect({ value, inherited, train, task, save, ...props }: 
       <button onClick={() => save('')}>沿用上游目标列</button>
     </small>}
     {warning ? <small role="alert">{warning}</small> :
-      !locked && <small>{train ? '每个标签占一列，填 0、1 或布尔值。' : '目标列不作为特征。只保留一列可切回单选。'}</small>}
+      !locked && <small>{train ? help : '目标列不作为特征。只保留一列可切回单选。'}</small>}
   </>
 }
 

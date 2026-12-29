@@ -28,6 +28,7 @@ class TaskCatalogTests(unittest.TestCase):
                 "regression",
                 "quantile",
                 "multilabel",
+                "multioutput",
             ],
         )
         self.assertEqual(list(field["optionLabels"]), field["options"])

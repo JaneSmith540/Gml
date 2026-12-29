@@ -13,15 +13,17 @@ _CLASSIFIERS = {
     "tree": "DecisionTreeClassifier",
     "forest": "RandomForestClassifier",
 }
+_REGRESSORS = {
+    "linear": "LinearRegression",
+    "tree": "DecisionTreeRegressor",
+    "forest": "RandomForestRegressor",
+}
 ALIASES = {
     "classification": _CLASSIFIERS,
     "multilabel": _CLASSIFIERS.copy(),
     "quantile": {"linear": "QuantileRegressor"},
-    "regression": {
-        "linear": "LinearRegression",
-        "tree": "DecisionTreeRegressor",
-        "forest": "RandomForestRegressor",
-    },
+    "regression": _REGRESSORS,
+    "multioutput": _REGRESSORS.copy(),
 }
 
 # 仅登记受信任的发现函数，加载本模块时不会导入第三方模型库。

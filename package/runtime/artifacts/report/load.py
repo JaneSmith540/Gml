@@ -8,7 +8,7 @@ from package.nodes.evaluate.execute import Report
 from package.shared._error.artifacts import loading, require_loaded
 from package.shared._error.prepare import check_labels
 from package.shared.ml.metrics import metric_keys
-from package.shared.ml.tasks import normalize_quantiles, task_label
+from package.shared.ml.tasks import MULTI_TARGET_TASKS, normalize_quantiles, task_label
 
 from ..storage import read_json
 
@@ -31,11 +31,11 @@ def load_report(folder) -> Report:
         levels = labels = ()
         if task == "quantile":
             levels = normalize_quantiles(metadata["quantiles"], field="folder")
-        if task == "multilabel":
+        if task in MULTI_TARGET_TASKS:
             check_labels(metadata["labels"], field="folder")
             labels = tuple(metadata["labels"])
         if levels or labels:
-            keys = set(metric_keys(task, levels))
+            keys = set(metric_keys(task, levels, labels=labels))
             require_loaded(
                 keys == metrics.keys() and (not count or keys.issubset(folds.columns)),
                 f"{task_label(task)}评估指标",

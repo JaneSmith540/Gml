@@ -4,10 +4,20 @@ from contextlib import contextmanager
 
 import polars as pl
 
-from ..ml.tasks import EXECUTION_LABELS, TASKS, TRAINING_TASKS, task_label
+from ..ml.tasks import (
+    EXECUTION_LABELS,
+    MULTI_TARGET_TASKS,
+    TASKS,
+    TRAINING_TASKS,
+    task_label,
+)
 from .base import GmlError
 from .parameters import check_integer
-from .prepare import check_indicators, check_labels as check_label_columns
+from .prepare import (
+    check_indicators,
+    check_labels as check_label_columns,
+    check_numeric_targets,
+)
 
 
 # 只开放已明确输入条件的模型。算法目录和运行错误共用同一份说明。
@@ -15,6 +25,10 @@ FEATURE_REQUIREMENTS = dict.fromkeys(
     ("MultinomialNB", "ComplementNB"),
     "处理后的特征必须非负。「标准化数值」可能产生负数。",
 )
+DIMENSION_REQUIREMENTS = {
+    "OrthogonalMatchingPursuit": "用于多目标回归时，处理后至少需要两列特征。",
+    "PLSRegression": "成分数 n_components 不能超过训练行数和处理后的特征数。",
+}
 TARGET_REQUIREMENTS = {
     "GammaRegressor": "目标列中的值必须都大于 0。",
     "PoissonRegressor": "目标列中的值必须非负，且至少有一个正数。",
@@ -104,15 +118,18 @@ def check_prepared(prepared, target, exclude):
 
 
 def check_labels(prepared, task):
-    if task == "multilabel":
+    if task in MULTI_TARGET_TASKS:
         check_label_columns(prepared.target)
+        if task == "multioutput":
+            check_numeric_targets(prepared.data, prepared.target)
+            return prepared.data[prepared.target].cast(pl.Float64)
         check_indicators(prepared.data, prepared.target)
         # 布尔列和数值列可以混选，拟合时统一成二值矩阵。
         return prepared.data[prepared.target].cast(pl.UInt8)
     if isinstance(prepared.target, list):
         raise GmlError(
             "MULTIPLE_TARGETS",
-            "已选择多个目标列。请将「预测任务」设为「多标签分类」，或只选一列。",
+            "已选择多个目标列。请选择「多标签分类」或「多目标回归」，或只保留一列。",
             field="task",
         )
     if not prepared.target:
@@ -155,6 +172,29 @@ def check_features(provider, model, x):
             "请检查原始数据和「处理特征」中的缩放设置。",
             port="data",
         )
+
+
+def check_dimensions(model, x, y):
+    """根据每一折编码后的实际宽度检查特征。"""
+    name = type(model).__name__
+    if (
+        name == "OrthogonalMatchingPursuit"
+        and isinstance(y, pl.DataFrame)
+        and x.width < 2
+    ):
+        raise GmlError(
+            "INSUFFICIENT_FEATURES",
+            f"「{name}」{DIMENSION_REQUIREMENTS[name]}请保留更多特征或更换算法。",
+            port="data",
+        )
+    if name == "PLSRegression" and isinstance(model.n_components, int):
+        limit = min(x.height, x.width)
+        if model.n_components > limit:
+            raise GmlError(
+                "TOO_MANY_COMPONENTS",
+                f"「{name}」{DIMENSION_REQUIREMENTS[name]}请将成分数调到 {limit} 或更小。",
+                field="kwargs.n_components",
+            )
 
 
 def check_target_range(model, y):

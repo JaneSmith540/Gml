@@ -81,7 +81,6 @@ class TrainingFlowTests(unittest.TestCase):
             ("load_iris", "binary", "二分类.*当前有 3 个"),
             ("load_breast_cancer", "multiclass", "多分类.*当前有 2 个"),
             ("load_iris", "forecasting", "暂不支持时间序列预测"),
-            ("load_iris", "multioutput", "暂不支持多目标回归"),
             ("load_iris", "unknown", "无法识别"),
         ):
             with (

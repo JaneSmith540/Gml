@@ -5,6 +5,7 @@ from pathlib import Path
 from package.nodes.evaluate.execute import Report
 from package.shared._error.artifacts import require_type
 from package.shared._error.prepare import check_labels
+from package.shared.ml.tasks import MULTI_TARGET_TASKS
 
 from ..storage import store, write_json
 
@@ -20,7 +21,7 @@ def save_report(report: Report, *, directory) -> Path:
         metadata = {"task": report.task, "folds": report.folds.height}
         if report.quantiles:
             metadata["quantiles"] = report.quantiles
-        if report.task == "multilabel":
+        if report.task in MULTI_TARGET_TASKS:
             check_labels(report.labels, field="value")
             metadata["labels"] = report.labels
         return metadata

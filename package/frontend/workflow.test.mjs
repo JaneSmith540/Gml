@@ -4,7 +4,7 @@ import test from 'node:test'
 import { addPiece } from './selection.ts'
 import { caption, starter, title } from './starter.ts'
 import { searchAlgorithms } from './algorithmSearch.ts'
-import { evaluationLabels, targetContext, targetNames, targetValue } from './targets.ts'
+import { evaluationTargets, targetContext, targetNames, targetValue } from './targets.ts'
 import { algorithmOptions, modelContext, modelFields, parseNumbers, shortcutModel, taskConflict } from './modelFields.ts'
 import { quantileColumns, quantileWarning } from './quantiles.ts'
 import { connect, disconnect, links, parseWorkflow, removeBlocks } from './workflow.ts'
@@ -118,12 +118,57 @@ test('多个目标沿用原始列名和顺序，自动评估只读取明确的�
   graph.nodes.fit.params = { task: 'multilabel' }
   const restored = parse(graph)
   assert.deepEqual(targetContext(restored, 'fit'), { upstream: 'prep', inherited: labels })
-  assert.deepEqual(evaluationLabels(restored, 'report'), labels)
+  const targets = { task: 'multilabel', labels }
+  assert.deepEqual(evaluationTargets(restored, 'report'), targets)
   const columns = ['实际_图书,杂志', '预测_图书,杂志']
-  assert.equal(evaluationLabels(restored, 'report', { columns }), undefined)
-  assert.deepEqual(evaluationLabels(restored, 'report', { columns, labels }), labels)
+  assert.equal(evaluationTargets(restored, 'report', { columns }), undefined)
+  assert.deepEqual(evaluationTargets(restored, 'report', { columns, labels }), targets)
+  assert.deepEqual(evaluationTargets(restored, 'report', { columns, ...targets }), targets)
   restored.nodes.report.params = { task: 'classification' }
-  assert.equal(evaluationLabels(restored, 'report', { columns, labels }), undefined)
+  assert.equal(evaluationTargets(restored, 'report', { columns, labels }), undefined)
+})
+
+test('多目标回归可搜索兼容算法，和单目标回归共用同一模型的参数', () => {
+  const { algorithm, task } = catalog[fit.type].params
+  assert.ok(task.options.includes('multioutput'))
+  const multiple = algorithmOptions(algorithm, 'multioutput')
+  const single = algorithmOptions(algorithm, 'regression')
+  for (const name of ['linear', 'tree', 'forest']) {
+    assert.ok(multiple.options.includes(name))
+    const key = shortcutModel(algorithm, name, 'multioutput')
+    assert.equal(key, shortcutModel(algorithm, name, 'regression'))
+    assert.deepEqual(multiple.estimators[key].tasks, ['multioutput'])
+    assert.deepEqual(single.estimators[key].tasks, ['regression'])
+    assert.deepEqual(modelFields(algorithm, name, 'multioutput'), modelFields(algorithm, name, 'regression'))
+  }
+  assert.ok(multiple.options.includes('Ridge'))
+  assert.ok(!multiple.options.includes('QuantileRegressor'))
+  assert.ok(!multiple.options.includes('RandomForestClassifier'))
+  assert.equal(taskConflict(algorithm, 'QuantileRegressor', 'multioutput'), '回归、分位数回归')
+  const find = (field, query) => searchAlgorithms(field.options, query, algorithm.optionLabels, field.estimators, algorithm.searchCatalog)
+  assert.deepEqual(find(algorithm, 'sklearn 多目标回归 rf'), ['RandomForestRegressor'])
+  assert.deepEqual(find(multiple, 'multioutput LinearRegression'), ['LinearRegression'])
+  assert.deepEqual(find(single, '多目标回归'), [])
+})
+
+test('多目标回归从训练或上游读取全部目标，显式回归仍可单独评估一列', () => {
+  const labels = ['制冷', '供暖']
+  const targets = { task: 'multioutput', labels }
+  const graph = starter('sklearn')
+  graph.nodes.prep.params = { target: labels }
+  graph.nodes.fit.params = { task: 'multioutput' }
+  assert.deepEqual(evaluationTargets(parse(graph), 'report'), targets)
+  graph.nodes.fit.inputs.data = 'source'
+  graph.nodes.fit.params.target = labels
+  assert.deepEqual(evaluationTargets(parse(graph), 'report'), targets)
+  const columns = ['实际_制冷', '实际_供暖', '预测_制冷', '预测_供暖']
+  const source = { columns, ...targets }
+  assert.equal(evaluationTargets(graph, 'report', { columns }), undefined)
+  graph.nodes.fit.params.task = 'auto'
+  assert.equal(evaluationTargets(graph, 'report'), undefined)
+  assert.deepEqual(evaluationTargets(graph, 'report', source), targets)
+  graph.nodes.report.params = { task: 'regression' }
+  assert.equal(evaluationTargets(graph, 'report', source), undefined)
 })
 
 test('分位数回归支持线性模型和单独定义的模型，切换任务不替换不兼容的树模型', () => {
@@ -133,7 +178,7 @@ test('分位数回归支持线性模型和单独定义的模型，切换任务�
   assert.ok(options.includes('linear') && options.includes('QuantileRegressor'))
   for (const name of ['tree', 'forest']) {
     assert.ok(!options.includes(name))
-    assert.equal(taskConflict(algorithm, name, 'quantile'), '分类、多标签分类、回归')
+    assert.equal(taskConflict(algorithm, name, 'quantile'), '分类、多标签分类、回归、多目标回归')
     assert.deepEqual(modelFields(algorithm, name, 'quantile'), {})
   }
   const field = modelFields(algorithm, 'linear', 'quantile').quantile

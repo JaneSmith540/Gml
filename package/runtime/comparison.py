@@ -7,7 +7,6 @@ from package.nodes.evaluate.execute import Report
 from package.nodes.predict.definition import TYPE as PREDICT
 from package.nodes.split.execute import Split
 from package.nodes.train.definition import TYPE as FIT
-from package.shared.ml.metrics import metric_spec
 from package.shared.ml.tasks import (
     actual_label_column,
     predicted_label_column,
@@ -47,7 +46,7 @@ def _row(nodes, values, key, report):
     if report.quantiles:
         predicted = "、".join(quantile_column(q) for q in report.quantiles)
     if report.labels:
-        # 只调整对比顺序，以便逐行核对同一批标签的实际值。
+        # 只调整对比顺序，以便逐行核对同一批目标列的实际值。
         labels = sorted(report.labels)
         target = "、".join(labels)
         actuals = [actual_label_column(label) for label in labels]
@@ -80,7 +79,7 @@ def _group(nodes, values, reports):
         label += f"（{'、'.join(first.labels)}）"
     metrics = []
     for key in first.metrics:
-        spec = metric_spec(key, first.quantiles)
+        spec = first.metric(key)
         metrics.append({"key": key, "label": spec.label, "minimize": spec.minimize})
     rows = []
     comparable = len(reports) > 1
@@ -119,7 +118,7 @@ def compare_reports(graph, results):
         return None
     groups = {}
     for key, report in reports.items():
-        # 同一批分位数或标签按集合分组，填写顺序不影响整体指标。
+        # 同一批分位数或目标列按集合分组，填写顺序不影响整体指标。
         group = (report.task, frozenset(report.quantiles), frozenset(report.labels))
         groups.setdefault(group, {})[key] = report
     return [_group(graph["nodes"], results, group) for group in groups.values()]

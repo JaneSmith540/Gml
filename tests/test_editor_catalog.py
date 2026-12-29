@@ -58,7 +58,9 @@ class EditorCatalogTests(unittest.TestCase):
         self.assertIsNone(catalog["execution"]["forecasting"])
         quantile = models["QuantileRegressor"]
         self.assertEqual(quantile["tasks"], ["regression", "quantile"])
-        self.assertEqual(field["shortcuts"]["quantile"], {"linear": "QuantileRegressor"})
+        self.assertEqual(
+            field["shortcuts"]["quantile"], {"linear": "QuantileRegressor"}
+        )
         for model in models.values():
             self.assertIn(model["provider"], catalog["providers"])
             self.assertIn(model["learningMode"], catalog["learningModes"])
@@ -72,6 +74,10 @@ class EditorCatalogTests(unittest.TestCase):
         self.assertIn("rf", forest["aliases"])
         self.assertTrue(forest["maxDepth"])
         self.assertEqual(models["Ridge"]["task"], "regression")
+        self.assertEqual(models["Ridge"]["tasks"], ["regression", "multioutput"])
+        self.assertEqual(
+            field["shortcuts"]["multioutput"], field["shortcuts"]["regression"]
+        )
         self.assertEqual(field["optionLabels"]["Ridge"], "岭回归")
         self.assertFalse(models["Ridge"]["maxDepth"])
         for name in ("MultiTaskLasso", "CategoricalNB", "VotingClassifier"):
