@@ -27,6 +27,9 @@ def save_data(data: pl.DataFrame, *, directory) -> Path:
             "schema": {name: str(dtype) for name, dtype in data.schema.items()},
             "task": getattr(data, "task", "auto"),
         }
+        if metadata["task"] == "forecasting":
+            metadata["time_column"] = getattr(data, "time_column", "")
+            metadata["series_column"] = getattr(data, "series_column", "")
         if metadata["task"] == "quantile":
             metadata["quantiles"] = normalize_quantiles(
                 getattr(data, "quantiles", None), field="value"

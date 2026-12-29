@@ -9,6 +9,7 @@ type Props = Param & ModelCatalog & {
   id: string
   value: string
   task: string
+  define: boolean
   estimators: Record<string, Estimator>
   searchCatalog: SearchCatalog
   save: (value: string) => void
@@ -26,16 +27,20 @@ function Choices(props: Props) {
   const [index, highlight] = useState<number>()
   const { modalities, tasks, providers, execution } = searchCatalog
   // 固定的预测任务限制可用算法，面板里的筛选只在打开期间生效。
-  const { estimators, options } = algorithmOptions(props, task)
+  const { estimators, options } = algorithmOptions(props, task, props.define)
   const models = Object.values(estimators)
+  const supported = new Set(Object.values(props.estimators).flatMap(model => model.modalities))
   const inputs = new Set(models.flatMap(model => model.modalities))
   const defaultInput = inputs.size === 1 ? [...inputs][0] : ''
   const [modality, setModality] = useState(defaultInput)
   const [provider, setProvider] = useState('')
-  const types = Object.keys(execution).filter(key => execution[key] && models.some(model => model.tasks.includes(key)))
+  const matching = models.filter(model => !modality || model.modalities.includes(modality))
+  const libraries = Object.entries(providers).filter(([key]) => matching.some(model => model.provider === key))
+  const types = Object.keys(execution).filter(key => execution[key] &&
+    matching.some(model => (!provider || model.provider === provider) && model.tasks.includes(key)))
   const available = options.filter(key => {
     const model = estimators[key]
-    if (!model) return !filter && !provider && inputs.size === 1
+    if (!model) return !filter && !provider && (!modality || modality === 'tabular')
     return (!modality || model.modalities.includes(modality)) &&
       (!provider || provider === model.provider) &&
       (!filter || model.tasks.includes(filter))
@@ -80,9 +85,12 @@ function Choices(props: Props) {
   const keyword = query.trim().toLowerCase()
   const unavailable = [
     ...Object.keys(execution).filter(key => !execution[key]),
-    ...Object.keys(modalities).filter(key => !inputs.has(key)),
+    ...Object.keys(modalities).filter(key => !supported.has(key)),
   ]
   const unsupported = unavailable.find(key => key === keyword || (tasks[key] ?? modalities[key]) === keyword)
+  const otherScene = !props.define && task !== 'forecasting' && supported.has('time_series') &&
+    ['time_series', modalities.time_series, 'forecasting', tasks.forecasting].includes(keyword)
+  const example = modality === 'time_series' ? '季节' : `sklearn ${tasks[task] ?? '多分类'}`
   return <>
     <div className="algorithm-header">
       <strong>选择算法</strong>
@@ -92,7 +100,7 @@ function Choices(props: Props) {
     <div className="algorithm-search">
       <Search aria-hidden="true" />
       <input autoFocus ref={input} role="combobox" aria-label="搜索算法" autoComplete="off" spellCheck={false}
-        placeholder={`搜索算法、类别或模型库，例如 sklearn ${tasks[task] ?? '多分类'}`} value={query}
+        placeholder={`搜索算法、类别或模型库，例如 ${example}`} value={query}
         aria-expanded="true" aria-autocomplete="list" aria-controls={id + '-list'}
         aria-activedescendant={active ? id + '-' + active : undefined}
         onChange={e => browse('', e.target.value)}
@@ -110,10 +118,12 @@ function Choices(props: Props) {
     </div>
     <div className="algorithm-filters">
       <select aria-label="数据模态" value={modality}
-        onChange={event => { setModality(event.target.value); browse('', query) }}>
+        onChange={event => { setModality(event.target.value); setProvider(''); setFilter(''); browse('', query) }}>
         {inputs.size > 1 && <option value="">全部模态</option>}
         {Object.entries(modalities).map(([key, label]) =>
-          <option key={key} value={key} disabled={!inputs.has(key)}>{label}{!inputs.has(key) && '（暂未支持）'}</option>)}
+          <option key={key} value={key} disabled={!inputs.has(key)}>
+            {label}{!inputs.has(key) && (supported.has(key) ? '（请切换任务）' : '（暂未支持）')}
+          </option>)}
       </select>
       {types.length > 1 && <div className="algorithm-tasks" role="group" aria-label="按任务筛选">
         {['', ...types].map(key =>
@@ -121,11 +131,11 @@ function Choices(props: Props) {
             {key ? tasks[key] : '全部'}
           </button>)}
       </div>}
-      {Object.keys(providers).length === 1 ? <small>{Object.values(providers)[0]}</small> :
+      {libraries.length === 1 ? <small>{libraries[0][1]}</small> :
         <select aria-label="模型库" value={provider}
-          onChange={event => { setProvider(event.target.value); browse('', query) }}>
+          onChange={event => { setProvider(event.target.value); setFilter(''); browse('', query) }}>
           <option value="">全部模型库</option>
-          {Object.entries(providers).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          {libraries.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>}
     </div>
     <div className="algorithm-body">
@@ -150,7 +160,8 @@ function Choices(props: Props) {
           </div>)}
         </div>)}
         {!keys.length && <div role="status">
-          {unsupported ? `暂未支持「${tasks[unsupported] ?? modalities[unsupported]}」。` : '没有匹配的算法。'}
+          {otherScene ? '请在「学习场景」中选用「时间序列预测」。' :
+            unsupported ? `暂未支持「${tasks[unsupported] ?? modalities[unsupported]}」。` : '没有匹配的算法。'}
           <button onClick={reset}>重置筛选</button>
         </div>}
       </div>
@@ -164,7 +175,7 @@ export function AlgorithmPicker(props: Props) {
   const menu = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const selected = estimators[value]
-  const conflict = taskConflict(props, value, task)
+  const conflict = !props.define && taskConflict(props, value, task)
   function choose(key: string) {
     if (estimators[key]) recent = [key, ...recent.filter(item => item !== key)].slice(0, 3)
     menu.current?.hidePopover()

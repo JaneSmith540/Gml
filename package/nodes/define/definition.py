@@ -40,12 +40,12 @@ SPEC = {
 }
 
 
-def algorithm_field():
+def algorithm_field(*, include_tabular=True):
     """按需生成画布目录，保留按任务自动选型的三个原有选项。"""
     from package.shared.ml.registry import (
         ALIASES,
         LINEAR_ITERATIONS,
-        models_for,
+        training_models,
         search_catalog,
     )
 
@@ -53,7 +53,7 @@ def algorithm_field():
     field = params["algorithm"]
     labels = field["optionLabels"].copy()
     models = {}
-    for name, model in models_for(("tabular",)).items():
+    for name, model in training_models(include_tabular=include_tabular).items():
         labels[name] = model.label
         models[name] = {
             "task": model.task,

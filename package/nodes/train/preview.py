@@ -21,6 +21,9 @@ def summary(result):
     rules = _rules(result)
     selected = getattr(result, "requested_task", "auto")
     task = task_label(result.task if selected == "auto" else selected)
+    if result.task == "forecasting":
+        model = result.model
+        return f"{task} · {model.algorithm} · {len(model.histories)} 条序列 · 预测 {model.horizon} 步"
     if result.task == "quantile":
         task += f"（{'、'.join(map(str, result.model.quantiles))}）"
     elif result.task == "multilabel":
@@ -33,6 +36,23 @@ def summary(result):
 def preview(result, offset=0, limit=25):
     if isinstance(result, pl.DataFrame):
         return table_preview.preview(result, offset, limit)
+    if result.task == "forecasting":
+        model = result.model
+        return {
+            "summary": summary(result),
+            "model": model.algorithm,
+            "task": result.task,
+            "target": model.target,
+            "rows": model.train_rows,
+            "columns": [
+                name for name in (model.time_column, model.series_column) if name
+            ],
+            "horizon": model.horizon,
+            "series": len(model.histories),
+            "period": model.period
+            if model.algorithm == "SeasonalNaiveForecaster"
+            else None,
+        }
     rules = _rules(result)
     return {
         "summary": summary(result),

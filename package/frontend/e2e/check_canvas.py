@@ -195,7 +195,12 @@ class CanvasTests(CanvasCase):
         pieces = self.page.locator(".piece .piece-head")
         expect(pieces).to_have_count(6)
         for head in pieces.all():
-            self.assertEqual(head.evaluate("e => [e.offsetWidth, e.offsetHeight]"), [148, 50])
+            # 训练模型增加了验证数据入口，第三个插口多占一行。
+            key = head.evaluate("e => e.closest('.react-flow__node').dataset.id")
+            self.assertEqual(
+                head.evaluate("e => [e.offsetWidth, e.offsetHeight]"),
+                [148, 72 if key == "fit" else 50],
+            )
             self.assertTrue(head.locator("strong").evaluate("e => e.scrollWidth <= e.clientWidth"))
         fit = self.node("fit")
         expect(fit.locator(".piece-head")).to_have_attribute("title", re.compile("线性模型"))

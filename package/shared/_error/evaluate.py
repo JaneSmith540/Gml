@@ -74,6 +74,13 @@ def check_table(data, actuals, predictions, *, task):
         columns.append((None, "折号", "折号"))
     for field, name, label in columns:
         if not isinstance(name, str) or name not in data:
+            if task == "forecasting" and field == "actual":
+                raise GmlError(
+                    "MISSING_EVALUATION_COLUMN",
+                    f"找不到「{name}」。评估时间序列预测需要实际值，请接入含实际值的验证结果。",
+                    port="data",
+                    field=field,
+                )
             if task in MULTI_TARGET_TASKS:
                 raise GmlError(
                     "MISSING_EVALUATION_COLUMN",
@@ -96,7 +103,7 @@ def check_table(data, actuals, predictions, *, task):
             )
         values = data[name]
         if (
-            task in ("quantile", "multioutput")
+            task in ("quantile", "multioutput", "forecasting")
             and field is not None
             and not values.dtype.is_numeric()
         ):

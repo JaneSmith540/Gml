@@ -102,6 +102,10 @@ export function TaskPicker({ id, scenes, value, save, label, help, options, opti
         {!known && <option value={value} disabled>{value}</option>}
         {options?.map(key => <option key={key} value={key}>{optionLabels?.[key] ?? key}</option>)}
       </select>
+      {value === 'forecasting' && <small>
+        只接历史表即可预测未来。回测时，把下一段记录接到「验证数据」。
+        每条序列须紧接历史，长度不能超过预测步数。接入「处理特征」时读取原表。
+      </small>}
       {!known && <small role="alert">暂未支持此任务，请重新选择。</small>}
     </div>
     {!!metrics?.length && <div className="field task-metrics">

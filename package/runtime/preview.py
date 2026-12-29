@@ -73,6 +73,7 @@ def _fold_view(value, fold):
         total = _fold_count(value.folds)
     elif isinstance(value, pl.DataFrame) and (
         "预测值" in value
+        or getattr(value, "task", "") == "forecasting"
         or getattr(value, "quantiles", ())
         or getattr(value, "labels", ())
     ):
@@ -172,9 +173,16 @@ def preview_result(value, *, offset=0, limit=25, fold=None, custom=False) -> dic
             [
                 _stat("训练行数", info["rows"]),
                 _stat("目标列", info["target"]),
-                _stat("特征数", len(info["columns"])),
             ]
         )
+        if info.get("task") == "forecasting":
+            stats.extend(
+                [_stat("序列数", info["series"]), _stat("预测步数", info["horizon"])]
+            )
+            if info["period"] is not None:
+                stats.append(_stat("周期长度", info["period"]))
+        else:
+            stats.append(_stat("特征数", len(info["columns"])))
         return {
             "summary": info["summary"],
             "stats": stats,

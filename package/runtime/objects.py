@@ -21,7 +21,7 @@ from package.shared._error.node import importing_sklearn
 from package.shared._error.storage import check_files
 from package.shared._error.workflow import check_groups, check_name
 from package.shared.folds import FoldSource
-from package.shared.ml.registry import models_for
+from package.shared.ml.registry import training_models
 from package.shared.protocol.workflow import group_output_public, ref_id
 from package.shared.training import Fitted, TrainingResult
 
@@ -64,9 +64,13 @@ def _model(graph, key, ref, layers, value):
     # 每条路径只认最外层声明这个出口的组合。普通的内部训练不单独登记。
     groups = graph.get("groups", {})
     info = {"output": ref, "algorithm": value.model_id, "custom": bool(layers)}
+    if value.provider == "gml":
+        info["provider"] = value.provider
     if not layers:
         info["source"] = key
-        name = models_for(("tabular",))[value.model_id].label
+        name = training_models(include_tabular=value.provider != "gml")[
+            value.model_id
+        ].label
         yield ("builtin", key, value.model_id), name, info, value
         return
     for source in layers:
@@ -125,7 +129,16 @@ def _published(graph, values):
 
 def _frame(table):
     # Polars 只保存列，另外保留工作台在表外记录的属性。
-    fields = ("row_ids", "task", "target", "fold_side", "quantiles", "labels")
+    fields = (
+        "row_ids",
+        "task",
+        "target",
+        "fold_side",
+        "quantiles",
+        "labels",
+        "time_column",
+        "series_column",
+    )
     return table, {k: getattr(table, k) for k in fields if hasattr(table, k)}
 
 
@@ -136,10 +149,10 @@ def _restore(state):
     return table
 
 
-def _header(kind):
+def _header(kind, info):
     # 格式、Python 主次版本和依赖版本共同决定能否还原对象。
     versions = ["gml-object-v1", sys.version_info[:2], pl.__version__]
-    if kind == "model":
+    if kind == "model" and info.get("provider") != "gml":
         with importing_sklearn():
             import sklearn
 
@@ -163,7 +176,7 @@ def _verified_payload(key, fields, kind, payload):
     content = memoryview(payload)[size:]
     if not hmac.compare_digest(payload[:size], _signature(key, fields, content)):
         objects.invalid_signature()
-    header = _header(kind)
+    header = _header(kind, json.loads(fields[-1]))
     if not payload.startswith(header, size):
         objects.incompatible_version()
     return content[len(header) :]
@@ -258,7 +271,7 @@ class ObjectStore:
                 fields = (uuid4().hex, family, kind, version, json.dumps(info))
                 payload = self._dump(value, params)
                 if self._signing_key is not None:
-                    header = _header(kind)
+                    header = _header(kind, info)
                     tag = _signature(self._signing_key, fields, header, payload)
                     payload = b"".join((tag, header, payload))
                 db.execute(

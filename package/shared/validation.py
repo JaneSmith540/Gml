@@ -53,6 +53,9 @@ def _fold_rows(model, source, number):
 
 def predictions(model) -> pl.DataFrame:
     prepared = model.prepared
+    if prepared.other is None and model.task == "forecasting":
+        # 单张历史表直接外推，不把未来预测变成折外验证。
+        return validation_rows(model)
     if prepared.other is None:
         source = _single_table(model)
     else:
@@ -68,6 +71,9 @@ def predictions(model) -> pl.DataFrame:
     # 早期时间窗口可能还没有出现后面的类别。
     if model.task == "classification":
         table = table.with_columns(pl.col("^概率_.*$").fill_null(0.0))
+    elif model.task == "forecasting":
+        table.time_column = model.model.time_column
+        table.series_column = model.model.series_column
     elif model.task == "quantile":
         table.quantiles = model.model.quantiles
     elif model.task in MULTI_TARGET_TASKS:

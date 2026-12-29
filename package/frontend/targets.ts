@@ -2,6 +2,7 @@ import type { Workflow } from './workflow'
 
 export type ColumnResult = {
   columns: string[]
+  rawColumns?: string[]
   target?: string | string[]
   defaultTarget?: string
   quantileColumns?: string[]

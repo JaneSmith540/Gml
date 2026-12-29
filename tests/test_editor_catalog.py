@@ -41,7 +41,12 @@ class EditorCatalogTests(unittest.TestCase):
             catalog = editor_catalog()
         read.assert_not_called()
         self.assertNotIn("dataset.Sklearn@1", catalog)
-        self.assertNotIn("estimators", catalog["table.Fit@1"]["params"]["algorithm"])
+        models = catalog["table.Fit@1"]["params"]["algorithm"]["estimators"]
+        self.assertEqual(
+            set(models),
+            {"NaiveForecaster", "SeasonalNaiveForecaster", "DriftForecaster"},
+        )
+        self.assertEqual({model["provider"] for model in models.values()}, {"gml"})
         self.assertEqual(catalog["dataset.File@1"]["params"]["file"]["kind"], "file")
 
     @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
@@ -55,7 +60,10 @@ class EditorCatalogTests(unittest.TestCase):
         self.assertEqual(catalog["providers"][forest["provider"]], "scikit-learn")
         self.assertEqual(forest["modalities"], ["tabular"])
         self.assertEqual(forest["tasks"], ["binary", "multiclass", "multilabel"])
-        self.assertIsNone(catalog["execution"]["forecasting"])
+        self.assertEqual(catalog["execution"]["forecasting"], "forecasting")
+        seasonal = models["SeasonalNaiveForecaster"]
+        self.assertEqual(seasonal["modalities"], ["time_series"])
+        self.assertEqual(seasonal["fields"]["period"]["default"], 7)
         quantile = models["QuantileRegressor"]
         self.assertEqual(quantile["tasks"], ["regression", "quantile"])
         self.assertEqual(

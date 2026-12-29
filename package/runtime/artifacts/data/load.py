@@ -47,6 +47,16 @@ def load_data(folder) -> pl.DataFrame:
                 "数据表",
             )
         data.task = metadata.get("task", "auto")
+        if data.task == "forecasting":
+            time, series = metadata["time_column"], metadata["series_column"]
+            require_loaded(
+                isinstance(time, str)
+                and isinstance(series, str)
+                and (not time or time in data)
+                and (not series or (time and series in data and series != time)),
+                "时间列和序列标识列",
+            )
+            data.time_column, data.series_column = time, series
         if data.task == "quantile":
             levels = normalize_quantiles(metadata["quantiles"], field="folder")
             require_loaded(

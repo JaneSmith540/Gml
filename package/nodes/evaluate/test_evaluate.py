@@ -29,10 +29,10 @@ class EvaluationInputTests(unittest.TestCase):
     def test_unsupported_task_cannot_use_regression_scores(self):
         data = pl.DataFrame({"实际值": [1.5], "预测值": [4.0]})
         with self.assertRaises(GmlError) as caught:
-            evaluate_table(data, task="forecasting")
+            evaluate_table(data, task="ranking")
         self.assertEqual(caught.exception.field, "task")
         with self.assertRaises(GmlError):
-            preview(Report("forecasting", {"rmse": 2.5}, pl.DataFrame()))
+            preview(Report("ranking", {"rmse": 2.5}, pl.DataFrame()))
 
     def test_input_errors_keep_the_field(self):
         for data, field in (

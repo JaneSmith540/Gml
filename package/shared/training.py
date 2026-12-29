@@ -1,10 +1,12 @@
-"""以相同的参数训练一份表格或已经处理的特征。"""
+"""按任务确定训练数据和模型，按需生成预测表。"""
 
 from dataclasses import dataclass, replace
 from functools import cached_property
 
 from ._error import prediction, train as checks
 from ._error.model_options import check_definition, using_definition
+from ._error.node import importing_sklearn
+from .ml.providers.time_series import ForecastRequest
 from .ml.registry import ALIASES, models_for
 from .ml.tasks import MULTI_TARGET_TASKS, TRAINING_TASKS
 from .model_options import ModelDefinition
@@ -19,7 +21,7 @@ class Fitted:
 
     model: object
     task: str
-    preprocessor: Preprocessor
+    preprocessor: Preprocessor | None
     # 早期工件没有登记来源，仍可直接使用所保存的模型预测。
     model_id: str | None = None
     provider: str | None = None
@@ -32,15 +34,42 @@ class Fitted:
 
     def predict(self, frame):
         prediction.check_inputs(frame, self, "")
+        if self.task == "forecasting":
+            with importing_sklearn():
+                import numpy as np
+
+            return np.asarray(self.model.forecast(frame)["预测值"])
         with prediction.predicting():
             return self.model.predict(self.prediction_features(frame))
+
+
+@dataclass(eq=False)
+class _HistoryInput:
+    """保留原始时间坐标。分折时只换行，不把时间列编码成表格特征。"""
+
+    data: object
+    other: object
+    request: ForecastRequest
+
+    @property
+    def target(self):
+        return self.request.target
+
+    def refit(self, data, other):
+        return replace(self, data=data, other=other)
+
+
+def _training_arrays(prepared, task):
+    if isinstance(prepared, _HistoryInput):
+        return prepared.data, prepared.request
+    return prepared.train, checks.check_labels(prepared, task)
 
 
 @dataclass(eq=False)
 class TrainingResult:
     """一次训练的上下文。取出独立模型后，可以释放这份上下文。"""
 
-    prepared: Prepared
+    prepared: Prepared | _HistoryInput
     model: object
     task: str
     model_id: str
@@ -53,7 +82,11 @@ class TrainingResult:
     @cached_property
     def fitted(self) -> Fitted:
         return Fitted(
-            self.model, self.task, self.prepared.rules, self.model_id, self.provider
+            self.model,
+            self.task,
+            self.prepared.rules if isinstance(self.prepared, Prepared) else None,
+            self.model_id,
+            self.provider,
         )
 
     @cached_property
@@ -64,17 +97,18 @@ class TrainingResult:
     def refit(self, data, other):
         """重新拟合每个处理步骤和模型，保留参数，丢弃已学到的状态。"""
         prepared = self.prepared.refit(data, other)
-        y = checks.check_labels(prepared, self.task)
+        x, y = _training_arrays(prepared, self.task)
         spec = _checked_spec(self.model_id, self.task, y, provider=self.provider)
         with checks.fitting(self.model_id):
-            model = spec.execution.refit(self.model, prepared.train, y)
+            model = spec.execution.refit(self.model, x, y)
         return replace(self, prepared=prepared, model=model)
 
 
 def _checked_spec(name, task, y, *, provider=None, requested_task=None):
     # 首次训练核对手选任务。重训时各折可能缺少某类，按该折实际类别检查模型能力。
     target_task = checks.check_classes(y, task, requested_task)
-    spec = models_for(("tabular",)).get(name)
+    modality = "time_series" if task == "forecasting" else "tabular"
+    spec = models_for((modality,)).get(name)
     checks.check_algorithm(name, spec, task, target_task, provider=provider)
     # 一个模型可用于多种任务，只在本次训练中切换执行方式。
     return spec if spec.task == task else replace(spec, task=task)
@@ -84,9 +118,13 @@ def train(
     data,
     definition: ModelDefinition | None = None,
     *,
+    other=None,
     target="",
     task="auto",
-    algorithm="linear",
+    algorithm=None,
+    time_column="",
+    series_column="",
+    horizon=1,
     max_depth=6,
     seed=42,
     exclude="",
@@ -98,17 +136,35 @@ def train(
         check_definition(definition)
         algorithm, kwargs = definition.algorithm, definition.kwargs
         seed, max_depth = definition.seed, definition.max_depth
+    if algorithm is None:
+        algorithm = "NaiveForecaster" if task == "forecasting" else "linear"
     kwargs = {} if kwargs is None else kwargs
     checks.check_options(algorithm, seed, max_depth, task, target, kwargs)
     if isinstance(data, Prepared):
-        checks.check_prepared(data, target, exclude)
-        prepared = data
+        checks.check_prepared(
+            data, target, "" if task == "forecasting" else exclude, other
+        )
+    if task == "forecasting":
+        raw = data
+        if isinstance(data, Prepared):
+            raw, target = data.data, data.target
+            if other is None:
+                other = data.other
+        target = target or getattr(raw, "target", "") or "target"
+        request = ForecastRequest(target, time_column, series_column, horizon)
+        prepared = _HistoryInput(raw, other, request)
+    elif isinstance(data, Prepared):
+        prepared = (
+            data
+            if other is None
+            else replace(data, other=other, valid=data.transform(other))
+        )
     else:
-        prepared = prepare(data, target=target, exclude=exclude)
-    y = checks.check_labels(prepared, task)
+        prepared = prepare(data, other, target=target, exclude=exclude)
+    x, y = _training_arrays(prepared, task)
     requested_task = task
     task = TRAINING_TASKS.get(task, task)
-    if task not in MULTI_TARGET_TASKS:
+    if task not in MULTI_TARGET_TASKS and task != "forecasting":
         if task == "auto" and getattr(prepared.data, "target", "") == prepared.target:
             task = getattr(prepared.data, "task", "auto")
         task = task_for(y, task)
@@ -120,7 +176,7 @@ def train(
             model = spec.execution.create(
                 spec, algorithm=algorithm, seed=seed, max_depth=max_depth, kwargs=kwargs
             )
-            model = spec.execution.fit(model, prepared.train, y)
+            model = spec.execution.fit(model, x, y)
     return TrainingResult(
         prepared,
         model,

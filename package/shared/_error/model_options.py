@@ -2,10 +2,11 @@
 
 from contextlib import contextmanager
 
-from ..ml.registry import ALIASES, models_for
+from ..ml.registry import ALIASES, training_models
 from ..ml.tasks import normalize_quantiles
 from ..model_options import ModelDefinition
 from .base import GmlError
+from .forecasting import check_forecast_options
 from .train import check_options, check_supported_argument
 
 
@@ -43,7 +44,7 @@ def check_algorithm(algorithm):
         names = [group[algorithm] for group in ALIASES.values() if algorithm in group]
         if names:
             return names
-        if algorithm in models_for(("tabular",)):
+        if algorithm in training_models():
             return [algorithm]
     raise GmlError(
         "INVALID_ALGORITHM", "请从算法列表中选择可用的模型。", field="algorithm"
@@ -57,7 +58,7 @@ def check_model_options(algorithm, max_depth, seed, kwargs):
         return
 
     # 任务未定时，至少有一种候选模型能同时接收这些参数。
-    models = models_for(("tabular",))
+    models = training_models()
     candidates = [models[name] for name in names if name in models]
     for key in kwargs:
         check_supported_argument(key)
@@ -68,5 +69,7 @@ def check_model_options(algorithm, max_depth, seed, kwargs):
                 f"所选算法不支持参数「{key}」或这组参数的组合，请核对参数名。",
                 field=f"kwargs.{key}",
             )
+    if any(spec.task == "forecasting" for spec in candidates):
+        check_forecast_options(algorithm, kwargs)
     if "quantile" in kwargs and any("quantile" in spec.tasks for spec in candidates):
         normalize_quantiles(kwargs["quantile"])

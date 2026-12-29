@@ -69,8 +69,8 @@ def unpack(message):
 
 
 @contextmanager
-def exclusive(lock):
-    if not lock.acquire(blocking=False):
+def exclusive(lock, *, timeout=0):
+    if not lock.acquire(timeout=timeout):
         raise GmlError("KERNEL_BUSY", "内核正在计算。请等运行结束后再操作。")
     try:
         yield

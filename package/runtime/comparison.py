@@ -26,14 +26,16 @@ def _row(nodes, values, key, report):
         source = nodes[ref_id(source)]["inputs"]["data"]
     upstream = ref_id(source)
     value = values[upstream]
-    model = estimator = None
+    model = estimator = validation = None
     target = actual
     if isinstance(value, TrainingResult) and nodes[upstream]["type"] == FIT:
         model = upstream
         estimator = value.model_id
         if actual == "实际值":
             target = value.prepared.target
-        source = nodes[model]["inputs"]["data"].removesuffix(".prepared")
+        inputs = nodes[model]["inputs"]
+        source = inputs["data"].removesuffix(".prepared")
+        validation = inputs.get("other")
         # 不触发延迟预测，也不从模型推算样本数。
         frame = values.get(f"{model}.predictions", vars(value).get("predictions"))
     elif isinstance(value, Split):
@@ -53,9 +55,18 @@ def _row(nodes, values, key, report):
         predicted = "、".join(predicted_label_column(label) for label in labels)
 
     samples = None
+    count = None
     if isinstance(frame, pl.DataFrame) and all(name in frame for name in actuals):
-        names = [name for name in ("原行号", *actuals, "折号") if name in frame.columns]
-        samples = frame[list(dict.fromkeys(names))]
+        count = frame.height
+        required = list(actuals)
+        if report.task == "forecasting" or getattr(frame, "task", "") == "forecasting":
+            # 同一目标在不同日期或不同序列上可以有相同的实际值。
+            required.append(getattr(frame, "time_column", ""))
+            if series := getattr(frame, "series_column", ""):
+                required.append(series)
+        if all(name and name in frame for name in required):
+            names = [name for name in ("原行号", *required, "折号") if name in frame]
+            samples = frame[list(dict.fromkeys(names))]
     row = {
         "report": key,
         "model": model,
@@ -63,11 +74,12 @@ def _row(nodes, values, key, report):
         "source": source,
         "target": target,
         "predicted": predicted,
-        "count": samples.height if samples is not None else None,
+        "count": count,
         "folds": report.folds.height,
         "metrics": report.metrics,
     }
-    return row, samples
+    # 直接接入验证表时，训练来源相同也可能使用了不同的验证数据。
+    return row, (source, validation, target), samples
 
 
 def _group(nodes, values, reports):
@@ -84,14 +96,13 @@ def _group(nodes, values, reports):
     rows = []
     comparable = len(reports) > 1
     for key, report in reports.items():
-        row, samples = _row(nodes, values, key, report)
+        row, inputs, samples = _row(nodes, values, key, report)
         if not rows:
-            baseline = samples
+            first_inputs, baseline = inputs, samples
         elif comparable:
             # 样本数和折数相同，仍可能对应不同的行或分折方案。
             comparable = (
-                row["source"] == rows[0]["source"]
-                and row["target"] == rows[0]["target"]
+                inputs == first_inputs
                 and baseline is not None
                 and samples is not None
                 and baseline.equals(samples)
