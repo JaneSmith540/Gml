@@ -41,7 +41,7 @@ export const modelLabels: Record<string, string> = {
   nesterovs_momentum: '启用前瞻动量', noise_variance: '噪声方差', norm: '归一化权重',
   normalize_y: '标准化目标值',
   nu: 'ν 参数', oob_score: '袋外评分', optimizer: '优化器',
-  p: '闵可夫斯基距离阶数', penalty: '惩罚方式', positive: '限制系数非负',
+  p: '闵可夫斯基距离阶数', penalty: '惩罚方式', period: '周期长度', positive: '限制系数非负',
   power: '方差幂指数', power_t: '学习率衰减指数', precompute: '预计算内积矩阵',
   priors: '先验概率', probability: '概率预测', quantile: '分位数',
   refit: '重新拟合', reg_param: '正则化强度', residual_threshold: '残差阈值',

@@ -4,7 +4,7 @@ import type { ArtifactKind, SaveChoice } from './runtime'
 
 const destination = document.querySelector('meta[name="gml-output"]') ? '工件写入输出目录' : '工件保存为 ZIP'
 const labels = {
-  model: { action: '保存模型', scope: '模型和预处理规则' },
+  model: { action: '保存模型', scope: '训练好的模型' },
   preprocessor: { action: '保存预处理器', scope: '预处理规则' },
   report: { action: '保存评估结果', scope: '整体指标和全部分折得分' },
 }

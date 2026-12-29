@@ -5,7 +5,7 @@ from typing import Protocol
 
 
 class ModelExecution(Protocol):
-    """模型库负责构造和拟合。传入处理后的特征表和目标列，由模型库转换格式。"""
+    """模型库负责构造和拟合。表格使用特征和目标列，时间序列使用原始历史和预测配置。"""
 
     def fields(self, spec: "ModelSpec") -> dict: ...
 
@@ -39,7 +39,7 @@ class ModelSpec:
 @dataclass(frozen=True)
 class TaskSpec:
     label: str
-    # 表格训练使用的执行方式。同名任务在其他场景下需要另行接入。
+    # 训练使用的执行方式。同名任务在其他场景下需要另行接入。
     execution: str | None = None
 
 

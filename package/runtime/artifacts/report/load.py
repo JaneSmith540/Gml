@@ -34,7 +34,7 @@ def load_report(folder) -> Report:
         if task in MULTI_TARGET_TASKS:
             check_labels(metadata["labels"], field="folder")
             labels = tuple(metadata["labels"])
-        if levels or labels:
+        if levels or labels or task == "forecasting":
             keys = set(metric_keys(task, levels, labels=labels))
             require_loaded(
                 keys == metrics.keys() and (not count or keys.issubset(folds.columns)),

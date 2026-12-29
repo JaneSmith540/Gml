@@ -24,6 +24,7 @@ def check(root):
         "quantile-regression",
         "multilabel-classification",
         "multioutput-regression",
+        "time-series-forecasting",
     ):
         validate_graph(decode((root / "examples" / f"{name}.gml.json").read_bytes()))
     with server.create_server(port=0) as app, sync_playwright() as playwright:

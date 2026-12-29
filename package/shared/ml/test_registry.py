@@ -29,6 +29,7 @@ class TaskCatalogTests(unittest.TestCase):
                 "quantile",
                 "multilabel",
                 "multioutput",
+                "forecasting",
             ],
         )
         self.assertEqual(list(field["optionLabels"]), field["options"])
@@ -71,7 +72,8 @@ class TaskCatalogTests(unittest.TestCase):
         self.assertNotIn(("tabular", "classification"), tasks)
         self.assertEqual(
             {pair for pair, item in tasks.items() if item["available"]},
-            {("tabular", key) for key in TRAINING_TASKS},
+            {("tabular", key) for key in TRAINING_TASKS.keys() - {"forecasting"}}
+            | {("time_series", "forecasting")},
         )
         for (scene, key), item in tasks.items():
             with self.subTest(scene=scene, task=key):

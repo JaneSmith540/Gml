@@ -95,7 +95,11 @@ def _quantile(frame, actual, levels, metrics):
     return dict(zip(metric_keys("quantile", levels), values, strict=True))
 
 
-_SCORERS = {"classification": _classification, "regression": _regression}
+_SCORERS = {
+    "classification": _classification,
+    "regression": _regression,
+    "forecasting": _regression,
+}
 
 
 def evaluate_table(
@@ -114,7 +118,7 @@ def evaluate_table(
         actuals = [actual]
         predictions = [quantile_column(q) for q in levels] if levels else [predicted]
     checks.check_table(data, actuals, predictions, task=task)
-    if not labels:
+    if not labels and task != "forecasting":
         task = task_for(data[actual], task)
     keys = metric_keys(task)
     score_keys = [key for key in METRICS if key in keys]

@@ -26,6 +26,8 @@ def _positive_probabilities(estimator, x):
 
 def predict_rows(data: pl.DataFrame, model, *, id_column="") -> pl.DataFrame:
     model = checks.check_inputs(data, model, id_column)
+    if model.task == "forecasting":
+        return model.model.forecast(data, id_column=id_column)
     estimator = model.model
     # 部分分类器只给出类别，SVC 等模型还会随参数改变概率预测能力。
     proba = getattr(estimator, "predict_proba", None)
@@ -78,6 +80,8 @@ def predict_rows(data: pl.DataFrame, model, *, id_column="") -> pl.DataFrame:
 def validation_rows(model) -> pl.DataFrame:
     """只有验证表含有目标时，才加入实际值。"""
     prepared = model.prepared
+    if model.task == "forecasting":
+        return model.model.forecast(prepared.other, validation=True)
     checks.check_validation(prepared)
     other = prepared.other
     target = prepared.target

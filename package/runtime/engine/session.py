@@ -95,7 +95,11 @@ class WorkflowSession:
                 result["defaultTarget"] = target_name
             return result
         if isinstance(value, Prepared):
-            return {"columns": value.train.columns, "target": value.target}
+            return {
+                "columns": value.train.columns,
+                "target": value.target,
+                "rawColumns": value.data.columns,
+            }
 
     def cached_columns(self, graph, target):
         """只查看依赖仍有效的缓存。不能访问尚未计算的延迟出口。"""

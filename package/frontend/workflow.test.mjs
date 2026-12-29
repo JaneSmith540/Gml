@@ -65,8 +65,55 @@ test('组合拼图从模型定义公开树深，接线后隐藏训练拼图的�
   assert.deepEqual(visible(define), ['algorithm', 'max_depth', 'seed', 'kwargs'])
   assert.deepEqual(visible({ type: define.type }), ['algorithm', 'seed', 'kwargs'])
   const tree = { ...fit, params: { algorithm: 'tree' } }
-  assert.deepEqual(visible(tree), Object.keys(catalog[fit.type].params))
+  assert.deepEqual(visible(tree), ['target', 'exclude', 'task', 'algorithm', 'max_depth', 'seed', 'kwargs', 'oof_folds'])
   assert.deepEqual(visible({ ...tree, inputs: { definition: 'define' } }), ['target', 'exclude', 'task', 'oof_folds'])
+})
+
+test('时间序列和表格模型可以一起搜索，训练时只显示当前任务能用的算法', () => {
+  const { task, algorithm } = catalog[fit.type].params
+  assert.ok(task.options.includes('forecasting'))
+  const all = algorithmOptions(catalog[define.type].params.algorithm, 'auto', true)
+  const auto = algorithmOptions(algorithm, 'auto')
+  const forecast = algorithmOptions(algorithm, 'forecasting')
+  const names = ['DriftForecaster', 'NaiveForecaster', 'SeasonalNaiveForecaster']
+  const find = (field, query) =>
+    searchAlgorithms(field.options, query, algorithm.optionLabels, field.estimators, algorithm.searchCatalog)
+  assert.deepEqual([...forecast.options].sort(), names)
+  assert.deepEqual(find(all, '时间序列 GML').sort(), names)
+  assert.deepEqual(find(all, '时间序列预测 周期'), ['SeasonalNaiveForecaster'])
+  assert.deepEqual(find(auto, '时间序列'), [])
+  assert.deepEqual(find(forecast, 'sklearn'), [])
+  for (const name of names) {
+    assert.equal(taskConflict(algorithm, name, 'auto'), '时间序列预测')
+    assert.equal(taskConflict(algorithm, name, 'forecasting'), undefined)
+  }
+  for (const name of ['linear', 'tree', 'forest', 'RandomForestRegressor']) {
+    assert.ok(all.options.includes(name) && auto.options.includes(name))
+    assert.ok(taskConflict(algorithm, name, 'forecasting'))
+  }
+})
+
+test('时间序列预测默认采用末值预测，接入模型后仍保留时间、标识和步数', () => {
+  const piece = catalog[fit.type]
+  const params = { task: 'forecasting', time_column: '日期', series_column: '门店', horizon: 2 }
+  const block = { ...fit, params }
+  assert.equal(modelContext(block, piece).algorithm, 'NaiveForecaster')
+  assert.match(caption(block, piece), /末值预测.*时间序列预测/)
+  const visible = node => Object.keys(piece.params).filter(modelContext(node, piece).visible)
+  const inputs = ['target', 'task', 'time_column', 'series_column', 'horizon']
+  assert.deepEqual(visible(block), [...inputs, 'algorithm'])
+  const seasonal = { algorithm: 'SeasonalNaiveForecaster', kwargs: { period: 3 } }
+  const source = { type: define.type, params: seasonal }
+  const linked = { ...block, inputs: { definition: 'source' } }
+  assert.deepEqual(visible(linked), inputs)
+  assert.deepEqual(parse(draft({ source, linked })).nodes, { source, linked })
+  const context = modelContext(source, catalog[source.type])
+  assert.deepEqual(Object.keys(catalog[source.type].params).filter(context.visible), ['algorithm', 'kwargs'])
+  const fields = modelFields(context.field, context.algorithm, 'auto', true)
+  assert.equal(fields.period.default, 7)
+  assert.ok(parseNumbers('0', fields.period).error)
+  assert.deepEqual(fields, modelFields(piece.params.algorithm, context.algorithm, 'forecasting'))
+  assert.deepEqual(visible({ ...fit, params: { ...params, ...seasonal } }), [...inputs, 'algorithm', 'kwargs'])
 })
 
 test('切换细分任务沿用分类参数，切到不兼容的任务后保留算法入口和原设置', () => {

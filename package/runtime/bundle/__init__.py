@@ -39,15 +39,15 @@ def _sources():
         "nodes": "__init__ catalog",
         "nodes/mirror": "__init__ definition execute",
         "shared": (
-            "__init__ estimators expressions folds model_options prediction preprocessing rows submission "
+            "__init__ estimators expressions folds forecasting model_options prediction preprocessing rows submission "
             "table_preview tasks training validation"
         ),
         "shared/ml": "__init__ metrics modalities registry specs tasks",
-        "shared/ml/providers": "__init__ sklearn sklearn_fields",
+        "shared/ml/providers": "__init__ sklearn sklearn_fields time_series",
         "shared/protocol": "__init__ data model ports workflow",
         "shared/_error": (
             "__init__ base bundle custom data_contract definitions evaluate export expression "
-            "files folds json merge mirror model_contract model_options node parameters prediction prepare "
+            "files folds forecasting json merge mirror model_contract model_options node parameters prediction prepare "
             "preview profile select sklearn sklearn_table split stack submission tasks "
             "train validation workflow"
         ),

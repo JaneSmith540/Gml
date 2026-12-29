@@ -51,9 +51,9 @@ function readValue(text: string, field: Field) {
   return { value: text }
 }
 
-type FieldProps = { id: string; dataset: boolean; field: Field; value: unknown; save: (value: unknown) => void; picker?: ColumnInput; task: string }
+type FieldProps = { id: string; dataset: boolean; field: Field; value: unknown; save: (value: unknown) => void; picker?: ColumnInput; task: string; define: boolean }
 
-function Parameter({ id, dataset, field, value, save, picker, task }: FieldProps) {
+function Parameter({ id, dataset, field, value, save, picker, task, define }: FieldProps) {
   const { kind, options, optionLabels } = field
   const text = kind === 'kwargs' ? JSON.stringify(value ?? {}, null, 2) : String(value ?? '')
   const [draft, setDraft] = useState<string>()
@@ -83,7 +83,7 @@ function Parameter({ id, dataset, field, value, save, picker, task }: FieldProps
     control = <FilePicker key={text} id={id} name={text} save={save} />
   } else if (field.estimators && field.searchCatalog) {
     control = <AlgorithmPicker {...field} estimators={field.estimators} searchCatalog={field.searchCatalog}
-      id={id} value={text} task={task} save={save} />
+      id={id} value={text} task={task} define={define} save={save} />
   } else if (kind === 'choice') {
     control = <select id={id} value={text} onChange={event => save(event.target.value)}>
       {options?.map(key => {
@@ -126,7 +126,7 @@ function parameterContext(graph: Workflow, id: string, piece: Piece, publicOnly:
       if (name === 'seed') return method !== 'time_rolling_window'
     }
     if (!context.visible(name)) return false
-    if (publicOnly && field.kind === 'column' && (upstream || evaluationTargets(graph, id))) return false
+    if (publicOnly && field.kind === 'column' && ((upstream && name === 'target') || evaluationTargets(graph, id))) return false
     if (upstream && context.train && name === 'exclude') {
       return !publicOnly && !!block.params?.exclude
     }
@@ -156,6 +156,9 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
     if (name === 'max_depth' && jsonDepth) {
       params.kwargs = Object.fromEntries(Object.entries(options).filter(([key]) => key !== 'max_depth'))
     }
+    // 已为默认算法调过参时，跨场景保留原算法，让用户确认是否更换。
+    if (train && name === 'task' && !params.algorithm && params.kwargs && Object.keys(params.kwargs).length &&
+        (task === 'forecasting') !== (value === 'forecasting')) params.algorithm = algorithm
     // 不把上个算法的专用选项传给新模型，整次切换可一次撤销。
     if (editable && name === 'algorithm' && value !== algorithm) delete params.kwargs
     if (name === 'task' && shortcut && task !== 'auto' && structured && params.kwargs &&
@@ -178,6 +181,8 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
   const hasColumns = fields.some(({ mode, field }) => mode || field.kind === 'column')
   const { trigger, columns, pending } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
   const targets = evaluationTargets(graph, id, columns)
+  // 处理特征只锁定目标列。时间和序列标识始终从原表选择。
+  const raw = columns && { columns: columns.rawColumns ?? columns.columns }
   // 「选列与改名」也使用对象参数，按用途分组，保留常用的选列控件。
   const extra = ({ name }: typeof fields[number]) => name === 'kwargs'
     || ((train || block.type === 'table.Split@1') && ['seed', 'oof_folds', 'max_depth'].includes(name))
@@ -217,15 +222,15 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
       </div>
     }
     if (field.kind === 'column') return <div key={key} className="field">
-      <label htmlFor={inputId}>{field.label}</label>
+      <label htmlFor={inputId} title={field.help}>{field.label}</label>
       <div className="column-select">
         {name === 'target' && (train || block.type === 'table.Prepare@1') ?
           <TargetSelect id={inputId} field={field} source={columns} locked={!!upstream} pending={pending}
             train={train} task={task} inherited={inherited} value={block.params?.[name]} save={value => save(name, value)} /> :
-          <ColumnSelect id={inputId} field={field} source={columns} locked={!!upstream} pending={pending}
+          <ColumnSelect id={inputId} field={field} source={train ? raw : columns} locked={false} pending={pending}
             quantiles={quantileColumns(graph, id, name, columns)}
             value={String(block.params?.[name] ?? field.default ?? '')} save={value => save(name, value)} />}
-        {upstream && select && <button title="在处理特征中修改目标列" aria-label="在处理特征中修改目标列"
+        {name === 'target' && upstream && select && <button title="在处理特征中修改目标列" aria-label="在处理特征中修改目标列"
           onClick={() => select(upstream)}><ArrowUpRight /></button>}
       </div>
     </div>
@@ -236,10 +241,11 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
       <label title={field.help}>{field.label}</label>
       <ColumnPicker label={field.label} mode={mode} source={columns} value={block.params?.[name]} save={value => save(name, value)} />
     </div>
-    const value = name === 'max_depth' && jsonDepth ? options.max_depth : block.params?.[name] ?? field.default
+    const value = name === 'algorithm' ? algorithm :
+      name === 'max_depth' && jsonDepth ? options.max_depth : block.params?.[name] ?? field.default
     const control = <Parameter key={key} id={inputId} dataset={dataset}
       field={name === 'max_depth' && jsonDepth && value === null ? { ...field, placeholder: '不限' } : field}
-      value={value} task={task}
+      value={value} task={task} define={define}
       picker={mode === 'pairs' && columns ? { mode, source: columns } : undefined}
       save={value => save(name, value)} />
     if (!published && train && name === 'algorithm') return <div key={key}>

@@ -1,6 +1,6 @@
 """预览算法、适用任务和模型参数，不访问训练数据。"""
 
-from package.shared.ml.registry import ALIASES, models_for
+from package.shared.ml.registry import ALIASES, training_models
 from package.shared.ml.tasks import TASKS, task_label
 from package.shared.table_preview import display_value
 
@@ -10,12 +10,15 @@ from .definition import SPEC
 def preview(value):
     algorithm = value.algorithm
     label = SPEC["params"]["algorithm"]["optionLabels"].get(algorithm)
+    model = None
     if label:
-        kinds = [task_label(k) for k, aliases in ALIASES.items() if algorithm in aliases]
+        kinds = [
+            task_label(k) for k, aliases in ALIASES.items() if algorithm in aliases
+        ]
         tasks = "或".join(kinds) + "（训练时确定）"
         has_depth = algorithm in ("tree", "forest")
     else:
-        model = models_for(("tabular",))[algorithm]
+        model = training_models()[algorithm]
         label = model.label
         tasks = "、".join(TASKS[key].label for key in model.tasks)
         has_depth = "max_depth" in model.parameters
@@ -33,7 +36,10 @@ def preview(value):
                 "value": display_value(depth) if depth is not None else "不限",
             }
         )
-    stats.append({"label": "随机种子", "value": value.seed})
+    if model is None or model.task != "forecasting":
+        stats.append({"label": "随机种子", "value": value.seed})
+    elif "period" in model.parameters:
+        stats.append({"label": "周期长度", "value": options.pop("period", 7)})
     stats.extend(
         {"label": name, "value": display_value(item)} for name, item in options.items()
     )

@@ -1,3 +1,4 @@
+import { modelAlgorithm } from './modelFields.ts'
 import type { Block, Piece, Workflow } from './workflow.ts'
 
 export const cardWidth = 148
@@ -48,7 +49,7 @@ export function title(block: Block, piece: Piece) {
 }
 
 export function caption(block: Block, piece: Piece) {
-  const value = (key: string) => block.params?.[key] ?? piece.params[key]?.default
+  const value = (key: string) => key === 'algorithm' ? modelAlgorithm(block, piece) : block.params?.[key] ?? piece.params[key]?.default
   const choice = (key: string) => piece.params[key]?.optionLabels?.[String(value(key))] ?? String(value(key))
   switch (block.type) {
     case 'dataset.Sklearn@1': return String(value('dataset')) + '()'

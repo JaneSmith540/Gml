@@ -2,6 +2,8 @@
 
 from importlib.util import find_spec
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 import polars as pl
@@ -76,6 +78,33 @@ class ComparisonTests(unittest.TestCase):
 
 @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
 class ModelTests(unittest.TestCase):
+    def test_direct_validation_inputs_must_match(self):
+        with TemporaryDirectory() as folder:
+            nodes = {}
+            for key, x, y in (
+                ("train", [1, 2, 3], [1, 2, 3]),
+                ("first", [4, 5], [4, 5]),
+                ("second", [44, 55], [4, 5]),
+            ):
+                name = f"{key}.csv"
+                pl.DataFrame({"x": x, "y": y}).write_csv(Path(folder) / name)
+                nodes[key] = {"type": "dataset.File@1", "params": {"file": name}}
+            for model, other in (("a", "first"), ("b", "second")):
+                nodes[model] = {
+                    "type": "table.Fit@1",
+                    "inputs": {"data": "train", "other": other},
+                    "params": {"task": "regression", "target": "y"},
+                }
+                nodes[f"{model}_score"] = evaluate(f"{model}.predictions")
+            graph = {"schemaVersion": 1, "nodes": nodes}
+            session = WorkflowSession(directory=Path(folder))
+            values = session.run_all(graph)
+            # 两份验证表的原行号和实际值都相同，特征却不同。
+            self.assertFalse(compare_reports(graph, values)[0]["comparable"])
+            nodes["b"]["inputs"]["other"] = "first"
+            values = session.run_all(graph)
+            self.assertTrue(compare_reports(graph, values)[0]["comparable"])
+
     def test_prediction_ports_and_fold_assignments(self):
         graph = {
             "schemaVersion": 1,

@@ -40,30 +40,37 @@ export function shortcutModel(catalog: ModelCatalog, algorithm: string, task: st
 }
 
 function supports(model: Estimator, task: string) {
-  return task === 'auto' || model.task === task || model.tasks.includes(task)
+  // 自动判断仅用于表格学习。时序模型必须显式选用时间序列预测。
+  const modality = task === 'forecasting' ? 'time_series' : 'tabular'
+  return model.modalities.length === 1 && model.modalities[0] === modality &&
+    (task === 'auto' || model.task === task || model.tasks.includes(task))
 }
 
 // 让搜索、最近使用、任务标签和常用选项都从同一份可选目录中取值。
-export function algorithmOptions(catalog: ModelCatalog & Param, task: string) {
+export function algorithmOptions(catalog: ModelCatalog & Param, task: string, define = false) {
   const { estimators = {}, options = [] } = catalog
-  if (task === 'auto') return { estimators, options }
+  if (define) return { estimators, options }
   const models: Record<string, Estimator> = {}
   for (const [key, model] of Object.entries(estimators)) {
     if (!supports(model, task)) continue
+    if (task === 'auto') {
+      models[key] = model
+      continue
+    }
     const tasks = model.tasks.includes(task) ? [task] :
       model.tasks.filter(key => executionFor(catalog, key) === task)
     models[key] = { ...model, tasks }
   }
+  if (task === 'auto') return { estimators: models, options: options.filter(key => !estimators[key] || models[key]) }
   const aliases = catalog.shortcuts?.[executionFor(catalog, task)]
   return { estimators: models, options: options.filter(key => models[aliases?.[key] ?? key]) }
 }
 
 export function taskConflict(catalog: ModelCatalog, algorithm: string, task: string) {
-  if (task === 'auto') return
   const execution = executionFor(catalog, task)
   const key = shortcutModel(catalog, algorithm, task) ?? algorithm
   const model = catalog.estimators?.[key]
-  if (model && supports(model, task)) return
+  if (model ? supports(model, task) : task === 'auto') return
   // 常用算法不一定覆盖全部任务。例如决策树和随机森林没有分位数回归的快捷项。
   // 多标签分类也属于分类。此时列出可用的具体任务，避免笼统地提示「只适用于分类」。
   const specific = model && (model.task === execution || model.tasks.includes(model.task) || task === 'multilabel')
@@ -74,6 +81,12 @@ export function taskConflict(catalog: ModelCatalog, algorithm: string, task: str
   return tasks.map(key => catalog.searchCatalog?.tasks[key] ?? key).join('、')
 }
 
+// 缺省算法跟随场景，保留用户明确选择的算法。
+export function modelAlgorithm(block: Block, piece: Piece) {
+  const forecast = block.type === 'table.Fit@1' && block.params?.task === 'forecasting'
+  return String(block.params?.algorithm ?? (forecast ? 'NaiveForecaster' : piece.params.algorithm?.default))
+}
+
 // 模型定义和单块训练共用模型表单。接入定义后，训练拼图的本地设置仅供断开时恢复。
 export function modelContext(block: Block, piece: Piece) {
   const train = block.type === 'table.Fit@1'
@@ -81,21 +94,29 @@ export function modelContext(block: Block, piece: Piece) {
   const linked = train && !!block.inputs?.definition
   const editable = define || (train && !linked)
   const field: (Param & ModelCatalog) | undefined = piece.params.algorithm
-  const algorithm = String(block.params?.algorithm ?? field?.default)
+  const algorithm = modelAlgorithm(block, piece)
   const task = String(block.params?.task ?? piece.params.task?.default ?? 'auto')
   const conflict = train && field && taskConflict(field, algorithm, task)
+  const forecast = train && task === 'forecasting'
+  const model = field?.estimators?.[algorithm]
   function visible(name: string) {
+    if (train && ['time_column', 'series_column', 'horizon'].includes(name)) return forecast
+    if (forecast && ['exclude', 'oof_folds'].includes(name)) return false
+    if (forecast || (define && model?.task === 'forecasting')) {
+      if (name === 'seed' || name === 'max_depth') return false
+      if (name === 'kwargs' && model && !Object.keys(model.fields).length && !block.params?.kwargs) return false
+    }
     if (linked && name === 'algorithm') return false
     if ((linked || conflict) && ['seed', 'max_depth', 'kwargs'].includes(name)) return false
     if (!editable || name !== 'max_depth') return true
-    return algorithm === 'tree' || algorithm === 'forest' || !!field?.estimators?.[algorithm]?.maxDepth
+    return algorithm === 'tree' || algorithm === 'forest' || !!model?.maxDepth
   }
   return { train, define, field, algorithm, editable, visible }
 }
 
 export function modelFields(catalog: ModelCatalog, algorithm: string, task: string, define = false): Fields {
   const { estimators, shortcuts, linearIterations } = catalog
-  if (!estimators || taskConflict(catalog, algorithm, task)) return {}
+  if (!estimators || (!define && taskConflict(catalog, algorithm, task))) return {}
   function settings(name: string): Fields {
     const model = estimators?.[name]
     if (!model) return {}

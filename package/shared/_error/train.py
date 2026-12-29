@@ -46,7 +46,7 @@ def _check_training_task(task):
     if isinstance(task, str) and task in TASKS:
         message = f"「训练模型」暂不支持{TASKS[task].label}。请重新选择「预测任务」。"
     else:
-        message = "无法识别「预测任务」。请从已开放的表格任务中重新选择。"
+        message = "无法识别「预测任务」。请从已开放的任务中重新选择。"
     raise GmlError("INVALID_TASK", message, field="task")
 
 
@@ -72,7 +72,7 @@ def check_options(algorithm, seed, max_depth, task, target, kwargs):
 
 def resolve_algorithm(algorithm, task, aliases):
     """快捷名称只在当前任务提供对应模型时有效。"""
-    if algorithm in aliases[task]:
+    if algorithm in aliases.get(task, {}):
         return aliases[task][algorithm]
     if any(algorithm in group for group in aliases.values()):
         raise GmlError(
@@ -102,7 +102,13 @@ def check_algorithm(name, spec, task, target_task, *, provider=None):
         )
 
 
-def check_prepared(prepared, target, exclude):
+def check_prepared(prepared, target, exclude, other=None):
+    if other is not None and prepared.other is not None:
+        raise GmlError(
+            "DUPLICATE_VALIDATION",
+            "「处理特征」已接入验证数据。请只保留一份验证数据。",
+            port="other",
+        )
     if target != "" and target != prepared.target:
         raise GmlError(
             "TARGET_CHANGED",

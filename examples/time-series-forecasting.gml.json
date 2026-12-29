@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "nodes": {
+    "source": {
+      "type": "dataset.File@1",
+      "params": { "file": "store-sales.csv" }
+    },
+    "define": {
+      "type": "model.Define@1",
+      "params": { "algorithm": "SeasonalNaiveForecaster", "kwargs": { "period": 7 } }
+    },
+    "split": {
+      "type": "table.Split@1",
+      "inputs": { "data": "source" },
+      "params": { "method": "time_rolling_window", "folds": 3 }
+    },
+    "backtest": {
+      "type": "table.Fit@1",
+      "inputs": { "data": "split.first", "other": "split.second", "definition": "define" },
+      "params": {
+        "target": "销量",
+        "task": "forecasting",
+        "time_column": "日期",
+        "series_column": "门店",
+        "horizon": 7
+      }
+    },
+    "report": {
+      "type": "table.Evaluate@1",
+      "inputs": { "data": "backtest.predictions" }
+    },
+    "fit": {
+      "type": "table.Fit@1",
+      "inputs": { "data": "source", "definition": "define" },
+      "params": {
+        "task": "forecasting",
+        "time_column": "日期",
+        "series_column": "门店",
+        "target": "销量",
+        "horizon": 7
+      }
+    },
+    "future": {
+      "type": "table.SelectColumns@1",
+      "inputs": { "data": "fit.predictions" },
+      "params": {
+        "columns": { "pairs": [["门店", "门店"], ["日期", "日期"], ["预测值", "预计销量"]] }
+      }
+    }
+  },
+  "layout": {
+    "source": { "x": 0, "y": 300 },
+    "split": { "x": 430, "y": 0 },
+    "define": { "x": 430, "y": 150 },
+    "backtest": { "x": 660, "y": 0 },
+    "report": { "x": 890, "y": 0 },
+    "fit": { "x": 660, "y": 300 },
+    "future": { "x": 890, "y": 300 }
+  }
+}

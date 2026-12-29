@@ -57,6 +57,7 @@ def web_files():
 def main():
     # 运行包导出功能会读取项目依赖、说明和许可证。
     entries = {
+        Path("examples/store-sales.csv"): "examples/store-sales.csv",
         Path("LICENSE"): "LICENSE",
         Path("pyproject.toml"): "pyproject.toml",
         Path("docs/bundle.md"): "docs/bundle.md",
@@ -67,6 +68,7 @@ def main():
         "quantile-regression",
         "multilabel-classification",
         "multioutput-regression",
+        "time-series-forecasting",
     ):
         path = Path(f"examples/{name}.gml.json")
         entries[path] = path.as_posix()

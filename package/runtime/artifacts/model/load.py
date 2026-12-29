@@ -4,6 +4,7 @@ from pathlib import Path
 
 from package.shared._error.artifacts import loading, require_loaded
 from package.shared._error.node import importing_sklearn
+from package.shared.forecasting import ForecastModel
 from package.shared.preprocessing import Prepared, Preprocessor
 from package.shared.training import Fitted
 
@@ -34,6 +35,9 @@ def load_model(folder) -> Fitted:
         root = Path(folder)
         model = _load(root, "model.joblib")
         require_loaded(isinstance(model, Fitted), "模型")
+        if model.task == "forecasting":
+            require_loaded(isinstance(model.model, ForecastModel), "时间序列模型")
+            return model
         rules = getattr(model, "preprocessor", None)
         if rules is None:
             rules = model.prepared

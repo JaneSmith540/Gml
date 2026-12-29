@@ -99,9 +99,9 @@ def infer_columns(graph, target, directory):
                 label = data.target or ("target" if "target" in data else "")
             if isinstance(label, str):
                 if not label or label in data:
-                    return {"columns": [], "target": label}
+                    return {"columns": [], "target": label, "rawColumns": data.columns}
             elif valid_labels(label) and all(name in data for name in label):
-                return {"columns": [], "target": label}
+                return {"columns": [], "target": label, "rawColumns": data.columns}
 
     result = resolve(target)
     if isinstance(result, pl.DataFrame):

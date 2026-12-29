@@ -17,7 +17,7 @@ class TaskPickerTests(CanvasCase):
         page.get_by_label("学习场景", exact=True).click()
         dialog = page.get_by_role("dialog", name="学习场景与任务")
         self.click("时间序列")
-        for text in ("时间列", "预测步数", "暂未支持"):
+        for text in ("时间列", "预测步数", "选用时间序列预测"):
             expect(dialog).to_contain_text(text)
         self.click("多模态学习")
         self.click("回归")
@@ -35,6 +35,56 @@ class TaskPickerTests(CanvasCase):
         expect(task).to_have_value("regression")
         expect(page.locator(".task-metrics")).to_contain_text("RMSE")
 
+    def test_forecast_uses_raw_columns_and_restores_tabular_defaults(self):
+        page = self.page
+        self.node("fit").click()
+        task = page.get_by_label("预测任务", exact=True)
+        algorithm = page.get_by_label("算法", exact=True)
+        time = page.get_by_label("时间列", exact=True)
+        expect(time).to_have_count(0)
+        page.get_by_label("学习场景", exact=True).click()
+        self.click("时间序列")
+        self.click("选用时间序列预测")
+        expect(task).to_have_value("forecasting")
+        expect(algorithm).to_contain_text("末值预测")
+        expect(page.get_by_label("目标列", exact=True)).to_be_disabled()
+        expect(time).to_be_enabled()
+        expect(page.get_by_label("序列标识列", exact=True)).to_be_enabled()
+        expect(page.get_by_label("预测步数", exact=True)).to_have_value("1")
+        expect(page.get_by_label("随机种子", exact=True)).to_have_count(0)
+        algorithm.click()
+        dialog = page.get_by_role("dialog", name="选择算法")
+        expect(dialog.get_by_label("数据模态")).to_have_value("time_series")
+        expect(dialog.get_by_role("listbox").get_by_role("option")).to_have_count(3)
+        page.keyboard.press("Escape")
+        task.select_option("auto")
+        expect(algorithm).to_contain_text("线性模型")
+        expect(time).to_have_count(0)
+
+    def test_define_and_search_time_series_algorithms(self):
+        page = self.page
+        self.click("添加拼图")
+        self.click("定义模型")
+        page.get_by_label("算法", exact=True).click()
+        dialog = page.get_by_role("dialog", name="选择算法")
+        inputs = dialog.get_by_label("数据模态")
+        options = dialog.get_by_role("listbox").get_by_role("option")
+        inputs.select_option("time_series")
+        expect(options).to_have_count(3)
+        search = dialog.get_by_label("搜索算法")
+        search.fill("时间序列 GML 周期")
+        expect(options).to_have_count(1)
+        expect(options).to_contain_text("SeasonalNaiveForecaster")
+        search.press("Enter")
+        expect(page.get_by_role("alert")).to_have_count(0)
+        expect(page.get_by_label("随机种子", exact=True)).to_have_count(0)
+        page.locator(".tuning > summary").click()
+        expect(page.get_by_label("周期长度", exact=True)).to_have_value("7")
+        enter(page, "周期长度", "3")
+        page.reload()
+        self.node("define").click()
+        expect(page.get_by_label("周期长度", exact=True)).to_have_value("3")
+
     def test_switch_between_classification_tasks_keeps_model_options(self):
         page = self.page
         self.node("fit").click()
@@ -42,6 +92,8 @@ class TaskPickerTests(CanvasCase):
         task.select_option("binary")
         page.locator(".tuning > summary").click()
         enter(page, "最大迭代次数", "123")
+        task.select_option("forecasting")
+        expect(page.get_by_role("alert")).to_contain_text("请更换算法或预测任务")
         for name in ("classification", "multiclass"):
             task.select_option(name)
             expect(page.get_by_label("最大迭代次数", exact=True)).to_have_value("123")
@@ -82,7 +134,9 @@ class TaskRunTests(ServiceCase):
         search.press("Enter")
         self.node("report").click()
         self.click("运行至此")
-        expect(self.result.get_by_text("准确率", exact=True)).to_be_visible(timeout=60_000)
+        expect(self.result.get_by_text("准确率", exact=True)).to_be_visible(
+            timeout=60_000
+        )
         params = saved_params(self)
         self.assertEqual(params["task"], "multiclass")
         self.assertEqual(params["algorithm"], "RandomForestClassifier")

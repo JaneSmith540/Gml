@@ -69,7 +69,7 @@ def _builtins(directory=None, output_directory=None):
 def specifications():
     """只列出已安装的拼图。读取声明不运行数据源。"""
     has_sklearn = find_spec("sklearn") is not None
-    fit = train.with_estimators() if has_sklearn else train.SPEC
+    fit = train.with_estimators(include_tabular=has_sklearn)
     for key, (spec, _) in _builtins().items():
         if key == train.TYPE:
             spec = fit

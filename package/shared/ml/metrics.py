@@ -33,6 +33,7 @@ _REGRESSION_LABELS = {"rmse": "RMSE", "mae": "MAE", "r2": "R²"}
 TASK_METRICS = {
     "classification": ("accuracy", "precision_macro", "recall_macro", "f1_macro"),
     "regression": tuple(_REGRESSION_LABELS),
+    "forecasting": tuple(_REGRESSION_LABELS),
     "multioutput": tuple(_REGRESSION_LABELS),
     "quantile": ("pinball_loss",),
     "multilabel": ("subset_accuracy", "hamming_loss", "f1_micro", "f1_macro"),

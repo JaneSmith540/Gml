@@ -34,16 +34,7 @@ def write_model(folder: Path, value: Fitted | Preprocessor) -> dict:
         import sklearn
 
     fitted = isinstance(value, Fitted)
-    rules = value.preprocessor if fitted else value
-    joblib.dump(rules, folder / "preprocessor.joblib", compress=3)
-    first = rules.steps[0]
     metadata = {
-        "task": rules.task,
-        "target": rules.target,
-        "train_rows": rules.train_rows,
-        "features": [*first.numbers, *first.fill],
-        "feature_names": rules.columns,
-        "steps": [step.settings for step in rules.steps],
         "versions": {
             "python": python_version(),
             "scikit-learn": sklearn.__version__,
@@ -54,6 +45,29 @@ def write_model(folder: Path, value: Fitted | Preprocessor) -> dict:
         },
         "warning": "加载 joblib 文件可能执行任意代码。请只加载来自可信来源的工件。",
     }
+    if fitted and value.task == "forecasting":
+        model = value.model
+        metadata.update(
+            target=model.target,
+            train_rows=model.train_rows,
+            time_column=model.time_column,
+            series_column=model.series_column,
+            horizon=model.horizon,
+        )
+        if model.algorithm == "SeasonalNaiveForecaster":
+            metadata["period"] = model.period
+    else:
+        rules = value.preprocessor if fitted else value
+        joblib.dump(rules, folder / "preprocessor.joblib", compress=3)
+        first = rules.steps[0]
+        metadata.update(
+            task=rules.task,
+            target=rules.target,
+            train_rows=rules.train_rows,
+            features=[*first.numbers, *first.fill],
+            feature_names=rules.columns,
+            steps=[step.settings for step in rules.steps],
+        )
     if fitted:
         joblib.dump(value, folder / "model.joblib", compress=3)
         metadata["model"] = type(value.model).__name__

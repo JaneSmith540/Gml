@@ -23,7 +23,7 @@ TASKS = {
     "quantile": TaskSpec("分位数回归", "quantile"),
     "multilabel": TaskSpec("多标签分类", "multilabel"),
     "multioutput": TaskSpec("多目标回归", "multioutput"),
-    "forecasting": TaskSpec("时间序列预测"),
+    "forecasting": TaskSpec("时间序列预测", "forecasting"),
     "detection": TaskSpec("目标检测"),
     "segmentation": TaskSpec("语义分割"),
     "ner": TaskSpec("命名实体识别"),
@@ -88,9 +88,9 @@ SCENES = {
         {
             "forecasting": TaskDetails(
                 "用过去一年的销量预测每家门店未来 7 天的销量。",
-                "单条或多条序列的时间列和目标列，可含协变量。多条序列还需标识列。",
-                "预测步数、时间间隔和可选的预测分位数",
-                "每条序列未来各步的点预测或概率预测",
+                "每条序列按时间升序排列，间隔固定。时间列用整数或日期，目标列用数值。",
+                "指定时间列、目标列和预测步数。多条序列还要选序列标识列。",
+                "每条序列未来各步的时间和预测值。接入验证表时与实际值对照。",
             ),
         },
     ),
@@ -184,10 +184,12 @@ SCENES = {
     ),
 }
 
-# 「训练模型」只支持表格场景下已接入的具体任务和原有快捷选项。
+# 只有已接入执行器的场景才能选用。同名任务在不同场景下单独登记。
+TRAINING_SCENES = ("tabular", "time_series")
 TRAINING_TASKS = {
     key: TASKS[key].execution
-    for key in SCENES["tabular"].tasks
+    for scene in TRAINING_SCENES
+    for key in SCENES[scene].tasks
     if TASKS[key].execution is not None
 }
 
@@ -224,7 +226,7 @@ def _scene_task(scene: str, key: str, details: TaskDetails):
     from .metrics import METRICS, metric_keys
 
     # 多模态学习也有回归任务，但不能交给表格模型运行。
-    execution = TRAINING_TASKS.get(key) if scene == "tabular" else None
+    execution = TRAINING_TASKS.get(key) if scene in TRAINING_SCENES else None
     metrics = metric_keys(execution) if execution else ()
     return {
         "id": key,
