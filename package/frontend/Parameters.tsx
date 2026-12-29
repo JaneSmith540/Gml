@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, ChevronRight, SlidersHorizontal, Settings2 } from 'lucide-react'
 import { OperationPicker, type OperationFields } from './OperationPicker'
+import { operationFields } from './operationFields'
 import { AlgorithmPicker } from './AlgorithmPicker'
 import { ColumnPicker, ColumnSelect, columnMode, TargetSelect, useColumns, type ColumnInput } from './ColumnPicker'
 import { FilePicker } from './FilePicker'
@@ -149,7 +150,12 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
   const { block, context, upstream, inherited, entries } = parameterContext(graph, id, piece, !!published)
   const { train, define, field: algorithmField, algorithm, task, modalities, editable } = context
   const taskField: Field | undefined = piece.params.task
-  const settings = editable && algorithmField ? modelFields(algorithmField, algorithm, task, define) : {}
+  const methodField: Field | undefined = piece.params.method
+  const method = String(block.params?.method ?? methodField?.default)
+  const operations = methodField?.operations
+  const operation = operations && Object.hasOwn(operations, method) ? operations[method] : undefined
+  const settings = operation ? operationFields(method, operation.defaults) :
+    editable && algorithmField ? modelFields(algorithmField, algorithm, task, define) : {}
   const shortcut = editable && algorithmField?.estimators && !Object.hasOwn(algorithmField.estimators, algorithm)
   const options = block.params?.kwargs ?? {}
   const warning = train && editable && quantileWarning(task, algorithm, options)
@@ -174,7 +180,7 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
       params.kwargs = Object.fromEntries(Object.entries(options).filter(([key]) =>
         key === 'quantile' || !Object.hasOwn(settings, key) || Object.hasOwn(common, key)))
     }
-    if (editable && params.kwargs && !Object.keys(params.kwargs).length) delete params.kwargs
+    if ((editable || operation) && params.kwargs && !Object.keys(params.kwargs).length) delete params.kwargs
     change({ params })
   }
   const fields = entries.filter(([name]) => !published || Object.hasOwn(published, name))
@@ -198,18 +204,18 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
   const edited = advanced.some(({ name, field }) => name === 'kwargs' ? Object.keys(options).length > 0 :
     block.params?.[name] !== undefined && block.params[name] !== field.default)
 
-  const tuning = !!structured && <details className="fold tuning">
+  const tuning = !!structured && <details className="fold tuning" open={operation ? true : undefined}>
     <summary title={shortcut && task === 'auto' ? '任务未定时只显示分类和回归通用的参数' : undefined}>
-      <SlidersHorizontal />模型参数<span>{Object.keys(options).length ? '已修改' : '默认'}</span><ChevronRight />
+      <SlidersHorizontal />{operation ? '常用参数' : '模型参数'}
+      <span>{Object.keys(options).length ? '已修改' : '默认'}</span><ChevronRight />
     </summary>
-    <ModelParameters key={algorithm + ':' + task} fields={settings}
+    <ModelParameters key={operation ? method : algorithm + ':' + task} fields={settings} compact={!!operation}
       options={options as Record<string, unknown>}
       save={options => save('kwargs', options)} />
   </details>
 
   function render({ name, field, dataset, mode }: typeof fields[number]) {
-    const method = name === 'kwargs' && block.type === 'table.SklearnOperation@1' ? block.params?.method : ''
-    const key = `${id}:${block.type}:${name}:${method}`
+    const key = `${id}:${block.type}:${name}:${name === 'kwargs' && operation ? method : ''}`
     const inputId = `param-${id}-${name}`
     if (field.kind === 'modalities' && algorithmField?.searchCatalog) {
       return <InputPicker key={key} id={inputId} {...field} catalog={algorithmField.searchCatalog}
@@ -269,7 +275,7 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
       </small>}
       {tuning}
     </div>
-    if (published || !structured) return control
+    if (published || operation || !structured) return control
     if (name === 'kwargs') return <details key={key + algorithm} className="model-json">
       <summary>编辑模型参数 JSON</summary>{control}
     </details>
@@ -281,7 +287,7 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
     {fields.filter(item => !extra(item)).map(render)}
     {modelSource}
     {train && taskField?.families && <TaskMetrics families={taskField.families} task={task} />}
-    {define && tuning}
+    {(define || operation) && tuning}
     {define ? advanced.map(render) : !!advanced.length && <details className="fold extra">
       <summary><Settings2 />高级参数<span>{edited ? '已修改' : ''}</span><ChevronRight /></summary>
       {advanced.map(render)}

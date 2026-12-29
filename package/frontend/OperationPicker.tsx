@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { operationFields } from './operationFields'
 import type { Param } from './workflow.ts'
 
 type Operation = {
@@ -21,6 +22,9 @@ type Props = Param & OperationFields & { id: string; value: string; save: (metho
 export function OperationPicker({ id, value, save, label, tasks, operations }: Props) {
   const [query, setQuery] = useState('')
   const selected = Object.hasOwn(operations, value) ? operations[value] : undefined
+  const common = selected ? operationFields(value, selected.defaults) : {}
+  const extra = Object.fromEntries(Object.entries(selected?.defaults ?? {}).filter(([key]) =>
+    key !== 'sparse_output' && !Object.hasOwn(common, key)))
   const choices = Object.entries(operations)
   const groups = Object.entries(tasks).filter(([key]) => choices.some(([, item]) => item.task === key))
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -73,8 +77,8 @@ export function OperationPicker({ id, value, save, label, tasks, operations }: P
       <strong>{selected.label}</strong>
       <small>{selected.target && '需要目标列。'}{selected.inputs}</small>
       <small>{selected.outputs}</small>
-      {Object.keys(selected.defaults).length > 0 &&
-        <small>展开「高级参数」可修改默认值 <code>{JSON.stringify(selected.defaults)}</code></small>}
+      {Object.keys(extra).length > 0 &&
+        <small>展开「高级参数」可修改其他默认值 <code>{JSON.stringify(extra)}</code></small>}
     </div>}
   </>
 }
