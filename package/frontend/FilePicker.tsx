@@ -43,7 +43,7 @@ export function FilePicker({ id, name, save }: Props) {
     </button>
     {name && <small className="chosen-file" title={name}>{name.replace(/^[0-9a-f]{12}-/, '')}</small>}
     {(!name || name.toLowerCase().endsWith('.zip')) && <small>
-      图片 ZIP 支持 JPG 和 PNG。训练时按类别分文件夹，文件夹名就是类别。预测时将图片直接放在 ZIP 根目录。
+      图片 ZIP 支持 JPEG 和 PNG。分类时用文件夹名表示类别。回归时把图片和 labels.csv 放在 ZIP 根目录，表头为 <code>文件名,目标值</code>。预测时只需将图片放在根目录。
     </small>}
     {error && <small role="alert">{error}</small>}
     <small>{projectName ? '文件会复制到项目中，重新打开时仍可使用。' : '文件只复制到本机服务。停止服务后需要重新选择。'}</small>

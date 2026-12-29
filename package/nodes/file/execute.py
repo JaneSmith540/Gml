@@ -32,8 +32,12 @@ def _read_images(stream, *, schema_only=False):
     """只在内存中读取图片。列名提示只查看 ZIP 目录。"""
     with files.open_image_zip(stream) as archive:
         entries = []
+        labels = []
         for info in archive.infolist():
             path = PurePosixPath(info.filename.replace("\\", "/"))
+            if not info.is_dir() and path.as_posix().lower() == "labels.csv":
+                labels.append(info)
+                continue
             if info.is_dir() or path.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
                 continue
             if any(
@@ -46,15 +50,26 @@ def _read_images(stream, *, schema_only=False):
         schema = {"文件名": pl.String, "图片": pl.Binary}
         if entries[0][0].parent.name:
             schema["类别"] = pl.String
+        elif labels:
+            files.check_image_label_file(labels)
+            schema["目标值"] = pl.Float64
         if schema_only:
             return pl.DataFrame(schema=schema)
 
+        # 先按文件名核对整份标签，再读取较大的图片内容。
+        if "目标值" in schema:
+            with archive.open(labels[0]) as label_stream:
+                targets = files.image_targets(
+                    label_stream, [str(path) for path, _ in entries]
+                )
         rows = []
         for path, info in sorted(entries, key=lambda pair: str(pair[0])):
             with archive.open(info) as image:
                 row = [str(path), image.read(info.file_size + 1)]
             if "类别" in schema:
                 row.append(path.parent.name)
+            elif "目标值" in schema:
+                row.append(targets[str(path)])
             rows.append(row)
         return pl.DataFrame(rows, schema=schema, orient="row")
 
