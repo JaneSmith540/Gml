@@ -99,8 +99,17 @@ function Choices(props: Props) {
     const models = names.map(name => props.estimators[name])
     const input = [...supported].find(key => key === keyword || inputLabels[key] === keyword) ??
       (models.length && inputKey(models[0]))
-    if (!input || input === modality) return
+    if (!input) return
     const candidates = models.filter(model => inputKey(model) === input)
+    if (input === modality) {
+      const first = candidates[0]
+      if (!first || filter || provider || first.tasks.length !== 1) return
+      const [type] = first.tasks
+      const family = type === 'multilabel' || type === 'binary' ? tasks.classification :
+        type === 'multioutput' ? tasks.regression : undefined
+      if (family) return `请选择「${family}」，再将「${family}类型」设为「${tasks[type]}」。`
+      return
+    }
     const changeInput = `将「输入模态」设为「${inputLabels[input]}」`
     if (candidates.some(model => model.task === task || model.tasks.includes(task))) return `请${changeInput}。`
     const choices = [...new Set(candidates.map(model => tasks[model.task]))]

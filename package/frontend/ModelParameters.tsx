@@ -15,6 +15,7 @@ type SettingProps = {
 
 // 首屏突出影响模型行为的参数，其余按 sklearn 参数名排列。
 const primary = [
+  'base_model', 'second_model', 'threshold', 'thresholds', 'k_best', 'radius', 'n_components',
   'kernel', 'nu', 'C', 'epsilon', 'gamma', 'degree', 'coef0', 'probability',
   'n_estimators', 'n_neighbors', 'weights', 'metric', 'hidden_layer_sizes', 'activation',
   'strategy', 'criterion', 'alpha', 'alphas', 'learning_rate', 'loss', 'solver', 'penalty',
@@ -95,8 +96,9 @@ type Props = { fields: Fields; options: Options; save: (options: Options) => voi
 
 export function ModelParameters({ fields, options, save }: Props) {
   const [expanded, setExpanded] = useState(false)
-  const kernel = options.kernel ?? fields.kernel?.default
-  const keys = Object.keys(fields).filter(key => relevant(key, kernel))
+  const visible = (key: string, values: Options) => relevant(key,
+    values.kernel ?? fields.kernel?.default, values.criterion ?? fields.criterion?.default)
+  const keys = Object.keys(fields).filter(key => visible(key, options))
   const priority = fields.quantile?.quantiles ? ['quantile', ...primary] : primary
   const common = priority.filter(key => keys.includes(key)).slice(0, fields.kernel ? 7 : 5)
   if (!common.length) common.push(...keys.slice(0, 3))
@@ -109,10 +111,8 @@ export function ModelParameters({ fields, options, save }: Props) {
     if (value === undefined || (!fields[key].defaultFraction && JSON.stringify(value) === JSON.stringify(fields[key].default))) {
       delete next[key]
     }
-    if (key === 'kernel') {
-      for (const name of Object.keys(next)) {
-        if (!relevant(name, next.kernel ?? fields.kernel.default)) delete next[name]
-      }
+    if (key === 'kernel' || key === 'criterion') {
+      for (const name of Object.keys(next)) if (!visible(name, next)) delete next[name]
     }
     save(next)
   }
