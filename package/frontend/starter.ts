@@ -57,6 +57,7 @@ export function caption(block: Block, piece: Piece) {
     case 'table.Split@1': return value('method') === 'holdout'
       ? '切片二占 ' + Number((Number(value('test_size')) * 100).toFixed(3)) + '%'
       : choice('method') + ' · 第 ' + value('fold') + ' / ' + value('folds') + ' 折'
+    case 'table.SklearnOperation@1': return choice('method')
     case 'table.TextSimilarity@1': return value('left_column') && value('right_column')
       ? value('left_column') + ' ↔ ' + value('right_column') + ' · 匹配阈值 ' + value('threshold')
       : '请选择两列文本'

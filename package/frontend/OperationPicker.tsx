@@ -20,7 +20,7 @@ type Props = Param & OperationFields & { id: string; value: string; save: (metho
 // 工作流只保存算法。无论是按任务选取还是直接搜索，都从同一个算法反查任务。
 export function OperationPicker({ id, value, save, label, tasks, operations }: Props) {
   const [query, setQuery] = useState('')
-  const selected = operations[value]
+  const selected = Object.hasOwn(operations, value) ? operations[value] : undefined
   const choices = Object.entries(operations)
   const groups = Object.entries(tasks).filter(([key]) => choices.some(([, item]) => item.task === key))
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -55,7 +55,11 @@ export function OperationPicker({ id, value, save, label, tasks, operations }: P
       <input type="search" placeholder="跨任务搜索名称或类名" id={id + '-search'}
         value={query} onChange={event => setQuery(event.target.value)}
         onKeyDown={event => {
-          if (event.key === 'Enter' && results.length) choose(results[0][0])
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'Enter' && results.length) {
+            event.preventDefault()
+            choose(results.find(([name]) => name.toLowerCase() === query.trim().toLowerCase())?.[0] ?? results[0][0])
+          }
           if (event.key === 'Escape') setQuery('')
         }} />
       {!!terms.length && (results.length ?
