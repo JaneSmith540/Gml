@@ -146,6 +146,24 @@ class BundleTests(unittest.TestCase):
         self.assertEqual((output / "a.csv").read_bytes(), b"x\n1\n")
         self.assertEqual((output / "b.csv").read_bytes(), b"x\n2\n")
 
+    @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
+    def test_export_extracted_features_without_training(self):
+        self.nodes["features"] = {
+            "type": "table.ExtractFeatures@1",
+            "inputs": {"data": "raw"},
+            "params": {"text_column": "名称", "target": "分数"},
+        }
+        self.nodes["save"] = _export("features.train", "特征.csv")
+        self.unpack()
+        self.assertIn("scikit-learn", (self.package / "requirements.txt").read_text())
+        (self.root / "样本.csv").write_text("名称,分数\n鞋,7\n帽,9\n", encoding="utf-8")
+        self.run_script("--data-dir", str(self.root))
+        exported = self.package / "output" / "特征.csv"
+        lines = exported.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 3)
+        self.assertNotIn("分数", lines[0])
+        self.assertEqual(len(lines[0].split(",")), 2)
+
     def test_same_original_filename_needs_distinct_files(self):
         self.nodes["other"] = _file("aaaaaaaaaaaa-样本.csv")
         self.unpack()

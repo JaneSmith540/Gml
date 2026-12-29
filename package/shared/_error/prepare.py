@@ -97,7 +97,7 @@ def _target_column(data, target, previous):
     if previous and target and target != previous.target:
         raise GmlError(
             "TARGET_CHANGED",
-            "请在第一块「处理特征」中修改目标列，避免将答案当作特征。",
+            "请在第一块「处理特征」或「提取特征」中修改目标列，避免将答案当作特征。",
             field="target",
         )
     if previous:
@@ -109,6 +109,11 @@ def _target_column(data, target, previous):
 
 def input_target(data, target, inputs):
     target = _target_column(data, target, None)
+    if not inputs:
+        raise GmlError(
+            "MISSING_FEATURE_INPUT", "请至少选择一列图片或文本。", field="image_column"
+        )
+    targets = target if isinstance(target, list) else [target]
     for field, column in inputs.items():
         modality = field.removesuffix("_column")
         label = "图片" if modality == "image" else "文本"
@@ -118,7 +123,7 @@ def input_target(data, target, inputs):
                 f"请从训练表中选择一列{label}。",
                 field=field,
             )
-        if column == target:
+        if column in targets:
             raise GmlError(
                 f"{modality.upper()}_IS_TARGET",
                 f"{label}列和目标列必须不同。",
@@ -238,8 +243,14 @@ def check_frame(frame, names, port):
             )
 
 
-def check_size(width, rows):
+def check_size(width, rows, *, port=None):
     if width * rows > 20_000_000:
+        if port:
+            raise GmlError(
+                "FEATURE_TABLE_TOO_LARGE",
+                f"特征表有 {rows} 行、{width} 列，超过 2000 万个单元格。请减少输入行数。",
+                port=port,
+            )
         raise GmlError(
             "FEATURE_TABLE_TOO_LARGE",
             f"处理后有 {width} 列，展开为表格需要过多内存。请忽略编号或自由文本，或合并低频类别。",

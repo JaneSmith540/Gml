@@ -106,19 +106,19 @@ def check_prepared(prepared, target, exclude, other=None):
     if other is not None and prepared.other is not None:
         raise GmlError(
             "DUPLICATE_VALIDATION",
-            "「处理特征」已接入验证数据。请只保留一份验证数据。",
+            "上游已接入验证数据。请只保留一份验证数据。",
             port="other",
         )
     if target != "" and target != prepared.target:
         raise GmlError(
             "TARGET_CHANGED",
-            "请在「处理特征」中选择相同的目标列，避免把答案当作输入。",
+            "请在上游的「处理特征」或「提取特征」中选择相同的目标列，避免把答案当作输入。",
             field="target",
         )
     if exclude:
         raise GmlError(
             "PREPARED_EXCLUDE",
-            "请在「处理特征」中选择要忽略的原始列。",
+            "请在「处理特征」中忽略列，或在「提取特征」中只选需要的输入列。",
             field="exclude",
         )
 

@@ -36,6 +36,35 @@ class TaskPickerTests(CanvasCase):
         expect(task).to_have_value("regression")
         expect(page.locator(".task-metrics")).to_contain_text("RMSE")
 
+    def test_extraction_points_to_a_separate_piece(self):
+        page = self.page
+        self.node("fit").click()
+        page.get_by_label("算法", exact=True).click()
+        dialog = page.get_by_role("dialog", name="选择算法")
+        dialog.get_by_label("搜索算法").fill("特征提取")
+        expect(dialog.get_by_role("status")).to_contain_text("选择「提取特征」")
+        page.keyboard.press("Escape")
+        page.get_by_label("学习场景", exact=True).click()
+        self.click("多模态学习")
+        self.click("特征提取")
+        dialog = page.get_by_role("dialog", name="学习场景与任务")
+        expect(dialog).to_contain_text("独立拼图")
+        expect(dialog).not_to_contain_text("暂未支持")
+        expect(dialog.get_by_text("选用特征提取")).to_have_count(0)
+        page.keyboard.press("Escape")
+        self.click("添加拼图")
+        page.get_by_placeholder("搜索拼图或功能").fill("特征提取")
+        self.click("提取特征")
+        for label in ("图片列", "文本列"):
+            column = page.get_by_label(label, exact=True)
+            column.select_option(label="手填列名…")
+            manual = page.get_by_label("手填" + label)
+            manual.fill("样本")
+            manual.blur()
+            expect(column).to_have_value("样本")
+            column.select_option("")
+            expect(column).to_have_value("")
+
     def test_text_tasks_switch_model_and_metrics(self):
         page = self.page
         self.node("fit").click()

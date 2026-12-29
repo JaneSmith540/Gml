@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[3]
 SKLEARN = {
     "dataset.Sklearn@1",
     "table.Split@1",
+    "table.ExtractFeatures@1",
     "table.Prepare@1",
     "model.Define@1",
     "table.Fit@1",
@@ -37,6 +38,7 @@ def _sources():
         "runtime": "__init__ preview steps",
         "runtime/engine": "__init__ run session",
         "nodes": "__init__ catalog",
+        "nodes/extract": "__init__ definition execute",
         "nodes/mirror": "__init__ definition execute",
         "shared": (
             "__init__ estimators expressions folds forecasting model_options prediction preprocessing rows submission "

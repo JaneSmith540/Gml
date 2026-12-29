@@ -71,11 +71,13 @@ def infer_columns(graph, target, directory):
             if names:
                 return DataSlice(schema=dict.fromkeys(names, pl.Null))
             return None
-        if kind not in (
+        features = kind in ("table.ExtractFeatures@1", "table.Prepare@1")
+        if features and output not in ("", "prepared"):
+            return None
+        if not features and kind not in (
             "table.Split@1",
             "table.FirstRows@1",
             "table.SelectColumns@1",
-            "table.Prepare@1",
         ):
             return None
         parent = node.get("inputs", {}).get("data")
@@ -96,7 +98,7 @@ def infer_columns(graph, target, directory):
             result = DataSlice(schema=dict.fromkeys(names, pl.Null))
             result.target = label
             return result
-        if kind == "table.Prepare@1" and output in ("", "prepared"):
+        if features:
             # 编码后的特征可能依赖数据值，只能确定已锁定的目标列。
             if label == "":
                 label = data.target or ("target" if "target" in data else "")

@@ -14,6 +14,8 @@ from .export import definition as export
 from .export.execute import export_table
 from .expression import definition as formula
 from .expression.execute import expression
+from .extract import definition as extract
+from .extract.execute import extract_features
 from .file import definition as local
 from .file.execute import read_table
 from .first_rows import definition as sample
@@ -50,6 +52,7 @@ def _builtins(directory=None, output_directory=None):
             (profile, profile_table),
             (formula, expression),
             (select, select_columns),
+            (extract, extract_features),
             (prepare, prepare_table),
             (split, split_table),
             (stack, stack_tables),

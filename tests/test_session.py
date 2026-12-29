@@ -88,6 +88,33 @@ class SessionTests(unittest.TestCase):
         }
         self.assertIsNone(hints("raw"))
 
+    def test_extraction_hints_keep_target_only_on_prepared_output(self):
+        from package.runtime.column_hints import infer_columns
+
+        self.source.write_text("名称,分数\n鞋,7\n帽,9\n", encoding="utf-8")
+        self.nodes["cut"] = {
+            "type": "table.Split@1",
+            "inputs": {"data": "raw"},
+            "params": {"target": "分数"},
+        }
+        self.nodes["features"] = {
+            "type": "table.ExtractFeatures@1",
+            "inputs": {"data": "cut.first"},
+            "params": {"text_column": "名称"},
+        }
+        self.nodes["prep"] = {
+            "type": "table.Prepare@1",
+            "inputs": {"data": "features.prepared"},
+        }
+        for ref in ("features", "features.prepared", "prep"):
+            with self.subTest(ref=ref):
+                self.assertEqual(
+                    infer_columns(self.graph, ref, self.root)["target"], "分数"
+                )
+        for ref in ("features.train", "features.rules", "prep.rules"):
+            with self.subTest(ref=ref):
+                self.assertIsNone(infer_columns(self.graph, ref, self.root))
+
     def test_changes_recompute_just_the_affected_branch(self):
         profile = self.session.run(self.graph, target="profile")
         first = self.session.run(self.graph, target="head")

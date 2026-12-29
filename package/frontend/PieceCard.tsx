@@ -1,6 +1,6 @@
 import { useEffect, useId } from 'react'
 import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from '@xyflow/react'
-import { BarChart3, BrainCircuit, Database, GitFork, ScanLine, Table2, SlidersHorizontal, Plus, Layers3, CornerDownRight } from 'lucide-react'
+import { BarChart3, BrainCircuit, Database, GitFork, ScanLine, ScanText, Table2, SlidersHorizontal, Plus, Layers3, CornerDownRight } from 'lucide-react'
 import { cardWidth, pieceHeight, portStep } from './starter'
 import { mirrorKind } from './objectRefs'
 import { canUpload } from './runtime'
@@ -15,6 +15,7 @@ export function PieceIcon({ type }: { type: string }) {
     : type === 'model.Define@1' ? [SlidersHorizontal, 'red'] as const
     : type.includes('Split') ? [GitFork, 'blue'] as const
     : type.includes('Fit') ? [BrainCircuit, 'red'] as const
+    : type === 'table.ExtractFeatures@1' ? [ScanText, 'gold'] as const
     : type.includes('Prepare') ? [SlidersHorizontal, 'gold'] as const
     : type.includes('Profile') ? [BarChart3, 'gold'] as const
     : /Predict|Infer/.test(type) ? [ScanLine, 'blue'] as const

@@ -85,10 +85,12 @@ class SklearnExecution:
         return self.fit(fresh, x, y)
 
 
-def _text_vectorizer():
+def text_vectorizer(*, max_features=30000):
     from sklearn.feature_extraction.text import TfidfVectorizer
 
-    return TfidfVectorizer(analyzer="char", ngram_range=(1, 2), max_features=30000)
+    return TfidfVectorizer(
+        analyzer="char", ngram_range=(1, 2), max_features=max_features
+    )
 
 
 class _TextExecution(SklearnExecution):
@@ -102,7 +104,7 @@ class _TextExecution(SklearnExecution):
 
         return make_pipeline(
             FunctionTransformer(np.ravel),
-            _text_vectorizer(),
+            text_vectorizer(),
             super().create(spec, **options),
         )
 
@@ -127,7 +129,7 @@ class _ImageTextExecution(SklearnExecution):
         features = ColumnTransformer(
             [
                 ("image", FunctionTransformer(_pixel_features), 0),
-                ("text", _text_vectorizer(), 1),
+                ("text", text_vectorizer(), 1),
             ],
             sparse_threshold=1.0,
         )

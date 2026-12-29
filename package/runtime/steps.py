@@ -6,6 +6,7 @@ from package.nodes.catalog import bind
 from package.nodes.define.execute import define_model as define_model
 from package.nodes.evaluate.execute import evaluate_table as evaluate_table
 from package.nodes.expression.execute import expression as expression
+from package.nodes.extract.execute import extract_features as extract_features
 from package.nodes.first_rows.execute import first_rows as first_rows
 from package.nodes.infer.execute import infer_table as infer_table
 from package.nodes.merge.execute import merge_columns as merge_columns
@@ -85,6 +86,7 @@ NAMES = {
     "table.Expression@1": "expression",
     "table.SelectColumns@1": "select_columns",
     "table.Split@1": "split_table",
+    "table.ExtractFeatures@1": "extract_features",
     "table.Prepare@1": "prepare_table",
     "table.Stack@1": "stack_tables",
     "table.Merge@1": "merge_columns",

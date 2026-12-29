@@ -86,6 +86,8 @@ function Choices(props: Props) {
   }
 
   const keyword = query.trim().toLowerCase()
+  const piece = Object.entries(searchCatalog.taskPieces ?? {})
+    .find(([key, label]) => [key, tasks[key], label].includes(keyword))?.[1]
   const unavailable = [
     ...Object.keys(execution).filter(key => !execution[key]),
     ...Object.keys(modalities).filter(key => !supported.has(key)),
@@ -168,7 +170,8 @@ function Choices(props: Props) {
           </div>)}
         </div>)}
         {!keys.length && <div role="status">
-          {otherTasks.length ? `请在「学习场景」中选用「${otherTasks.join('」或「')}」。` :
+          {piece ? `请从「添加拼图」中选择「${piece}」。` :
+            otherTasks.length ? `请在「学习场景」中选用「${otherTasks.join('」或「')}」。` :
             unsupported ? `暂未支持「${tasks[unsupported] ?? modalities[unsupported]}」。` : '没有匹配的算法。'}
           <button onClick={reset}>重置筛选</button>
         </div>}
