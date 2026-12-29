@@ -96,6 +96,27 @@ test('时间序列和表格模型可以一起搜索，训练时只显示当前�
   }
 })
 
+test('文本分类只使用文本模型，接入模型定义后仍可选择文本列和目标列', () => {
+  const piece = catalog[fit.type]
+  const { algorithm } = piece.params
+  const name = 'TfidfLogisticRegression'
+  const task = 'text_classification'
+  const block = { ...fit, params: { task, target: '类别', text_column: '留言' } }
+  assert.equal(modelContext(block, piece).algorithm, name)
+  assert.match(caption(block, piece), /TF-IDF.*文本分类/)
+  assert.deepEqual(algorithmOptions(algorithm, task).options, [name])
+  assert.ok(taskConflict(algorithm, 'LogisticRegression', task))
+  for (const other of ['auto', 'classification', 'multiclass', 'forecasting']) {
+    assert.ok(!algorithmOptions(algorithm, other).options.includes(name))
+    assert.equal(taskConflict(algorithm, name, other), '文本分类')
+  }
+  const all = algorithmOptions(catalog[define.type].params.algorithm, 'auto', true)
+  assert.deepEqual(searchAlgorithms(all.options, '文本 sklearn TF-IDF',
+    algorithm.optionLabels, all.estimators, algorithm.searchCatalog), [name])
+  const linked = modelContext({ ...block, inputs: { definition: 'define' } }, piece)
+  assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['target', 'task', 'text_column', 'oof_folds'])
+})
+
 test('时间序列预测默认采用末值预测，接入模型后仍保留时间、标识、协变量和步数', () => {
   const piece = catalog[fit.type]
   const params = { task: 'forecasting', time_column: '日期', series_column: '门店', covariate_column: '促销', horizon: 2 }

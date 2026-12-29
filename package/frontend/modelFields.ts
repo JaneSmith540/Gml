@@ -39,9 +39,9 @@ export function shortcutModel(catalog: ModelCatalog, algorithm: string, task: st
   return catalog.shortcuts?.[executionFor(catalog, task)]?.[algorithm]
 }
 
-function supports(model: Estimator, task: string) {
-  // 自动判断仅用于表格学习。时序模型必须显式选用时间序列预测。
-  const modality = task === 'forecasting' ? 'time_series' : 'tabular'
+// 自动判断只用于表格学习。其他模态由用户选定任务后启用。
+function supports(catalog: ModelCatalog, model: Estimator, task: string) {
+  const modality = catalog.searchCatalog?.taskDefaults?.[task]?.modality ?? 'tabular'
   return model.modalities.length === 1 && model.modalities[0] === modality &&
     (task === 'auto' || model.task === task || model.tasks.includes(task))
 }
@@ -52,7 +52,7 @@ export function algorithmOptions(catalog: ModelCatalog & Param, task: string, de
   if (define) return { estimators, options }
   const models: Record<string, Estimator> = {}
   for (const [key, model] of Object.entries(estimators)) {
-    if (!supports(model, task)) continue
+    if (!supports(catalog, model, task)) continue
     if (task === 'auto') {
       models[key] = model
       continue
@@ -70,10 +70,11 @@ export function taskConflict(catalog: ModelCatalog, algorithm: string, task: str
   const execution = executionFor(catalog, task)
   const key = shortcutModel(catalog, algorithm, task) ?? algorithm
   const model = catalog.estimators?.[key]
-  if (model ? supports(model, task) : task === 'auto') return
+  if (model ? supports(catalog, model, task) : task === 'auto') return
   // 常用算法不一定覆盖全部任务。例如决策树和随机森林没有分位数回归的快捷项。
   // 多标签分类也属于分类。此时列出可用的具体任务，避免笼统地提示「只适用于分类」。
-  const specific = model && (model.task === execution || model.tasks.includes(model.task) || task === 'multilabel')
+  const specific = model && (model.task === execution || model.tasks.includes(model.task) ||
+    task === 'multilabel' || !model.modalities.includes('tabular'))
   const tasks = model
     ? (specific ? model.tasks : [model.task])
     : Object.keys(catalog.shortcuts ?? {}).filter(kind => catalog.shortcuts?.[kind][algorithm])
@@ -83,8 +84,9 @@ export function taskConflict(catalog: ModelCatalog, algorithm: string, task: str
 
 // 缺省算法跟随场景，保留用户明确选择的算法。
 export function modelAlgorithm(block: Block, piece: Piece) {
-  const forecast = block.type === 'table.Fit@1' && block.params?.task === 'forecasting'
-  return String(block.params?.algorithm ?? (forecast ? 'NaiveForecaster' : piece.params.algorithm?.default))
+  const field: (Param & ModelCatalog) | undefined = piece.params.algorithm
+  const preset = block.type === 'table.Fit@1' && field?.searchCatalog?.taskDefaults?.[String(block.params?.task)]
+  return String(block.params?.algorithm ?? (preset ? preset.algorithm : field?.default))
 }
 
 // 模型定义和单块训练共用模型表单。接入定义后，训练拼图的本地设置仅供断开时恢复。
@@ -100,8 +102,10 @@ export function modelContext(block: Block, piece: Piece) {
   const forecast = train && task === 'forecasting'
   const model = field?.estimators?.[algorithm]
   function visible(name: string) {
+    if (train && name === 'text_column') return task === 'text_classification'
     if (train && ['time_column', 'series_column', 'covariate_column', 'horizon'].includes(name)) return forecast
-    if (forecast && ['exclude', 'oof_folds'].includes(name)) return false
+    if (train && name === 'exclude' && field?.searchCatalog?.taskDefaults?.[task]) return false
+    if (forecast && name === 'oof_folds') return false
     if (forecast || (define && model?.task === 'forecasting')) {
       if (name === 'seed' || name === 'max_depth') return false
       if (name === 'kwargs' && model && !Object.keys(model.fields).length && !block.params?.kwargs) return false

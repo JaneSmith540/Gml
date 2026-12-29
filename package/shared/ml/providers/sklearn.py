@@ -1,6 +1,6 @@
-"""按需发现适用于表格的 sklearn 模型，提供画布搜索用的名称和类别。"""
+"""按需发现表格和文本任务的 sklearn 模型，提供画布搜索用的名称和类别。"""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from inspect import Parameter, signature
 
@@ -82,6 +82,23 @@ class SklearnExecution:
         else:
             fresh = clone(model)
         return self.fit(fresh, x, y)
+
+
+class _TextExecution(SklearnExecution):
+    """每次拟合都从当前训练行学习词表，保存模型时一并保留词表。"""
+
+    def create(self, spec, **options):
+        with importing_sklearn():
+            import numpy as np
+            from sklearn.feature_extraction.text import TfidfVectorizer
+            from sklearn.pipeline import make_pipeline
+            from sklearn.preprocessing import FunctionTransformer
+
+        return make_pipeline(
+            FunctionTransformer(np.ravel),
+            TfidfVectorizer(analyzer="char", ngram_range=(1, 2), max_features=30000),
+            super().create(spec, **options),
+        )
 
 
 _EXECUTION = SklearnExecution()
@@ -255,4 +272,20 @@ def estimators() -> dict[str, ModelSpec]:
                 or checks.TARGET_REQUIREMENTS.get(name)
                 or checks.DIMENSION_REQUIREMENTS.get(name, ""),
             )
+    return models
+
+
+@cache
+def training_estimators() -> dict[str, ModelSpec]:
+    """文本模型沿用逻辑回归的参数，原有表格模型的输入要求不变。"""
+    models = estimators().copy()
+    models["TfidfLogisticRegression"] = replace(
+        models["LogisticRegression"],
+        execution=_TextExecution(),
+        label="字符 TF-IDF + 逻辑回归",
+        aliases=("tfidf", "文本分类"),
+        group="文本分类",
+        modalities=("text",),
+        tasks=("text_classification",),
+    )
     return models

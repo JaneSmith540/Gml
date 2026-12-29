@@ -24,6 +24,7 @@ TASKS = {
     "multilabel": TaskSpec("多标签分类", "multilabel"),
     "multioutput": TaskSpec("多目标回归", "multioutput"),
     "forecasting": TaskSpec("时间序列预测", "forecasting"),
+    "text_classification": TaskSpec("文本分类", "classification"),
     "detection": TaskSpec("目标检测"),
     "segmentation": TaskSpec("语义分割"),
     "ner": TaskSpec("命名实体识别"),
@@ -97,6 +98,12 @@ SCENES = {
     "multimodal": SceneSpec(
         "多模态学习",
         {
+            "text_classification": TaskDetails(
+                "根据客服留言判断用户想查物流、申请退款还是咨询商品。",
+                "一列非空文本和一列类别标签，训练集至少有两个类别",
+                "选择文本列、目标列和分类算法。",
+                "每条文本的预测类别和各类别的概率。",
+            ),
             "classification": TaskDetails(
                 "根据商品图片和描述判断商品类别。",
                 "文本、图像等输入及类别标签",
@@ -185,11 +192,15 @@ SCENES = {
 }
 
 # 只有已接入执行器的场景才能选用。同名任务在不同场景下单独登记。
-TRAINING_SCENES = ("tabular", "time_series")
+TRAINING_SCENES = {
+    "tabular": SCENES["tabular"].tasks.keys(),
+    "time_series": SCENES["time_series"].tasks.keys(),
+    "multimodal": ("text_classification",),
+}
 TRAINING_TASKS = {
     key: TASKS[key].execution
-    for scene in TRAINING_SCENES
-    for key in SCENES[scene].tasks
+    for tasks in TRAINING_SCENES.values()
+    for key in tasks
     if TASKS[key].execution is not None
 }
 
@@ -226,7 +237,9 @@ def _scene_task(scene: str, key: str, details: TaskDetails):
     from .metrics import METRICS, metric_keys
 
     # 多模态学习也有回归任务，但不能交给表格模型运行。
-    execution = TRAINING_TASKS.get(key) if scene in TRAINING_SCENES else None
+    execution = (
+        TRAINING_TASKS.get(key) if key in TRAINING_SCENES.get(scene, ()) else None
+    )
     metrics = metric_keys(execution) if execution else ()
     return {
         "id": key,

@@ -68,7 +68,7 @@ def write_model(folder: Path, value: Fitted | Preprocessor) -> dict:
             task=rules.task,
             target=rules.target,
             train_rows=rules.train_rows,
-            features=[*first.numbers, *first.fill],
+            features=first.inputs,
             feature_names=rules.columns,
             steps=[step.settings for step in rules.steps],
         )

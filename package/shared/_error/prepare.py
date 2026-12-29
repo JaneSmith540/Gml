@@ -74,7 +74,7 @@ def check_numeric_targets(frame, labels, *, port="data"):
             )
 
 
-def feature_names(data, target, exclude, previous):
+def _target_column(data, target, previous):
     if not isinstance(data, pl.DataFrame) or not data.height:
         raise GmlError(
             "EXPECTED_TABLE", "请接入有数据行的表格或已处理的特征。", port="data"
@@ -103,6 +103,39 @@ def feature_names(data, target, exclude, previous):
         target = previous.target
     elif not target:
         target = getattr(data, "target", "") or ("target" if "target" in data else "")
+    return target
+
+
+def text_target(data, target, text_column):
+    target = _target_column(data, target, None)
+    if not isinstance(text_column, str) or not text_column or text_column not in data:
+        raise GmlError(
+            "INVALID_TEXT_COLUMN", "请从训练表中选择一列文本。", field="text_column"
+        )
+    if text_column == target:
+        raise GmlError(
+            "TEXT_IS_TARGET", "文本列和目标列必须不同。", field="text_column"
+        )
+    return target
+
+
+def check_text(frame, name, port):
+    check_frame(frame, [name], port)
+    column = frame[name]
+    if (
+        column.dtype != pl.String
+        or column.null_count()
+        or column.str.strip_chars().eq("").any()
+    ):
+        raise GmlError(
+            "INVALID_TEXT",
+            f"「{name}」应为文本列。请补齐缺失的文本，或去掉空白行。",
+            port=port,
+        )
+
+
+def feature_names(data, target, exclude, previous):
+    target = _target_column(data, target, previous)
     if not isinstance(exclude, str):
         raise GmlError("INVALID_EXCLUDE", "请用逗号分隔要忽略的列名。", field="exclude")
     available = previous.train.columns if previous else data.columns

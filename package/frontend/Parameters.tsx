@@ -156,9 +156,10 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
     if (name === 'max_depth' && jsonDepth) {
       params.kwargs = Object.fromEntries(Object.entries(options).filter(([key]) => key !== 'max_depth'))
     }
+    const defaults = algorithmField?.searchCatalog?.taskDefaults
     // 已为默认算法调过参时，跨场景保留原算法，让用户确认是否更换。
     if (train && name === 'task' && !params.algorithm && params.kwargs && Object.keys(params.kwargs).length &&
-        (task === 'forecasting') !== (value === 'forecasting')) params.algorithm = algorithm
+        defaults?.[task]?.algorithm !== defaults?.[String(value)]?.algorithm) params.algorithm = algorithm
     // 不把上个算法的专用选项传给新模型，整次切换可一次撤销。
     if (editable && name === 'algorithm' && value !== algorithm) delete params.kwargs
     if (name === 'task' && shortcut && task !== 'auto' && structured && params.kwargs &&
@@ -181,7 +182,7 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
   const hasColumns = fields.some(({ mode, field }) => mode || field.kind === 'column')
   const { trigger, columns, pending } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
   const targets = evaluationTargets(graph, id, columns)
-  // 处理特征只锁定目标列。时间和序列标识始终从原表选择。
+  // 处理特征只锁定目标列。时间、序列标识和文本等列始终从原表选择。
   const raw = columns && { columns: columns.rawColumns ?? columns.columns }
   // 「选列与改名」也使用对象参数，按用途分组，保留常用的选列控件。
   const extra = ({ name }: typeof fields[number]) => name === 'kwargs'
