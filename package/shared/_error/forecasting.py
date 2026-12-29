@@ -36,7 +36,10 @@ def check_forecast_options(algorithm, kwargs):
         check_integer("kwargs.period", value, "季节周期", 1, MAX_ROWS)
 
 
-def check_columns(frame, target, time_column, series_column, *, future=False):
+def check_columns(
+    frame, target, time_column, series_column, covariate_column="", *, future_port=None
+):
+    future = future_port is not None
     if not isinstance(frame, pl.DataFrame) or not frame.height:
         raise GmlError("EXPECTED_TABLE", "请接入至少有一行的时间序列表。", port="data")
     names = set()
@@ -44,8 +47,9 @@ def check_columns(frame, target, time_column, series_column, *, future=False):
         ("target", target, "目标列"),
         ("time_column", time_column, "时间列"),
         ("series_column", series_column, "序列标识列"),
+        ("covariate_column", covariate_column, "已知协变量列"),
     ):
-        if field == "series_column" and name == "":
+        if field in ("series_column", "covariate_column") and name == "":
             continue
         if (
             not isinstance(name, str)
@@ -58,12 +62,12 @@ def check_columns(frame, target, time_column, series_column, *, future=False):
                 if future
                 else f"请从数据表中选择一列作为{label}。",
                 field=field if not future else None,
-                port="data" if future else None,
+                port=future_port,
             )
         if name in names:
             raise GmlError(
                 "DUPLICATE_FORECAST_COLUMN",
-                "时间列、目标列和序列标识列不能重复。",
+                "时间列、目标列、序列标识列和已知协变量列不能重复。",
                 field=field,
             )
         if field != "target" and name in _RESERVED:
@@ -85,13 +89,33 @@ def check_columns(frame, target, time_column, series_column, *, future=False):
                 port="data",
             )
 
+    if covariate_column and not _finite_numeric(frame[covariate_column]):
+        raise GmlError(
+            "INVALID_FORECAST_COVARIATE",
+            f"已知协变量列「{covariate_column}」须为数值，不能有缺失值、无穷值或 NaN。",
+            field=None if future else "covariate_column",
+            port=future_port,
+        )
+
+
+def require_future(covariate_column):
+    raise GmlError(
+        "MISSING_FUTURE_COVARIATE",
+        f"预测需要未来的「{covariate_column}」。请把含该列的未来表接到「验证数据」，或将训练好的模型接到「预测新数据」。",
+        port="other",
+    )
+
+
+def _finite_numeric(col):
+    return (
+        col.dtype.is_numeric()
+        and not col.null_count()
+        and (not col.dtype.is_float() or col.is_finite().all())
+    )
+
 
 def check_target(col):
-    if (
-        not col.dtype.is_numeric()
-        or col.null_count()
-        or (col.dtype.is_float() and not col.is_finite().all())
-    ):
+    if not _finite_numeric(col):
         raise GmlError(
             "INVALID_FORECAST_TARGET",
             f"目标列「{col.name}」须为数值，不能有缺失值、无穷值或 NaN。",

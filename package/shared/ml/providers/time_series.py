@@ -14,6 +14,7 @@ class ForecastRequest:
     time_column: str
     series_column: str
     horizon: int
+    covariate_column: str = ""
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,7 @@ class ForecastExecution:
             target=y.target,
             time_column=y.time_column,
             series_column=y.series_column,
+            covariate_column=y.covariate_column,
             horizon=y.horizon,
             algorithm=model.algorithm,
             kwargs=model.kwargs,

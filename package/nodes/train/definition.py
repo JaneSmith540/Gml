@@ -45,6 +45,13 @@ SPEC = {
             "optionLabels": {"": "单条序列"},
             "help": "多条序列时选择门店等标识列，各组独立预测。",
         },
+        "covariate_column": {
+            "kind": "column",
+            "label": "已知协变量列",
+            "default": "",
+            "optionLabels": {"": "不使用"},
+            "help": "选择预测时已知的数值列，例如用 0 和 1 表示是否促销。历史表和未来表都要有这一列。",
+        },
         "horizon": {
             "kind": "int",
             "label": "预测步数",
