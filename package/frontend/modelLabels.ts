@@ -5,6 +5,7 @@ export const modelLabels: Record<string, string> = {
   alpha: 'α 参数', alpha_1: '噪声精度先验形状', alpha_2: '噪声精度先验率',
   alpha_init: '初始噪声精度', alpha_per_target: '各目标单独选取正则化强度',
   alphas: '正则化候选值', average: '权重平均',
+  base_model: '基础模型', second_model: '第二个基础模型',
   batch_size: '每批样本数', beta_1: '一阶矩衰减率', beta_2: '二阶矩衰减率',
   binarize: '二值化阈值', bootstrap: '有放回抽样', bootstrap_features: '有放回抽取特征',
   break_ties: '按决策值打破平票', cache_size: '核缓存大小',

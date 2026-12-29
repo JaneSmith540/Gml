@@ -28,10 +28,9 @@ class ModelRequirementTests(CanvasCase):
             self.node("fit").get_by_title("模型定义", exact=True)
         )
         self.node("fit").click()
-        task = page.get_by_label("预测任务", exact=True)
-        task.select_option("regression")
+        self.choose_task("回归")
         expect(page.locator(".model-source")).to_contain_text("至少有一个正数")
-        task.select_option("binary")
+        self.choose_task("分类", "二分类")
         expect(page.locator(".model-requirement")).to_have_count(0)
         expect(page.get_by_role("alert")).to_contain_text("仅适用于回归任务")
 
@@ -40,7 +39,7 @@ class NonnegativeFeatureTests(ServiceCase):
     def test_iris_recover_from_negative_standardized_values(self):
         page = self.page
         self.node("fit").click()
-        page.get_by_label("预测任务", exact=True).select_option("multiclass")
+        self.choose_task("分类", "多分类")
         choose(page, "cnb")
         expect(page.get_by_label("算法", exact=True)).to_contain_text("补集朴素贝叶斯")
         expect(page.locator(".model-requirement")).to_contain_text("标准化数值")

@@ -1,4 +1,4 @@
-import type { SearchCatalog, SearchModel } from './algorithmSearch'
+import { inputKey, legacyTask, type SearchCatalog, type SearchModel } from './algorithmSearch.ts'
 import type { Block, Param, Piece } from './workflow'
 
 export type Estimator = SearchModel & {
@@ -23,6 +23,7 @@ export type ModelField = {
 export type ModelCatalog = {
   estimators?: Record<string, Estimator>
   searchCatalog?: SearchCatalog
+  inputModalities?: string[]
   shortcuts?: Record<string, Record<string, string>>
   linearIterations?: number
 }
@@ -39,25 +40,29 @@ export function shortcutModel(catalog: ModelCatalog, algorithm: string, task: st
   return catalog.shortcuts?.[executionFor(catalog, task)]?.[algorithm]
 }
 
-// 按完整的模态组合匹配，忽略登记顺序。图文模型不能只接收图片或文本。
-export function inputKey({ modalities }: { modalities: string[] }) {
-  return [...modalities].sort().join('+')
+// 读取旧工作流时，先把组合任务还原为任务和输入。浏览和编辑其他参数时不改原文件。
+function trainingInput(catalog: ModelCatalog, rawTask: string) {
+  const search = catalog.searchCatalog
+  const preset = search?.taskDefaults?.[rawTask]
+  const task = preset ? executionFor(catalog, rawTask) : rawTask
+  const modalities = catalog.inputModalities ?? preset?.modalities ?? ['tabular']
+  const key = inputKey({ modalities })
+  const input = search?.inputs?.find(item => inputKey(item) === key)
+  return { task, modalities, key, algorithm: input?.defaults[task] }
 }
 
-// 自动判断只用于表格学习。其他模态由用户选定任务后启用。
-function supports(catalog: ModelCatalog, model: Estimator, task: string) {
-  const preset = catalog.searchCatalog?.taskDefaults?.[task]
-  return inputKey(model) === (preset ? inputKey(preset) : 'tabular') &&
-    (task === 'auto' || model.task === task || model.tasks.includes(task))
+function supports(model: Estimator, task: string, input: string) {
+  return inputKey(model) === input && (task === 'auto' || model.task === task || model.tasks.includes(task))
 }
 
 // 让搜索、最近使用、任务标签和常用选项都从同一份可选目录中取值。
-export function algorithmOptions(catalog: ModelCatalog & Param, task: string, define = false) {
+export function algorithmOptions(catalog: ModelCatalog & Param, rawTask: string, define = false) {
   const { estimators = {}, options = [] } = catalog
   if (define) return { estimators, options }
+  const { task, key: input } = trainingInput(catalog, rawTask)
   const models: Record<string, Estimator> = {}
   for (const [key, model] of Object.entries(estimators)) {
-    if (!supports(catalog, model, task)) continue
+    if (!supports(model, task, input)) continue
     if (task === 'auto') {
       models[key] = model
       continue
@@ -71,11 +76,15 @@ export function algorithmOptions(catalog: ModelCatalog & Param, task: string, de
   return { estimators: models, options: options.filter(key => models[aliases?.[key] ?? key]) }
 }
 
-export function taskConflict(catalog: ModelCatalog, algorithm: string, task: string) {
+export function taskConflict(catalog: ModelCatalog, algorithm: string, rawTask: string) {
+  const { task, key: input } = trainingInput(catalog, rawTask)
   const execution = executionFor(catalog, task)
   const key = shortcutModel(catalog, algorithm, task) ?? algorithm
   const model = catalog.estimators?.[key]
-  if (model ? supports(catalog, model, task) : task === 'auto') return
+  if (model ? supports(model, task, input) : task === 'auto') return
+  const search = catalog.searchCatalog
+  const legacy = model && search && legacyTask(search, model)
+  if (legacy) return search.tasks[legacy]
   // 常用算法不一定覆盖全部任务。例如决策树和随机森林没有分位数回归的快捷项。
   // 多标签分类也属于分类。此时列出可用的具体任务，避免笼统地提示「只适用于分类」。
   const specific = model && (model.task === execution || model.tasks.includes(model.task) ||
@@ -84,14 +93,34 @@ export function taskConflict(catalog: ModelCatalog, algorithm: string, task: str
     ? (specific ? model.tasks : [model.task])
     : Object.keys(catalog.shortcuts ?? {}).filter(kind => catalog.shortcuts?.[kind][algorithm])
   if (!tasks.length) return
-  return tasks.map(key => catalog.searchCatalog?.tasks[key] ?? key).join('、')
+  const prefix = model && inputKey(model) === 'tabular' && input !== 'tabular' ? '表格输入的' : ''
+  return prefix + tasks.map(key => search?.tasks[key] ?? key).join('、')
 }
 
-// 缺省算法跟随场景，保留用户明确选择的算法。
-export function modelAlgorithm(block: Block, piece: Piece) {
-  const field: (Param & ModelCatalog) | undefined = piece.params.algorithm
-  const preset = block.type === 'table.Fit@1' && field?.searchCatalog?.taskDefaults?.[String(block.params?.task)]
-  return String(block.params?.algorithm ?? (preset ? preset.algorithm : field?.default))
+export function modelSelection(block: Block, piece: Piece) {
+  const train = block.type === 'table.Fit@1'
+  const rawTask = String(block.params?.task ?? piece.params.task?.default ?? 'auto')
+  const inputs = block.params?.modalities
+  const original: (Param & ModelCatalog) | undefined = piece.params.algorithm
+  const inputModalities = Array.isArray(inputs) ? inputs : original?.searchCatalog?.taskDefaults?.[rawTask]?.modalities
+  const field = train && original && inputModalities ? { ...original, inputModalities } : original
+  const selection = trainingInput(field ?? {}, rawTask)
+  const algorithm = String(block.params?.algorithm ?? (train ? selection.algorithm : undefined) ?? field?.default)
+  return { field, task: selection.task, modalities: selection.modalities, algorithm }
+}
+
+// 新任务支持原输入时保留输入。否则恢复该任务的默认输入，避免保存无效组合。
+export function trainingParams(block: Block, piece: Piece, name: string, value: unknown) {
+  const { field, task, modalities, algorithm } = modelSelection(block, piece)
+  const params: Record<string, unknown> = { ...block.params, task: name === 'task' ? String(value) : task }
+  const requested = name === 'modalities' && Array.isArray(value) ? value : modalities
+  const next = trainingInput({ ...field, inputModalities: requested }, String(params.task))
+  if (!next.algorithm || next.key === 'tabular' || next.key === 'time_series') delete params.modalities
+  else params.modalities = requested
+  // 调过参的默认算法不能偷偷换成其他模型。保留原选择，由用户处理冲突。
+  if (!params.algorithm && params.kwargs && Object.keys(params.kwargs).length &&
+      modelSelection({ ...block, params }, piece).algorithm !== algorithm) params.algorithm = algorithm
+  return params
 }
 
 // 模型定义和单块训练共用模型表单。接入定义后，训练拼图的本地设置仅供断开时恢复。
@@ -100,18 +129,15 @@ export function modelContext(block: Block, piece: Piece) {
   const define = block.type === 'model.Define@1'
   const linked = train && !!block.inputs?.definition
   const editable = define || (train && !linked)
-  const field: (Param & ModelCatalog) | undefined = piece.params.algorithm
-  const algorithm = modelAlgorithm(block, piece)
-  const task = String(block.params?.task ?? piece.params.task?.default ?? 'auto')
+  const { field, algorithm, task, modalities } = modelSelection(block, piece)
   const conflict = train && field && taskConflict(field, algorithm, task)
-  const preset = field?.searchCatalog?.taskDefaults?.[task]
   const forecast = train && task === 'forecasting'
   const model = field?.estimators?.[algorithm]
   function visible(name: string) {
-    if (train && name === 'text_column') return !!preset?.modalities.includes('text')
-    if (train && name === 'image_column') return !!preset?.modalities.includes('image')
+    if (train && name === 'text_column') return modalities.includes('text')
+    if (train && name === 'image_column') return modalities.includes('image')
     if (train && ['time_column', 'series_column', 'covariate_column', 'horizon'].includes(name)) return forecast
-    if (train && name === 'exclude' && preset) return false
+    if (train && name === 'exclude' && !modalities.includes('tabular')) return false
     if (forecast && name === 'oof_folds') return false
     if (forecast || (define && model?.task === 'forecasting')) {
       if (name === 'seed' || name === 'max_depth') return false
@@ -122,7 +148,7 @@ export function modelContext(block: Block, piece: Piece) {
     if (!editable || name !== 'max_depth') return true
     return algorithm === 'tree' || algorithm === 'forest' || !!model?.maxDepth
   }
-  return { train, define, field, algorithm, editable, visible }
+  return { train, define, field, algorithm, task, modalities, editable, visible }
 }
 
 export function modelFields(catalog: ModelCatalog, algorithm: string, task: string, define = false): Fields {
