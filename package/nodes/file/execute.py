@@ -6,6 +6,11 @@ import polars as pl
 
 from package.shared._error import files
 
+_IMAGE_COLUMNS = {
+    "labels.csv": ("目标值", pl.Float64),
+    "texts.csv": ("文本", pl.String),
+}
+
 
 def _read_delimited(stream, separator: str, columns: dict) -> pl.DataFrame:
     frame = pl.read_csv(
@@ -32,13 +37,16 @@ def _read_images(stream, *, schema_only=False):
     """只在内存中读取图片。列名提示只查看 ZIP 目录。"""
     with files.open_image_zip(stream) as archive:
         entries = []
-        labels = []
+        csv_files = {name: [] for name in _IMAGE_COLUMNS}
         for info in archive.infolist():
-            path = PurePosixPath(info.filename.replace("\\", "/"))
-            if not info.is_dir() and path.as_posix().lower() == "labels.csv":
-                labels.append(info)
+            if info.is_dir():
                 continue
-            if info.is_dir() or path.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
+            path = PurePosixPath(info.filename.replace("\\", "/"))
+            name = path.as_posix().lower()
+            if name in csv_files:
+                csv_files[name].append(info)
+                continue
+            if path.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
                 continue
             if any(
                 part.startswith(".") and part != ".." or part == "__MACOSX"
@@ -50,26 +58,32 @@ def _read_images(stream, *, schema_only=False):
         schema = {"文件名": pl.String, "图片": pl.Binary}
         if entries[0][0].parent.name:
             schema["类别"] = pl.String
-        elif labels:
-            files.check_image_label_file(labels)
-            schema["目标值"] = pl.Float64
+            del csv_files["labels.csv"]
+
+        # 先按相对路径核对每份 CSV，再读取较大的图片内容。
+        extra = []
+        for filename, infos in csv_files.items():
+            if not infos:
+                continue
+            files.check_image_csv(filename, infos)
+            column, dtype = _IMAGE_COLUMNS[filename]
+            schema[column] = dtype
+            if not schema_only:
+                with archive.open(infos[0]) as csv_stream:
+                    names = [str(path) for path, _ in entries]
+                    extra.append(
+                        files.image_values(csv_stream, names, filename, column)
+                    )
         if schema_only:
             return pl.DataFrame(schema=schema)
 
-        # 先按文件名核对整份标签，再读取较大的图片内容。
-        if "目标值" in schema:
-            with archive.open(labels[0]) as label_stream:
-                targets = files.image_targets(
-                    label_stream, [str(path) for path, _ in entries]
-                )
         rows = []
         for path, info in sorted(entries, key=lambda pair: str(pair[0])):
             with archive.open(info) as image:
                 row = [str(path), image.read(info.file_size + 1)]
             if "类别" in schema:
                 row.append(path.parent.name)
-            elif "目标值" in schema:
-                row.append(targets[str(path)])
+            row.extend(values[str(path)] for values in extra)
             rows.append(row)
         return pl.DataFrame(rows, schema=schema, orient="row")
 

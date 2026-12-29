@@ -85,21 +85,53 @@ class SklearnExecution:
         return self.fit(fresh, x, y)
 
 
+def _text_vectorizer():
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    return TfidfVectorizer(analyzer="char", ngram_range=(1, 2), max_features=30000)
+
+
 class _TextExecution(SklearnExecution):
     """每次拟合都从当前训练行学习词表，保存模型时一并保留词表。"""
 
     def create(self, spec, **options):
         with importing_sklearn():
             import numpy as np
-            from sklearn.feature_extraction.text import TfidfVectorizer
             from sklearn.pipeline import make_pipeline
             from sklearn.preprocessing import FunctionTransformer
 
         return make_pipeline(
             FunctionTransformer(np.ravel),
-            TfidfVectorizer(analyzer="char", ngram_range=(1, 2), max_features=30000),
+            _text_vectorizer(),
             super().create(spec, **options),
         )
+
+
+def _pixel_features(rows):
+    import numpy as np
+
+    # 让每张图的向量长度不超过 1，保留亮度差异，同时避免像素数量压过文本特征。
+    pixels = np.vstack(rows)
+    return pixels / np.sqrt(pixels.shape[1])
+
+
+class _ImageTextExecution(SklearnExecution):
+    """按行合并像素和文本特征，用同一个分类器拟合。"""
+
+    def create(self, spec, **options):
+        with importing_sklearn():
+            from sklearn.compose import ColumnTransformer
+            from sklearn.pipeline import make_pipeline
+            from sklearn.preprocessing import FunctionTransformer
+
+        features = ColumnTransformer(
+            [
+                ("image", FunctionTransformer(_pixel_features), 0),
+                ("text", _text_vectorizer(), 1),
+            ],
+            sparse_threshold=1.0,
+        )
+        return make_pipeline(features, super().create(spec, **options))
 
 
 _EXECUTION = SklearnExecution()
@@ -315,5 +347,14 @@ def training_estimators() -> dict[str, ModelSpec]:
         group="图像回归",
         modalities=("image",),
         tasks=("image_regression",),
+    )
+    models["PixelTfidfLogisticRegression"] = replace(
+        models["LogisticRegression"],
+        execution=_ImageTextExecution(),
+        label="彩色像素 + 字符 TF-IDF + 逻辑回归",
+        aliases=("图文", "图文分类", "图文联合分类", "tfidf"),
+        group="图文联合分类",
+        modalities=("image", "text"),
+        tasks=("image_text_classification",),
     )
     return models

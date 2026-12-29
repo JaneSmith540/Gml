@@ -34,6 +34,7 @@ class TaskCatalogTests(unittest.TestCase):
                 "text_regression",
                 "image_classification",
                 "image_regression",
+                "image_text_classification",
             ],
         )
         self.assertEqual(list(field["optionLabels"]), field["options"])
@@ -61,7 +62,8 @@ class TaskCatalogTests(unittest.TestCase):
                     self.assertEqual(task["label"], catalog["tasks"][key])
                     for field in ("example", "inputs", "parameters", "outputs"):
                         self.assertTrue(task[field].strip())
-        self.assertEqual(included, catalog["tasks"].keys())
+        # 旧工作流仍可用通用的「分类」，新面板展示各场景的具体任务。
+        self.assertEqual(included | {"classification"}, catalog["tasks"].keys())
         for mode in ("few_shot", "zero_shot"):
             self.assertIn(mode, catalog["learningModes"])
             self.assertNotIn(mode, catalog["modalities"])
@@ -93,6 +95,7 @@ class TaskCatalogTests(unittest.TestCase):
                 ("multimodal", "text_regression"),
                 ("multimodal", "image_classification"),
                 ("multimodal", "image_regression"),
+                ("multimodal", "image_text_classification"),
             },
         )
         for (scene, key), item in tasks.items():

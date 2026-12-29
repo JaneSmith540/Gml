@@ -116,14 +116,17 @@ class _ImageStep:
         return [f"像素_{i}" for i in range(self.side * self.side * 3)]
 
     def transform(self, frame, port):
+        return pl.DataFrame(self.pixels(frame, port), schema=self.columns, orient="row")
+
+    def pixels(self, frame, port):
         with importing_sklearn():
             import numpy as np
             from PIL import Image, ImageOps
 
         checks.check_images(frame, self.image_column, port)
-        columns = self.columns
-        checks.check_size(len(columns), frame.height)
-        pixels = np.empty((frame.height, len(columns)), dtype=np.float32)
+        width = self.side * self.side * 3
+        checks.check_size(width, frame.height)
+        pixels = np.empty((frame.height, width), dtype=np.float32)
         size = (self.side, self.side)
         for i, value in enumerate(frame[self.image_column]):
             with checks.open_image(value, self.image_column, i + 1, port) as image:
@@ -132,7 +135,34 @@ class _ImageStep:
                 rgb.paste(rgba, mask=rgba.getchannel("A"))
                 pixels[i] = np.asarray(rgb).ravel()
         pixels /= 255
-        return pl.DataFrame(pixels, schema=columns, orient="row")
+        return pixels
+
+
+@dataclass
+class _ImageTextStep:
+    """每行保留一个像素向量和一段文本，避免把每个像素转成 Python 对象。"""
+
+    image_column: str
+    text_column: str
+
+    @property
+    def settings(self):
+        return {"image_column": self.image_column, "text_column": self.text_column}
+
+    @property
+    def inputs(self):
+        return [self.image_column, self.text_column]
+
+    @property
+    def columns(self):
+        return self.inputs
+
+    def transform(self, frame, port):
+        checks.check_text(frame, self.text_column, port)
+        pixels = _ImageStep(self.image_column).pixels(frame, port)
+        return pl.DataFrame(
+            [pl.Series(self.image_column, pixels), frame[self.text_column]]
+        )
 
 
 def _fit(frame, names, target, settings):
@@ -184,7 +214,9 @@ class Preprocessor:
     """可独立转换新数据的规则，不引用原表、切片或特征矩阵。"""
 
     target: str | list[str]
-    steps: tuple[_Step | _TextStep | _ImageStep, ...] = field(repr=False)
+    steps: tuple[_Step | _TextStep | _ImageStep | _ImageTextStep, ...] = field(
+        repr=False
+    )
     train_rows: int
     task: str
 
@@ -205,7 +237,9 @@ class Prepared:
     train: pl.DataFrame
     valid: pl.DataFrame | None
     target: str | list[str]
-    steps: tuple[_Step | _TextStep | _ImageStep, ...] = field(repr=False)
+    steps: tuple[_Step | _TextStep | _ImageStep | _ImageTextStep, ...] = field(
+        repr=False
+    )
 
     @property
     def prepared(self):
@@ -230,7 +264,7 @@ class Prepared:
             if isinstance(step, _Step):
                 current = prepare(current, target=self.target, **step.settings)
             else:
-                current = _prepare_column(current, None, self.target, step)
+                current = _prepare_columns(current, None, self.target, step)
         current.other = other
         if other is not None:
             current.valid = current.transform(other)
@@ -238,16 +272,23 @@ class Prepared:
 
 
 def prepare_text(data, other=None, *, target, text_column) -> Prepared:
-    return _prepare_column(data, other, target, _TextStep(text_column))
+    return _prepare_columns(data, other, target, _TextStep(text_column))
 
 
 def prepare_images(data, other=None, *, target, image_column) -> Prepared:
-    return _prepare_column(data, other, target, _ImageStep(image_column))
+    return _prepare_columns(data, other, target, _ImageStep(image_column))
 
 
-def _prepare_column(data, other, target, step):
-    modality = "image" if isinstance(step, _ImageStep) else "text"
-    target = checks.single_input_target(data, target, step.inputs[0], modality)
+def prepare_image_text(
+    data, other=None, *, target, image_column, text_column
+) -> Prepared:
+    return _prepare_columns(
+        data, other, target, _ImageTextStep(image_column, text_column)
+    )
+
+
+def _prepare_columns(data, other, target, step):
+    target = checks.input_target(data, target, step.settings)
     return Prepared(
         data,
         other,

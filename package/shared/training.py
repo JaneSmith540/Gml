@@ -11,7 +11,14 @@ from .ml.registry import ALIASES, TASK_DEFAULTS, models_for
 from .ml.tasks import MULTI_TARGET_TASKS, TRAINING_TASKS
 from .model_options import ModelDefinition
 from .validation import predictions
-from .preprocessing import Prepared, Preprocessor, prepare, prepare_images, prepare_text
+from .preprocessing import (
+    Prepared,
+    Preprocessor,
+    prepare,
+    prepare_images,
+    prepare_text,
+    prepare_image_text,
+)
 from .tasks import task_for
 
 
@@ -114,11 +121,11 @@ class TrainingResult:
 def _checked_spec(name, task, y, *, requested_task, provider=None, refit=False):
     # 首次训练核对手选任务。重训时各折可能缺少某类，按该折实际类别检查模型能力。
     target_task = checks.check_classes(y, task, None if refit else requested_task)
-    modality = "tabular"
+    modalities = ("tabular",)
     if requested_task in TASK_DEFAULTS:
-        modality = TASK_DEFAULTS[requested_task]["modality"]
+        modalities = TASK_DEFAULTS[requested_task]["modalities"]
         target_task = requested_task
-    spec = models_for((modality,)).get(name)
+    spec = models_for(modalities).get(name)
     checks.check_algorithm(name, spec, task, target_task, provider=provider)
     # 一个模型可用于多种任务，只在本次训练中切换执行方式。
     return spec if spec.task == task else replace(spec, task=task)
@@ -160,9 +167,18 @@ def train(
             if other is None:
                 other = data.other
             data, target = data.data, data.target
-    if preset and preset["modality"] == "text":
+    modalities = frozenset(preset["modalities"]) if preset else frozenset()
+    if modalities == {"image", "text"}:
+        prepared = prepare_image_text(
+            data,
+            other,
+            target=target,
+            image_column=image_column,
+            text_column=text_column,
+        )
+    elif modalities == {"text"}:
         prepared = prepare_text(data, other, target=target, text_column=text_column)
-    elif preset and preset["modality"] == "image":
+    elif modalities == {"image"}:
         prepared = prepare_images(data, other, target=target, image_column=image_column)
     elif task == "forecasting":
         target = target or getattr(data, "target", "") or "target"

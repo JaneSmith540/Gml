@@ -183,60 +183,67 @@ def _check_zip_entry(info):
         )
 
 
-def check_image_label_file(labels):
-    if len(labels) != 1 or labels[0].file_size > 4 * 1024**2:
+def check_image_csv(filename, infos):
+    if len(infos) != 1 or infos[0].file_size > 4 * 1024**2:
         raise GmlError(
-            "INVALID_IMAGE_LABEL_FILE",
-            "请在 ZIP 根目录只放一份 labels.csv，大小不超过 4 MiB。",
+            "INVALID_IMAGE_TEXT_FILE"
+            if filename == "texts.csv"
+            else "INVALID_IMAGE_LABEL_FILE",
+            f"请在 ZIP 根目录只放一份 {filename}，大小不超过 4 MiB。",
             field="file",
         )
-    _check_zip_entry(labels[0])
+    _check_zip_entry(infos[0])
 
 
-def image_targets(stream, names):
-    """核对 ZIP 中的图片和数值标签是否一一对应，保留文件名的前导零。"""
+def image_values(stream, names, filename, column):
+    """按 ZIP 内的相对路径核对每张图片的数值标签或文本。"""
+    code = "INVALID_IMAGE_TEXTS" if filename == "texts.csv" else "INVALID_IMAGE_TARGETS"
 
     def invalid(message):
-        raise GmlError(
-            "INVALID_IMAGE_TARGETS", f"请检查 labels.csv。{message}", field="file"
-        )
+        raise GmlError(code, f"请检查 {filename}。{message}", field="file")
 
     missing = set(names)
     if len(missing) != len(names):
         invalid("ZIP 中存在同名图片，请为每张图片使用不同的文件名。")
-    targets = {}
+    values = {}
     try:
         with TextIOWrapper(stream, encoding="utf-8-sig", newline="") as text:
             rows = csv.reader(text, strict=True)
-            if next(rows, None) != ["文件名", "目标值"]:
-                invalid("首行应为「文件名,目标值」。")
+            if next(rows, None) != ["文件名", column]:
+                invalid(f"首行应为「文件名,{column}」。")
             for row in rows:
                 if not row:
                     continue
                 if len(row) != 2:
-                    invalid(f"第 {rows.line_num} 行应包含一个文件名和一个数值。")
+                    invalid(
+                        f"第 {rows.line_num} 行应包含「文件名」和「{column}」两列。"
+                    )
                 name, value = row
-                if name in targets:
+                if name in values:
                     invalid(f"「{name}」重复出现，请只保留一行。")
                 if name not in missing:
-                    invalid(f"ZIP 中找不到「{name}」，请核对文件名和扩展名。")
-                try:
-                    number = float(value)
-                except ValueError:
-                    number = float("nan")
-                if not isfinite(number):
-                    invalid(f"「{name}」的目标值必须是有限数值。")
-                targets[name] = number
+                    invalid(f"ZIP 中找不到「{name}」，请核对相对路径和扩展名。")
+                if column == "文本":
+                    if not value.strip():
+                        invalid(f"「{name}」的文本不能为空，请填写图片对应的文本。")
+                else:
+                    try:
+                        value = float(value)
+                    except ValueError:
+                        value = float("nan")
+                    if not isfinite(value):
+                        invalid(f"「{name}」的目标值必须是有限数值。")
+                values[name] = value
                 missing.remove(name)
     except (UnicodeError, csv.Error) as exc:
         raise GmlError(
-            "INVALID_IMAGE_TARGETS",
-            "请将 labels.csv 保存为 UTF-8 编码的 CSV 文件。",
+            code,
+            f"请将 {filename} 保存为 UTF-8 编码的 CSV 文件。",
             field="file",
         ) from exc
     if missing:
-        invalid(f"缺少「{min(missing)}」的目标值，请为每张图片填写一行。")
-    return targets
+        invalid(f"缺少「{min(missing)}」的{column}，请为每张图片填写一行。")
+    return values
 
 
 def text_column_names(text_columns, suffix: str) -> list[str]:

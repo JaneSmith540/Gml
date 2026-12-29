@@ -112,8 +112,8 @@ test('文本分类只使用文本模型，接入模型定义后仍可选择文�
   }
   const all = algorithmOptions(catalog[define.type].params.algorithm, 'auto', true)
   const search = query => searchAlgorithms(all.options, query, algorithm.optionLabels, all.estimators, algorithm.searchCatalog)
-  assert.deepEqual(search('文本 sklearn TF-IDF'), [name, 'TfidfRidge'])
-  assert.deepEqual(search('文本 分类'), [name])
+  assert.deepEqual(search('文本 sklearn TF-IDF'), [name, 'TfidfRidge', 'PixelTfidfLogisticRegression'])
+  assert.deepEqual(search('文本 分类'), [name, 'PixelTfidfLogisticRegression'])
   assert.deepEqual(search('文本 回归'), ['TfidfRidge'])
   const linked = modelContext({ ...block, inputs: { definition: 'define' } }, piece)
   assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['target', 'task', 'text_column', 'oof_folds'])
@@ -147,9 +147,25 @@ test('图像分类只显示图像模型，接入模型定义后仍可选图片�
   assert.equal(taskConflict(algorithm, 'TfidfLogisticRegression', task), '文本分类')
   const all = algorithmOptions(catalog[define.type].params.algorithm, 'auto', true)
   assert.deepEqual(searchAlgorithms(all.options, '图像 分类',
-    algorithm.optionLabels, all.estimators, algorithm.searchCatalog), [name])
+    algorithm.optionLabels, all.estimators, algorithm.searchCatalog), [name, 'PixelTfidfLogisticRegression'])
   const linked = modelContext({ ...block, inputs: { definition: 'define' } }, piece)
   assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['target', 'task', 'image_column', 'oof_folds'])
+})
+
+test('图文联合分类同时使用图片列和文本列，单模态任务不能选图文模型', () => {
+  const piece = catalog[fit.type]
+  const { algorithm } = piece.params
+  const name = 'PixelTfidfLogisticRegression'
+  const task = 'image_text_classification'
+  const block = { ...fit, params: { task, target: '类别', image_column: '图片', text_column: '文本' } }
+  assert.equal(modelContext(block, piece).algorithm, name)
+  assert.deepEqual(algorithmOptions(algorithm, task).options, [name])
+  for (const other of ['auto', 'classification', 'image_classification', 'text_classification']) {
+    assert.equal(taskConflict(algorithm, name, other), '图文联合分类')
+    assert.ok(!algorithmOptions(algorithm, other).options.includes(name))
+  }
+  const linked = modelContext({ ...block, inputs: { definition: 'define' } }, piece)
+  assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['target', 'task', 'text_column', 'image_column', 'oof_folds'])
 })
 
 test('图像回归复用图片列，只显示适用的回归算法和参数', () => {

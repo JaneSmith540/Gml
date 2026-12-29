@@ -103,6 +103,50 @@ class FileTests(unittest.TestCase):
             archive.writestr("新图.jpeg", b"new")
         self.assertEqual(self.read(path.name).columns, ["文件名", "图片"])
 
+    def test_image_zip_aligns_text_by_relative_path(self):
+        path = self.root / "图文.zip"
+        with ZipFile(path, "w", ZIP_DEFLATED) as archive:
+            archive.writestr("包/01.png", b"bag")
+            archive.writestr("鞋/01.png", b"shoe")
+            archive.writestr(
+                "texts.csv",
+                '\ufeff文件名,文本\n鞋/01.png,"防水,透气"\n包/01.png,单肩\n',
+            )
+        with path.open("rb") as stream, patch.object(ZipFile, "open") as opened:
+            self.assertEqual(image_columns(stream), ["文件名", "图片", "类别", "文本"])
+            opened.assert_not_called()
+        self.assertEqual(
+            self.read(path.name).rows(),
+            [
+                ("包/01.png", b"bag", "包", "单肩"),
+                ("鞋/01.png", b"shoe", "鞋", "防水,透气"),
+            ],
+        )
+        with ZipFile(path, "w") as archive:
+            archive.writestr("新图.jpeg", b"new")
+            archive.writestr("texts.csv", "文件名,文本\n新图.jpeg,双肩\n")
+        table = self.read(path.name)
+        self.assertEqual(table.columns, ["文件名", "图片", "文本"])
+        self.assertEqual(table.row(0), ("新图.jpeg", b"new", "双肩"))
+
+    def test_image_zip_rejects_invalid_texts(self):
+        path = self.root / "图文.zip"
+        for csv, reason in (
+            ("文件名,描述", "文件名,文本"),
+            ("文件名,文本\n", "缺少"),
+            ("文件名,文本\n鞋/a.png,防水\n鞋/a.png,透气", "重复"),
+            ("文件名,文本\na.png,防水", "相对路径"),
+            ("文件名,文本\n鞋/a.png,  ", "不能为空"),
+        ):
+            with ZipFile(path, "w") as archive:
+                archive.writestr("鞋/a.png", b"a")
+                archive.writestr("texts.csv", csv)
+            with (
+                self.subTest(csv=csv),
+                self.assertRaisesRegex(GmlError, f"texts.csv.*{reason}"),
+            ):
+                self.read(path.name)
+
     def test_image_zip_aligns_numeric_targets_by_file_name(self):
         path = self.root / "训练.zip"
         with ZipFile(path, "w", ZIP_DEFLATED) as archive:
@@ -149,12 +193,19 @@ class FileTests(unittest.TestCase):
             pass
         large = ZipInfo("a.jpg")
         large.file_size = 16 * 1024**2 + 1
+        large_text = ZipInfo("texts.csv")
+        large_text.file_size = 4 * 1024**2 + 1
         for entries, code in (
             ([], "NO_IMAGES"),
             ([ZipInfo("../外部.png")], "INVALID_IMAGE_NAME"),
             ([ZipInfo("a.png"), ZipInfo("猫/b.jpg")], "MIXED_IMAGE_LABELS"),
             ([large], "IMAGE_TOO_LARGE"),
             ([large] * 8, "IMAGES_TOO_LARGE"),
+            ([ZipInfo("a.png"), large_text], "INVALID_IMAGE_TEXT_FILE"),
+            (
+                [ZipInfo("a.png"), ZipInfo("texts.csv"), ZipInfo("TEXTS.CSV")],
+                "INVALID_IMAGE_TEXT_FILE",
+            ),
         ):
             with (
                 self.subTest(code=code),

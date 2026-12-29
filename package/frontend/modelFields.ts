@@ -39,10 +39,15 @@ export function shortcutModel(catalog: ModelCatalog, algorithm: string, task: st
   return catalog.shortcuts?.[executionFor(catalog, task)]?.[algorithm]
 }
 
+// 按完整的模态组合匹配，忽略登记顺序。图文模型不能只接收图片或文本。
+export function inputKey({ modalities }: { modalities: string[] }) {
+  return [...modalities].sort().join('+')
+}
+
 // 自动判断只用于表格学习。其他模态由用户选定任务后启用。
 function supports(catalog: ModelCatalog, model: Estimator, task: string) {
-  const modality = catalog.searchCatalog?.taskDefaults?.[task]?.modality ?? 'tabular'
-  return model.modalities.length === 1 && model.modalities[0] === modality &&
+  const preset = catalog.searchCatalog?.taskDefaults?.[task]
+  return inputKey(model) === (preset ? inputKey(preset) : 'tabular') &&
     (task === 'auto' || model.task === task || model.tasks.includes(task))
 }
 
@@ -103,8 +108,8 @@ export function modelContext(block: Block, piece: Piece) {
   const forecast = train && task === 'forecasting'
   const model = field?.estimators?.[algorithm]
   function visible(name: string) {
-    if (train && name === 'text_column') return preset?.modality === 'text'
-    if (train && name === 'image_column') return preset?.modality === 'image'
+    if (train && name === 'text_column') return !!preset?.modalities.includes('text')
+    if (train && name === 'image_column') return !!preset?.modalities.includes('image')
     if (train && ['time_column', 'series_column', 'covariate_column', 'horizon'].includes(name)) return forecast
     if (train && name === 'exclude' && preset) return false
     if (forecast && name === 'oof_folds') return false

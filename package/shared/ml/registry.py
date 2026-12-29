@@ -30,14 +30,21 @@ ALIASES = {
 
 # 这些任务直接读取原始列。画布和训练共用默认算法和输入模态。
 TASK_DEFAULTS = {
-    "forecasting": {"modality": "time_series", "algorithm": "NaiveForecaster"},
-    "text_classification": {"modality": "text", "algorithm": "TfidfLogisticRegression"},
-    "text_regression": {"modality": "text", "algorithm": "TfidfRidge"},
+    "forecasting": {"modalities": ("time_series",), "algorithm": "NaiveForecaster"},
+    "text_classification": {
+        "modalities": ("text",),
+        "algorithm": "TfidfLogisticRegression",
+    },
+    "text_regression": {"modalities": ("text",), "algorithm": "TfidfRidge"},
     "image_classification": {
-        "modality": "image",
+        "modalities": ("image",),
         "algorithm": "PixelLogisticRegression",
     },
-    "image_regression": {"modality": "image", "algorithm": "PixelRidge"},
+    "image_regression": {"modalities": ("image",), "algorithm": "PixelRidge"},
+    "image_text_classification": {
+        "modalities": ("image", "text"),
+        "algorithm": "PixelTfidfLogisticRegression",
+    },
 }
 
 # 仅登记受信任的发现函数，加载本模块时不会导入第三方模型库。
@@ -54,7 +61,12 @@ def models_for(
     return _matching({frozenset(modalities)}, task)
 
 
-_SKLEARN_INPUTS = {frozenset({"tabular"}), frozenset({"text"}), frozenset({"image"})}
+_SKLEARN_INPUTS = {
+    frozenset({"tabular"}),
+    frozenset({"text"}),
+    frozenset({"image"}),
+    frozenset({"image", "text"}),
+}
 
 
 def training_models(*, include_tabular=True):
@@ -85,7 +97,10 @@ def _matching(inputs, task):
 def search_catalog():
     """只导出筛选所需的名称。可用的任务和模态由各模型的声明决定。"""
     return {
-        "taskDefaults": {task: spec.copy() for task, spec in TASK_DEFAULTS.items()},
+        "taskDefaults": {
+            task: {**spec, "modalities": list(spec["modalities"])}
+            for task, spec in TASK_DEFAULTS.items()
+        },
         "modalities": MODALITIES.copy(),
         "learningModes": LEARNING_MODES.copy(),
         "providers": {key: label for key, (label, _) in PROVIDERS.items()},
