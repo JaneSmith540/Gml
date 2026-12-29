@@ -63,6 +63,42 @@ class SklearnProviderTests(unittest.TestCase):
                 self.assertEqual(table.shape, (4, 4))
                 self.assertEqual(table.labels, tuple(prep.target))
 
+    def test_multitask_regressors_require_multiple_targets_and_refit(self):
+        import polars as pl
+
+        from package.shared._error import GmlError
+        from package.shared.ml.registry import models_for
+        from package.shared.training import train
+
+        rows = pl.DataFrame(
+            {"特征": range(30), "甲": range(10, 40), "乙": range(60, 90)}
+        )
+        multiple = models_for(("tabular",), task="multioutput")
+        single = models_for(("tabular",), task="regression")
+        for name in (
+            "MultiTaskElasticNet",
+            "MultiTaskElasticNetCV",
+            "MultiTaskLasso",
+            "MultiTaskLassoCV",
+        ):
+            with self.subTest(algorithm=name):
+                self.assertNotIn(name, single)
+                self.assertEqual(multiple[name].tasks, ("multioutput",))
+                params = {"cv": 2} if name.endswith("CV") else {"alpha": 0.1}
+                run = train(
+                    rows,
+                    target=["乙", "甲"],
+                    task="multioutput",
+                    algorithm=name,
+                    kwargs=params,
+                    oof_folds=3,
+                )
+                self.assertEqual(run.predictions.labels, ("乙", "甲"))
+                self.assertEqual(run.predictions["折号"].n_unique(), 3)
+                self.assertTrue(run.predictions["预测_甲"].is_finite().all())
+                with self.assertRaisesRegex(GmlError, "不适用"):
+                    train(rows, task="regression", target="甲", algorithm=name)
+
     def test_quantile_refit_clones_each_level_and_keeps_its_parameters(self):
         import numpy as np
         import polars as pl
