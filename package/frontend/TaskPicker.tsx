@@ -109,6 +109,9 @@ export function TaskPicker({ id, scenes, value, save, label, help, options, opti
       {(value === 'text_classification' || value === 'text_regression') && <small>
         目标列请选择{value === 'text_regression' ? '数值列' : '类别列'}。训练只读取原表中的一列文本，预测时请提供同名文本列。
       </small>}
+      {value === 'image_classification' && <small>
+        用「读取本地表格」打开图片 ZIP。将「图片列」设为「图片」，将「目标列」设为「类别」。
+      </small>}
       {!known && <small role="alert">暂未支持此任务，请重新选择。</small>}
     </div>
     {!!metrics?.length && <div className="field task-metrics">

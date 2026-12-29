@@ -1,4 +1,4 @@
-"""按需发现表格和文本任务的 sklearn 模型，提供画布搜索用的名称和类别。"""
+"""按需发现表格、文本和图像任务的 sklearn 模型，提供画布搜索用的名称和类别。"""
 
 from dataclasses import dataclass, replace
 from functools import cache
@@ -278,7 +278,7 @@ def estimators() -> dict[str, ModelSpec]:
 
 @cache
 def training_estimators() -> dict[str, ModelSpec]:
-    """文本模型共用字符特征提取步骤，原有表格模型的输入要求不变。"""
+    """按模态登记模型，原有表格模型的输入要求不变。"""
     models = estimators().copy()
     models["TfidfLogisticRegression"] = replace(
         models["LogisticRegression"],
@@ -299,5 +299,13 @@ def training_estimators() -> dict[str, ModelSpec]:
         tasks=("text_regression",),
         # 文本特征是稀疏矩阵，让岭回归自动选择兼容的求解器。
         parameters=models["Ridge"].parameters - {"solver"},
+    )
+    models["PixelLogisticRegression"] = replace(
+        models["LogisticRegression"],
+        label="彩色像素 + 逻辑回归",
+        aliases=("像素", "图片分类", "图像分类"),
+        group="图像分类",
+        modalities=("image",),
+        tasks=("image_classification",),
     )
     return models

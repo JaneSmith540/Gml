@@ -73,6 +73,26 @@ class TaskPickerTests(CanvasCase):
         expect(column).to_have_count(0)
         expect(algorithm).to_contain_text("线性模型")
 
+    def test_image_classification_uses_its_own_column_and_model(self):
+        page = self.page
+        self.node("fit").click()
+        page.get_by_label("学习场景", exact=True).click()
+        self.click("多模态学习")
+        self.click("分类")
+        expect(page.get_by_role("dialog", name="学习场景与任务")).to_contain_text(
+            "暂未支持"
+        )
+        self.click("图像分类")
+        self.click("选用图像分类")
+        column = page.get_by_label("图片列", exact=True)
+        expect(column).to_be_enabled()
+        expect(page.get_by_label("文本列", exact=True)).to_have_count(0)
+        expect(page.get_by_label("算法", exact=True)).to_contain_text("彩色像素")
+        expect(page.locator(".task-metrics")).to_contain_text("准确率")
+        page.get_by_label("预测任务", exact=True).select_option("text_classification")
+        expect(column).to_have_count(0)
+        expect(page.get_by_label("文本列", exact=True)).to_be_enabled()
+
     def test_forecast_uses_raw_columns_and_restores_tabular_defaults(self):
         page = self.page
         self.node("fit").click()

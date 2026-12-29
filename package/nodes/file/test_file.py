@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 import polars as pl
 from polars.testing import assert_frame_equal
@@ -12,7 +13,7 @@ from polars.testing import assert_frame_equal
 from package.shared._error import GmlError
 
 from .definition import SPEC, TYPE
-from .execute import read_table
+from .execute import image_columns, read_table
 from .preview import preview, summary
 
 
@@ -79,6 +80,54 @@ class FileTests(unittest.TestCase):
                 assert_frame_equal(self.read(name), frame)
                 with self.assertRaisesRegex(ValueError, "CSV.*TSV"):
                     self.read(name, text_columns="编号")
+
+    def test_image_zip_uses_parent_labels_and_does_not_extract(self):
+        path = self.root / "图片.ZIP"
+        with ZipFile(path, "w", ZIP_DEFLATED) as archive:
+            archive.writestr("训练/猫/b.JPG", b"cat")
+            archive.writestr("训练/狗/a.png", b"dog")
+            archive.writestr("说明.txt", b"")
+            archive.writestr("__MACOSX/猫/abc.jpg", b"")
+            archive.writestr("训练/.隐藏/a.png", b"")
+        with path.open("rb") as stream, patch.object(ZipFile, "open") as opened:
+            self.assertEqual(image_columns(stream), ["文件名", "图片", "类别"])
+            opened.assert_not_called()
+        table = self.read(path.name)
+        self.assertEqual(table["图片"].dtype, pl.Binary)
+        self.assertEqual(
+            table.rows(),
+            [("训练/狗/a.png", b"dog", "狗"), ("训练/猫/b.JPG", b"cat", "猫")],
+        )
+        self.assertEqual(list(self.root.iterdir()), [path])
+        with ZipFile(path, "w") as archive:
+            archive.writestr("新图.jpeg", b"new")
+        self.assertEqual(self.read(path.name).columns, ["文件名", "图片"])
+
+    def test_image_zip_checks_paths_layout_and_sizes_before_reading(self):
+        path = self.root / "图片.zip"
+        path.write_bytes(b"broken")
+        with self.assertRaisesRegex(GmlError, "图片 ZIP"):
+            self.read(path.name)
+        with ZipFile(path, "w"):
+            pass
+        large = ZipInfo("a.jpg")
+        large.file_size = 16 * 1024**2 + 1
+        for entries, code in (
+            ([], "NO_IMAGES"),
+            ([ZipInfo("../外部.png")], "INVALID_IMAGE_NAME"),
+            ([ZipInfo("a.png"), ZipInfo("猫/b.jpg")], "MIXED_IMAGE_LABELS"),
+            ([large], "IMAGE_TOO_LARGE"),
+            ([large] * 8, "IMAGES_TOO_LARGE"),
+        ):
+            with (
+                self.subTest(code=code),
+                patch.object(ZipFile, "infolist", return_value=entries),
+                self.assertRaises(GmlError) as error,
+            ):
+                self.read(path.name)
+            self.assertEqual(
+                (error.exception.code, error.exception.field), (code, "file")
+            )
 
     def test_invalid_text_columns(self):
         (self.root / "数据.csv").write_text("编号,金额\n0007,8\n", encoding="utf-8")

@@ -2,6 +2,8 @@
 
 from contextlib import contextmanager
 from pathlib import Path, PureWindowsPath
+from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
+import zlib
 
 from polars.exceptions import PolarsError
 
@@ -43,10 +45,10 @@ def check_basename(file: str, *, field: str) -> None:
 
 def check_table_name(file: str) -> None:
     check_basename(file, field="file")
-    if Path(file).suffix.lower() not in {".csv", ".tsv", ".parquet", ".jsonl"}:
+    if Path(file).suffix.lower() not in {".csv", ".tsv", ".parquet", ".jsonl", ".zip"}:
         raise GmlError(
             "UNSUPPORTED_FILE_TYPE",
-            "无法从文件名识别表格格式。请选择 CSV、TSV、Parquet 或 JSONL 文件。",
+            "无法从文件名识别表格格式。请选择 CSV、TSV、Parquet、JSONL 文件或图片 ZIP。",
             field="file",
         )
 
@@ -114,6 +116,64 @@ def open_table(directory, file: str):
             f"无法解析表格「{file}」。请核对文件格式和列类型，文本文件请使用 UTF-8 编码。",
             field="file",
         ) from exc
+
+
+@contextmanager
+def open_image_zip(stream):
+    try:
+        with ZipFile(stream) as archive:
+            yield archive
+    except GmlError:
+        raise
+    except (BadZipFile, EOFError, OSError, RuntimeError, ValueError, zlib.error) as exc:
+        raise GmlError(
+            "INVALID_IMAGE_ZIP",
+            "无法读取图片 ZIP。请检查压缩包是否完整，或重新打包。",
+            field="file",
+        ) from exc
+
+
+def check_images(entries):
+    if not entries:
+        raise GmlError(
+            "NO_IMAGES",
+            "ZIP 中没有找到 JPEG 或 PNG 图片。请检查文件格式。",
+            field="file",
+        )
+    if (
+        len(entries) > 10000
+        or sum(info.file_size for _, info in entries) > 128 * 1024**2
+    ):
+        raise GmlError(
+            "IMAGES_TOO_LARGE",
+            "请分批读取，每批最多 10000 张图片，解压后合计不超过 128 MiB。",
+            field="file",
+        )
+    if len({bool(path.parent.name) for path, _ in entries}) > 1:
+        raise GmlError(
+            "MIXED_IMAGE_LABELS",
+            "请把图片全部按类别分文件夹，或全部放在 ZIP 根目录。",
+            field="file",
+        )
+    for path, info in entries:
+        if path.is_absolute() or PureWindowsPath(path).drive or ".." in path.parts:
+            raise GmlError(
+                "INVALID_IMAGE_NAME",
+                "请使用 ZIP 内的相对路径，不能包含上级目录。",
+                field="file",
+            )
+        if info.file_size > 16 * 1024**2:
+            raise GmlError(
+                "IMAGE_TOO_LARGE",
+                f"「{path}」超过 16 MiB，请缩小图片后再试。",
+                field="file",
+            )
+        if info.compress_type not in (ZIP_STORED, ZIP_DEFLATED) or info.flag_bits & 1:
+            raise GmlError(
+                "UNSUPPORTED_IMAGE_ZIP",
+                "请使用不加密的 ZIP，压缩方式选择存储或 Deflate。",
+                field="file",
+            )
 
 
 def text_column_names(text_columns, suffix: str) -> list[str]:

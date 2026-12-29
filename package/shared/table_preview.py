@@ -19,6 +19,8 @@ def display_value(value):
         return str(value)
     if value is None or isinstance(value, (int, float)):
         return value
+    if isinstance(value, bytes):
+        return f"二进制数据（{len(value):,} 字节）"
     text = str(value)
     return text if len(text) <= 2048 else text[:2047] + "…"
 

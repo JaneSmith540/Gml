@@ -142,9 +142,11 @@ class CanvasTests(CanvasCase):
         dialog = page.get_by_role("dialog", name="选择算法")
         inputs = dialog.get_by_label("数据模态")
         expect(inputs).to_have_value("tabular")
-        expect(inputs.get_by_role("option", name="图像（暂未支持）")).to_be_disabled()
+        expect(inputs.get_by_role("option", name="图像（请切换任务）")).to_be_disabled()
         search = dialog.get_by_label("搜索算法")
         choices = dialog.get_by_role("listbox").get_by_role("option")
+        search.fill("图像")
+        expect(dialog.get_by_role("status")).to_contain_text("选用「图像分类」")
         search.fill("表格 scikit-learn rf")
         expect(choices).to_have_count(2)
         for task in ("二分类", "多分类"):

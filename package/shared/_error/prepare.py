@@ -1,6 +1,7 @@
 """检查特征设置，标出输入表、列名和无法执行的处理步骤。"""
 
 from contextlib import contextmanager
+from io import BytesIO
 
 import polars as pl
 
@@ -106,17 +107,63 @@ def _target_column(data, target, previous):
     return target
 
 
-def text_target(data, target, text_column):
+def single_input_target(data, target, column, modality):
     target = _target_column(data, target, None)
-    if not isinstance(text_column, str) or not text_column or text_column not in data:
+    label = "图片" if modality == "image" else "文本"
+    field = f"{modality}_column"
+    if not isinstance(column, str) or not column or column not in data:
         raise GmlError(
-            "INVALID_TEXT_COLUMN", "请从训练表中选择一列文本。", field="text_column"
+            f"INVALID_{modality.upper()}_COLUMN",
+            f"请从训练表中选择一列{label}。",
+            field=field,
         )
-    if text_column == target:
+    if column == target:
         raise GmlError(
-            "TEXT_IS_TARGET", "文本列和目标列必须不同。", field="text_column"
+            f"{modality.upper()}_IS_TARGET", f"{label}列和目标列必须不同。", field=field
         )
     return target
+
+
+def check_images(frame, name, port):
+    _check_columns(frame, [name], port)
+    if frame[name].dtype != pl.Binary:
+        raise GmlError(
+            "INVALID_IMAGE_COLUMN",
+            f"「{name}」需要保存 JPEG 或 PNG 图片内容。请读取图片 ZIP 并选择「图片」列。",
+            port=port,
+        )
+
+
+@contextmanager
+def open_image(value, name, row, port):
+    """只从本行字节读取，在解码像素前限制尺寸。"""
+    from PIL import Image
+
+    try:
+        if not value or len(value) > 16 * 1024**2:
+            raise ValueError
+        with Image.open(BytesIO(value), formats=("JPEG", "PNG")) as image:
+            if image.width * image.height > 16_000_000:
+                raise GmlError(
+                    "IMAGE_TOO_MANY_PIXELS",
+                    f"「{name}」第 {row} 行的图片超过 1600 万像素，请缩小后再试。",
+                    port=port,
+                )
+            yield image
+    except GmlError:
+        raise
+    except (
+        Image.DecompressionBombError,
+        OSError,
+        ValueError,
+        SyntaxError,
+        OverflowError,
+    ) as exc:
+        raise GmlError(
+            "INVALID_IMAGE",
+            f"无法读取「{name}」第 {row} 行的图片。请使用不超过 16 MiB 的有效 JPEG 或 PNG 文件。",
+            port=port,
+        ) from exc
 
 
 def check_text(frame, name, port):
@@ -159,7 +206,7 @@ def feature_names(data, target, exclude, previous):
     return target, names
 
 
-def check_frame(frame, names, port):
+def _check_columns(frame, names, port):
     if not isinstance(frame, pl.DataFrame):
         raise GmlError("EXPECTED_TABLE", "请接入需要处理的数据表。", port=port)
     missing = [name for name in names if name not in frame]
@@ -170,6 +217,10 @@ def check_frame(frame, names, port):
             port=port,
             details={"missing": missing},
         )
+
+
+def check_frame(frame, names, port):
+    _check_columns(frame, names, port)
     for name in names:
         dtype = frame[name].dtype
         if dtype.is_nested() or dtype in (pl.Object, pl.Binary):

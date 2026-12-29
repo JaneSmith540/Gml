@@ -32,6 +32,7 @@ class TaskCatalogTests(unittest.TestCase):
                 "forecasting",
                 "text_classification",
                 "text_regression",
+                "image_classification",
             ],
         )
         self.assertEqual(list(field["optionLabels"]), field["options"])
@@ -89,6 +90,7 @@ class TaskCatalogTests(unittest.TestCase):
                 ("time_series", "forecasting"),
                 ("multimodal", "text_classification"),
                 ("multimodal", "text_regression"),
+                ("multimodal", "image_classification"),
             },
         )
         for (scene, key), item in tasks.items():
