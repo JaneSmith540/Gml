@@ -1,0 +1,115 @@
+"""逐个运行已登记的算法，检查输入边界、输出含义和行号。"""
+
+from importlib.util import find_spec
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+import unittest
+
+import polars as pl
+
+from package.nodes.catalog import bind
+from package.runtime import steps as ml
+from package.runtime.bundle import build_bundle
+from package.runtime.python_view import generate_python, parse_python
+from package.shared._error import GmlError
+from package.shared.rows import take_rows
+
+from .definition import TYPE
+from .registry import OPERATIONS, TASKS
+
+
+@unittest.skipUnless(find_spec("sklearn"), "需要安装 sklearn")
+class OperationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import numpy as np
+
+        rng = np.random.default_rng(42)
+        y = np.repeat([0, 1], 24)
+        cls.data = pl.DataFrame(
+            {
+                "a": rng.uniform(1, 2, len(y)) + 3 * y,
+                "b": rng.uniform(1, 3, len(y)),
+                "c": rng.uniform(1, 4, len(y)),
+                "d": rng.uniform(1, 5, len(y)),
+                "target": y,
+            }
+        )
+
+    def test_declared_methods_run_on_real_data(self):
+        spec, execute = bind(TYPE)
+        self.assertIs(ml.sklearn_operation, execute)
+        self.assertEqual(ml.NAMES[TYPE], "sklearn_operation")
+        self.assertEqual(set(TASKS), {op["task"] for op in OPERATIONS.values()})
+        self.assertEqual(spec["params"]["method"]["options"], list(OPERATIONS))
+        for method, op in OPERATIONS.items():
+            with self.subTest(method=method):
+                result = execute(self.data, method=method)
+                self.assertIsInstance(result, pl.DataFrame)
+                self.assertTrue(result.height and result.width)
+
+    def test_python_and_bundle(self):
+        graph = {
+            "schemaVersion": 1,
+            "nodes": {
+                "raw": {
+                    "type": "dataset.File@1",
+                    "params": {"file": "0123456789ab-表.csv"},
+                },
+                "group": {
+                    "type": TYPE,
+                    "inputs": {"data": "raw"},
+                    "params": {"method": "KMeans", "kwargs": {"n_clusters": 3}},
+                },
+            },
+        }
+        source = generate_python(graph)
+        self.assertIn("ml.sklearn_operation(", source)
+        self.assertEqual(
+            parse_python(source)["nodes"]["group"]["params"]["kwargs"],
+            {"n_clusters": 3},
+        )
+        with TemporaryDirectory() as folder:
+            output = build_bundle(graph, Path(folder))
+            with ZipFile(Path(folder) / output["file"]) as archive:
+                self.assertIn("package/nodes/operation/registry.py", archive.namelist())
+                self.assertIn(b"scikit-learn", archive.read("requirements.txt"))
+
+    def test_clustering_and_outliers(self):
+        result = ml.sklearn_operation(self.data, kwargs={"n_clusters": 3})
+        self.assertEqual(result["簇编号"].n_unique(), 3)
+        self.assertNotIn("簇编号", self.data)
+        for name in ("IsolationForest", "LocalOutlierFactor"):
+            outliers = ml.sklearn_operation(self.data, method=name)
+            self.assertTrue(outliers["是否异常"].equals(outliers["异常分数"] > 0))
+
+    def test_targets_and_source_rows(self):
+        part = take_rows(self.data, [0, 4, 7, 10], columns=self.data.columns)
+        result = ml.sklearn_operation(part, method="NearestNeighbors")
+        self.assertEqual(set(result["原行号"]), {1, 5, 8, 11})
+        self.assertFalse((result["原行号"] == result["近邻行号"]).any())
+        part.target = "b"
+        matrix = ml.sklearn_operation(
+            part, method="EmpiricalCovariance", exclude="target,c"
+        )
+        self.assertEqual(matrix.columns, ["特征", "a", "d"])
+        matrix = ml.sklearn_operation(self.data, method="OAS")
+        self.assertEqual(matrix.width, self.data.width)
+
+    def test_rejects_unknown_classes_unsafe_params_and_large_graphs(self):
+        for arguments in (
+            {"method": "os.system"},
+            {"kwargs": {"init": print}},
+            {"kwargs": {"typo": 1}},
+            {"kwargs": {"n_clusters": 0}},
+            {"method": "AgglomerativeClustering", "kwargs": {"memory": "cache"}},
+        ):
+            with self.subTest(arguments=arguments), self.assertRaises(GmlError):
+                ml.sklearn_operation(self.data, **arguments)
+        with self.assertRaisesRegex(GmlError, "2000 万"):
+            ml.sklearn_operation(
+                pl.DataFrame({"x": range(5000)}), method="RadiusNeighborsTransformer"
+            )
+        with self.assertRaisesRegex(GmlError, "同名列"):
+            ml.sklearn_operation(self.data.rename({"a": "簇编号"}))

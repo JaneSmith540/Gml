@@ -26,6 +26,8 @@ from .merge import definition as merge
 from .merge.execute import merge_columns
 from .mirror.definition import MIRROR_KINDS, SPECS
 from .mirror.execute import read_object
+from .operation import definition as operation
+from .operation.execute import sklearn_operation
 from .predict import definition as predict
 from .predict.execute import predict_table
 from .prepare import definition as prepare
@@ -52,6 +54,7 @@ def _builtins(directory=None, output_directory=None):
             (export, partial(export_table, output_directory=output_directory)),
             (sample, first_rows),
             (profile, profile_table),
+            (operation, sklearn_operation),
             (formula, expression),
             (select, select_columns),
             (similarity, text_similarity),
@@ -77,6 +80,8 @@ def specifications():
     has_sklearn = find_spec("sklearn") is not None
     fit = train.with_estimators(include_tabular=has_sklearn)
     for key, (spec, _) in _builtins().items():
+        if key == operation.TYPE and not has_sklearn:
+            continue
         if key == train.TYPE:
             spec = fit
         elif key == define.TYPE:
