@@ -23,7 +23,7 @@ from package.shared._error.preview import (
 from package.shared.folds import FoldSource
 from package.shared.model_options import ModelDefinition
 from package.shared.preprocessing import Prepared, Preprocessor
-from package.shared.rows import changed_columns, take_rows
+from package.shared.rows import changed_columns, copy_prediction_metadata, take_rows
 from package.shared.training import Fitted, TrainingResult
 
 
@@ -32,6 +32,8 @@ def _table(key, label, page):
 
 
 def _stat(label, value):
+    if isinstance(value, list):
+        value = "、".join(value)
     return {"label": label, "value": table_preview.display_value(value)}
 
 
@@ -70,7 +72,9 @@ def _fold_view(value, fold):
     if isinstance(value, Report):
         total = _fold_count(value.folds)
     elif isinstance(value, pl.DataFrame) and (
-        "预测值" in value or getattr(value, "quantiles", ())
+        "预测值" in value
+        or getattr(value, "quantiles", ())
+        or getattr(value, "labels", ())
     ):
         total = _fold_count(value)
     if not total:
@@ -88,8 +92,7 @@ def _fold_view(value, fold):
                 part.row_ids = value.row_ids.filter(selected)
             part.target = getattr(value, "target", "")
             part.task = getattr(value, "task", "auto")
-            if levels := getattr(value, "quantiles", ()):
-                part.quantiles = levels
+            copy_prediction_metadata(value, part)
             value = part
     return value, {"fold": fold, "folds": total, "allowAllFolds": True}
 

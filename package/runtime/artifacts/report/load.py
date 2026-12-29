@@ -6,8 +6,9 @@ import polars as pl
 
 from package.nodes.evaluate.execute import Report
 from package.shared._error.artifacts import loading, require_loaded
+from package.shared._error.prepare import check_labels
 from package.shared.ml.metrics import metric_keys
-from package.shared.ml.tasks import normalize_quantiles
+from package.shared.ml.tasks import normalize_quantiles, task_label
 
 from ..storage import read_json
 
@@ -27,12 +28,16 @@ def load_report(folder) -> Report:
             folds = pl.read_csv(root / "fold_scores.csv", glob=False)
         require_loaded(folds.height == count, "评估结果")
         task = metadata["task"]
-        levels = ()
+        levels = labels = ()
         if task == "quantile":
             levels = normalize_quantiles(metadata["quantiles"], field="folder")
+        if task == "multilabel":
+            check_labels(metadata["labels"], field="folder")
+            labels = tuple(metadata["labels"])
+        if levels or labels:
             keys = set(metric_keys(task, levels))
             require_loaded(
                 keys == metrics.keys() and (not count or keys.issubset(folds.columns)),
-                "分位数评估指标",
+                f"{task_label(task)}评估指标",
             )
-        return Report(task, metrics, folds, levels)
+        return Report(task, metrics, folds, levels, labels)

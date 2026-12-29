@@ -28,12 +28,53 @@ def check_options(numeric, categorical, standardize, minmax):
             )
 
 
+def valid_labels(labels):
+    return (
+        isinstance(labels, (tuple, list))
+        and len(labels) >= 2
+        and all(isinstance(name, str) and name.strip() for name in labels)
+        and len(set(labels)) == len(labels)
+    )
+
+
+def check_labels(labels, *, field="target"):
+    if not valid_labels(labels):
+        raise GmlError(
+            "INVALID_LABEL_COLUMNS", "请选择至少两个不同的目标列。", field=field
+        )
+
+
+def check_indicators(frame, labels, *, port="data"):
+    """多标签允许全零行。某一折也可能只有一种取值。"""
+    for name in labels:
+        col = frame[name]
+        if col.null_count() or not (
+            col.dtype == pl.Boolean
+            or (col.dtype.is_numeric() and ((col == 0) | (col == 1)).all())
+        ):
+            raise GmlError(
+                "INVALID_LABEL_VALUES",
+                f"「{name}」只能包含 0 和 1 或布尔值，不能有缺失值。",
+                port=port,
+            )
+
+
 def feature_names(data, target, exclude, previous):
     if not isinstance(data, pl.DataFrame) or not data.height:
         raise GmlError(
             "EXPECTED_TABLE", "请接入有数据行的表格或已处理的特征。", port="data"
         )
-    if not isinstance(target, str) or (target and target not in data.columns):
+    if isinstance(target, list):
+        check_labels(target)
+        target = target.copy()
+        missing = [name for name in target if name not in data]
+        if missing:
+            raise GmlError(
+                "INVALID_TARGET_COLUMN",
+                f"第一张表中找不到目标列「{'」、「'.join(missing)}」。",
+                field="target",
+            )
+    elif not isinstance(target, str) or (target and target not in data.columns):
         raise GmlError(
             "INVALID_TARGET_COLUMN", "请从第一张表中选择目标列。", field="target"
         )
@@ -61,7 +102,8 @@ def feature_names(data, target, exclude, previous):
             field="exclude",
             details={"missing": missing},
         )
-    names = [name for name in available if name not in ignored and name != target]
+    ignored.update(target if isinstance(target, list) else [target])
+    names = [name for name in available if name not in ignored]
     if not names:
         raise GmlError(
             "NO_FEATURES", "除目标列和忽略的列外，请至少保留一列特征。", field="exclude"

@@ -7,7 +7,11 @@ import polars as pl
 from package.shared._error import evaluate as checks
 from package.shared._error.node import importing_sklearn
 from package.shared.ml.metrics import METRICS, metric_keys
-from package.shared.ml.tasks import quantile_column
+from package.shared.ml.tasks import (
+    actual_label_column,
+    predicted_label_column,
+    quantile_column,
+)
 from package.shared.tasks import task_for
 
 
@@ -17,6 +21,7 @@ class Report:
     metrics: dict[str, float | None]
     folds: pl.DataFrame
     quantiles: tuple[float, ...] = ()
+    labels: tuple[str, ...] = ()
 
 
 def _classification(y, p, metrics):
@@ -29,6 +34,18 @@ def _classification(y, p, metrics):
         "precision_macro": float(precision),
         "recall_macro": float(recall),
         "f1_macro": float(f1),
+    }
+
+
+def _multilabel(frame, actuals, predictions, metrics):
+    # 按标签名配对。即使某一折全是 0，也保留每个标签的权重。
+    y = frame[actuals].cast(pl.UInt8).to_numpy()
+    p = frame[predictions].cast(pl.UInt8).to_numpy()
+    return {
+        "subset_accuracy": float(metrics.accuracy_score(y, p)),
+        "hamming_loss": float(metrics.hamming_loss(y, p)),
+        "f1_micro": float(metrics.f1_score(y, p, average="micro", zero_division=0)),
+        "f1_macro": float(metrics.f1_score(y, p, average="macro", zero_division=0)),
     }
 
 
@@ -68,9 +85,17 @@ def evaluate_table(
     if task == "auto":
         task = getattr(data, "task", "") or "auto"
     levels = checks.evaluation_quantiles(data, predicted) if task == "quantile" else ()
-    predictions = [quantile_column(q) for q in levels] if levels else [predicted]
-    checks.check_table(data, actual, predictions, quantile=bool(levels))
-    task = task_for(data[actual], task)
+    labels = ()
+    if task == "multilabel":
+        labels = checks.evaluation_labels(data, actual, predicted)
+        actuals = [actual_label_column(label) for label in labels]
+        predictions = [predicted_label_column(label) for label in labels]
+    else:
+        actuals = [actual]
+        predictions = [quantile_column(q) for q in levels] if levels else [predicted]
+    checks.check_table(data, actuals, predictions, task=task)
+    if not labels:
+        task = task_for(data[actual], task)
     keys = metric_keys(task)
     score_keys = [key for key in METRICS if key in keys]
     with importing_sklearn():
@@ -80,6 +105,8 @@ def evaluate_table(
         with checks.scoring(task):
             if levels:
                 values = _quantile(frame, actual, levels, metrics)
+            elif labels:
+                values = _multilabel(frame, actuals, predictions, metrics)
             else:
                 scores = _SCORERS[task](frame[actual], frame[predicted], metrics)
                 values = {key: scores[key] for key in score_keys}
@@ -89,10 +116,10 @@ def evaluate_table(
     overall = score(data)
     folds = pl.DataFrame()
     if "折号" in data.columns:
-        columns = list(dict.fromkeys(["折号", actual, *predictions]))
+        columns = list(dict.fromkeys(["折号", *actuals, *predictions]))
         rows = [
             {"折号": part["折号"][0], "行数": part.height, **score(part)}
             for part in data[columns].partition_by("折号")
         ]
         folds = pl.DataFrame(rows, infer_schema_length=None).sort("折号")
-    return Report(task, overall, folds, levels)
+    return Report(task, overall, folds, levels, labels)

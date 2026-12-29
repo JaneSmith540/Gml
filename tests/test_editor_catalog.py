@@ -54,7 +54,7 @@ class EditorCatalogTests(unittest.TestCase):
         catalog = field["searchCatalog"]
         self.assertEqual(catalog["providers"][forest["provider"]], "scikit-learn")
         self.assertEqual(forest["modalities"], ["tabular"])
-        self.assertEqual(forest["tasks"], ["binary", "multiclass"])
+        self.assertEqual(forest["tasks"], ["binary", "multiclass", "multilabel"])
         self.assertIsNone(catalog["execution"]["forecasting"])
         quantile = models["QuantileRegressor"]
         self.assertEqual(quantile["tasks"], ["regression", "quantile"])

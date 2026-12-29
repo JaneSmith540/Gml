@@ -8,12 +8,14 @@ from .tasks import EXECUTION_LABELS, LEARNING_MODES, TASKS
 
 # 保留已有工作流中随任务选择模型的三个名称。
 LINEAR_ITERATIONS = sklearn.LINEAR_ITERATIONS
+_CLASSIFIERS = {
+    "linear": "LogisticRegression",
+    "tree": "DecisionTreeClassifier",
+    "forest": "RandomForestClassifier",
+}
 ALIASES = {
-    "classification": {
-        "linear": "LogisticRegression",
-        "tree": "DecisionTreeClassifier",
-        "forest": "RandomForestClassifier",
-    },
+    "classification": _CLASSIFIERS,
+    "multilabel": _CLASSIFIERS.copy(),
     "quantile": {"linear": "QuantileRegressor"},
     "regression": {
         "linear": "LinearRegression",

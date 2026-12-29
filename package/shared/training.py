@@ -64,7 +64,7 @@ class TrainingResult:
     def refit(self, data, other):
         """重新拟合每个处理步骤和模型，保留参数，丢弃已学到的状态。"""
         prepared = self.prepared.refit(data, other)
-        y = checks.check_labels(prepared)
+        y = checks.check_labels(prepared, self.task)
         spec = _checked_spec(self.model_id, self.task, y, provider=self.provider)
         with checks.fitting(self.model_id):
             model = spec.execution.refit(self.model, prepared.train, y)
@@ -105,12 +105,13 @@ def train(
         prepared = data
     else:
         prepared = prepare(data, target=target, exclude=exclude)
-    y = checks.check_labels(prepared)
+    y = checks.check_labels(prepared, task)
     requested_task = task
     task = TRAINING_TASKS.get(task, task)
-    if task == "auto" and getattr(prepared.data, "target", "") == prepared.target:
-        task = getattr(prepared.data, "task", "auto")
-    task = task_for(y, task)
+    if task != "multilabel":
+        if task == "auto" and getattr(prepared.data, "target", "") == prepared.target:
+            task = getattr(prepared.data, "task", "auto")
+        task = task_for(y, task)
     # 快捷名称只在首次训练时解析一次。逐折训练始终使用同一个注册项。
     with using_definition(definition):
         model_id = checks.resolve_algorithm(algorithm, task, ALIASES)

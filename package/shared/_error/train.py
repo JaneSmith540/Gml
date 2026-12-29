@@ -2,9 +2,12 @@
 
 from contextlib import contextmanager
 
+import polars as pl
+
 from ..ml.tasks import EXECUTION_LABELS, TASKS, TRAINING_TASKS, task_label
 from .base import GmlError
 from .parameters import check_integer
+from .prepare import check_indicators, check_labels as check_label_columns
 
 
 # 只开放已明确输入条件的模型。算法目录和运行错误共用同一份说明。
@@ -43,7 +46,7 @@ def check_options(algorithm, seed, max_depth, task, target, kwargs):
     check_integer("seed", seed, "随机种子", 0, 2**32 - 1)
     check_integer("max_depth", max_depth, "树的最大深度", 1)
     _check_training_task(task)
-    if not isinstance(target, str):
+    if not isinstance(target, (str, list)):
         raise GmlError("INVALID_TARGET_COLUMN", "请填写要预测的列名。", field="target")
     if not isinstance(kwargs, dict) or not all(
         isinstance(name, str) for name in kwargs
@@ -86,7 +89,7 @@ def check_algorithm(name, spec, task, target_task, *, provider=None):
 
 
 def check_prepared(prepared, target, exclude):
-    if target and target != prepared.target:
+    if target != "" and target != prepared.target:
         raise GmlError(
             "TARGET_CHANGED",
             "请在「处理特征」中选择相同的目标列，避免把答案当作输入。",
@@ -100,7 +103,18 @@ def check_prepared(prepared, target, exclude):
         )
 
 
-def check_labels(prepared):
+def check_labels(prepared, task):
+    if task == "multilabel":
+        check_label_columns(prepared.target)
+        check_indicators(prepared.data, prepared.target)
+        # 布尔列和数值列可以混选，拟合时统一成二值矩阵。
+        return prepared.data[prepared.target].cast(pl.UInt8)
+    if isinstance(prepared.target, list):
+        raise GmlError(
+            "MULTIPLE_TARGETS",
+            "已选择多个目标列。请将「预测任务」设为「多标签分类」，或只选一列。",
+            field="task",
+        )
     if not prepared.target:
         raise GmlError(
             "MISSING_TARGET", "请指定要预测的目标列，例如「销量」。", field="target"

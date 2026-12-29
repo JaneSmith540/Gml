@@ -3,7 +3,9 @@ import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 import { addPiece } from './selection.ts'
 import { caption, starter, title } from './starter.ts'
-import { algorithmOptions, modelContext, modelFields, parseNumbers, taskConflict } from './modelFields.ts'
+import { searchAlgorithms } from './algorithmSearch.ts'
+import { evaluationLabels, targetContext, targetNames, targetValue } from './targets.ts'
+import { algorithmOptions, modelContext, modelFields, parseNumbers, shortcutModel, taskConflict } from './modelFields.ts'
 import { quantileColumns, quantileWarning } from './quantiles.ts'
 import { connect, disconnect, links, parseWorkflow, removeBlocks } from './workflow.ts'
 
@@ -77,7 +79,8 @@ test('切换细分任务沿用分类参数，切到不兼容的任务后保留�
   assert.equal(taskConflict(field, params.algorithm, params.task), '分类')
   assert.ok(visible('algorithm') && visible('oof_folds'))
   for (const name of ['seed', 'max_depth', 'kwargs']) assert.ok(!visible(name))
-  for (const task of ['binary', 'multiclass']) {
+  for (const task of ['binary', 'multiclass', 'multilabel']) {
+    assert.equal(shortcutModel(field, 'linear', task), 'LogisticRegression')
     assert.deepEqual(modelFields(field, 'linear', task), linear)
     assert.equal(taskConflict(field, params.algorithm, task), undefined)
     const restored = modelContext({ ...fit, params: { ...params, task } }, piece)
@@ -87,6 +90,42 @@ test('切换细分任务沿用分类参数，切到不兼容的任务后保留�
   assert.deepEqual(params, { ...define.params, task: 'regression' })
 })
 
+test('多标签分类只列出支持的模型，单标签分类不会混入多标签任务词', () => {
+  const { algorithm, task } = catalog[fit.type].params
+  assert.ok(task.options.includes('multilabel'))
+  const { options, estimators } = algorithmOptions(algorithm, 'multilabel')
+  for (const name of ['linear', 'tree', 'forest', 'LogisticRegression', 'RandomForestClassifier']) {
+    assert.ok(options.includes(name))
+  }
+  assert.ok(!options.includes('KNeighborsClassifier'))
+  assert.equal(taskConflict(algorithm, 'KNeighborsClassifier', 'multilabel'), '二分类、多分类')
+  assert.deepEqual(estimators.RandomForestClassifier.tasks, ['multilabel'])
+  const single = algorithmOptions(algorithm, 'classification')
+  assert.deepEqual(single.estimators.RandomForestClassifier.tasks, ['binary', 'multiclass'])
+  const find = (field, query) => searchAlgorithms(field.options, query, algorithm.optionLabels, field.estimators, algorithm.searchCatalog)
+  assert.deepEqual(find(algorithm, 'sklearn 多标签分类 rf'), ['RandomForestClassifier'])
+  assert.deepEqual(find({ options, estimators }, 'multilabel lr'), ['LogisticRegression'])
+  assert.deepEqual(find(single, '多标签分类'), [])
+})
+
+test('多个目标沿用原始列名和顺序，自动评估只读取明确的多标签输出', () => {
+  const labels = ['图书,杂志', '游戏']
+  assert.equal(targetValue([]), '')
+  assert.equal(targetValue([labels[0]]), labels[0])
+  assert.deepEqual(targetNames(labels[0]), [labels[0]])
+  const graph = starter('sklearn')
+  graph.nodes.prep.params = { target: targetValue(labels) }
+  graph.nodes.fit.params = { task: 'multilabel' }
+  const restored = parse(graph)
+  assert.deepEqual(targetContext(restored, 'fit'), { upstream: 'prep', inherited: labels })
+  assert.deepEqual(evaluationLabels(restored, 'report'), labels)
+  const columns = ['实际_图书,杂志', '预测_图书,杂志']
+  assert.equal(evaluationLabels(restored, 'report', { columns }), undefined)
+  assert.deepEqual(evaluationLabels(restored, 'report', { columns, labels }), labels)
+  restored.nodes.report.params = { task: 'classification' }
+  assert.equal(evaluationLabels(restored, 'report', { columns, labels }), undefined)
+})
+
 test('分位数回归支持线性模型和单独定义的模型，切换任务不替换不兼容的树模型', () => {
   const { algorithm, task } = catalog[fit.type].params
   assert.ok(task.options.includes('quantile'))
@@ -94,7 +133,7 @@ test('分位数回归支持线性模型和单独定义的模型，切换任务�
   assert.ok(options.includes('linear') && options.includes('QuantileRegressor'))
   for (const name of ['tree', 'forest']) {
     assert.ok(!options.includes(name))
-    assert.equal(taskConflict(algorithm, name, 'quantile'), '分类、回归')
+    assert.equal(taskConflict(algorithm, name, 'quantile'), '分类、多标签分类、回归')
     assert.deepEqual(modelFields(algorithm, name, 'quantile'), {})
   }
   const field = modelFields(algorithm, 'linear', 'quantile').quantile

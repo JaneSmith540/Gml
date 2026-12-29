@@ -27,7 +27,8 @@ def _categories(frame, fill):
 
 def _feature_names(numbers, categories, levels, target):
     names = numbers.copy()
-    used = {target, *numbers}
+    used = set(numbers)
+    used.update(target if isinstance(target, list) else [target])
     for key, values in zip(categories, levels, strict=True):
         for value in values:
             base = name = f"{key}={value}"
@@ -116,7 +117,7 @@ def _fit(frame, names, target, settings):
 class Preprocessor:
     """可独立转换新数据的规则，不引用原表、切片或特征矩阵。"""
 
-    target: str
+    target: str | list[str]
     steps: tuple[_Step, ...] = field(repr=False)
     train_rows: int
     task: str
@@ -137,7 +138,7 @@ class Prepared:
     other: pl.DataFrame | None
     train: pl.DataFrame
     valid: pl.DataFrame | None
-    target: str
+    target: str | list[str]
     steps: tuple[_Step, ...] = field(repr=False)
 
     @property

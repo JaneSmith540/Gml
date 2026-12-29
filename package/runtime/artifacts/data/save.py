@@ -5,6 +5,7 @@ from pathlib import Path
 import polars as pl
 
 from package.shared._error.artifacts import check_table
+from package.shared._error.prepare import check_labels
 from package.shared.ml.tasks import normalize_quantiles
 
 from ..storage import store
@@ -30,6 +31,9 @@ def save_data(data: pl.DataFrame, *, directory) -> Path:
             metadata["quantiles"] = normalize_quantiles(
                 getattr(data, "quantiles", None), field="value"
             )
+        if metadata["task"] == "multilabel":
+            check_labels(getattr(data, "labels", None), field="value")
+            metadata["labels"] = data.labels
         return metadata
 
     return store(directory, "Table", write)

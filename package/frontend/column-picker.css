@@ -15,7 +15,12 @@
 .column-options small { padding: 6px }
 
 .column-select { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px }
-.column-select input, .column-select small { grid-column: 1 / -1 }
+.column-select input:not(:disabled), .column-select small { grid-column: 1 / -1 }
+.column-select > button { grid-column: 2; grid-row: 1 }
+.column-select :is(output, textarea) { min-width: 0; overflow-wrap: anywhere }
+.column-select > output { align-self: center; color: var(--secondary); font-size: 13px }
+.column-select:has(.column-multi[open]) { align-items: start }
+.column-select:not(:has(> button)) > .column-multi { grid-column: 1 / -1 }
 .column-multi summary { cursor: pointer; background: var(--base); padding: 7px 9px; border: 1px solid var(--line);
   border-radius: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .column-multi[open] summary { margin-bottom: 5px }
