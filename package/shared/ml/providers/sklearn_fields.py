@@ -1,6 +1,7 @@
 """根据本机 sklearn 的默认值和可识别的约束生成参数控件。"""
 
 from functools import cache
+from inspect import Parameter, signature
 from numbers import Integral, Real
 
 from package.shared._error.sklearn import json_default
@@ -8,6 +9,9 @@ from package.shared._error.sklearn import json_default
 
 def _numbers(rules):
     # sklearn 对样本数、特征数等参数同时接受整数个数和浮点比例。
+    # 表单以整数填写折数，即使同一参数还接受单次留出的比例。
+    if "cv_object" in rules:
+        return {"number": "int", "min": 2}
     intervals = {}
     for rule in rules:
         kind = getattr(rule, "type", None)
@@ -18,8 +22,6 @@ def _numbers(rules):
         ):
             intervals["int" if kind is Integral else "float"] = rule
     if not intervals:
-        if "cv_object" in rules:
-            return {"number": "int", "min": 2}
         if Integral in rules or Real in rules:
             return {"number": "int" if Integral in rules else "float"}
         return {}
@@ -52,6 +54,11 @@ def _field(name, value, rules):
             options = set(getattr(rule, "options", ())) - set(
                 getattr(rule, "deprecated", ())
             )
+            # 组合模型从头训练，基础模型均能给出概率，但树模型没有决策函数。
+            if name == "cv":
+                options.discard("prefit")
+            if name in {"response_method", "stack_method", "chain_method"}:
+                options -= {"decision_function", "predict_log_proba"}
             # 默认特征可能为负。预计算的矩阵、回调和特殊距离需要额外输入。
             if name == "kernel":
                 options -= {"precomputed", "chi2", "additive_chi2", "polynomial"}
@@ -87,7 +94,14 @@ def parameter_fields(cls):
     """约束是 sklearn 的内部接口。无法识别的参数保留在「额外模型参数」中。"""
     constraints = getattr(cls, "_parameter_constraints", {})
     fields = {}
-    for name, value in cls().get_params(deep=False).items():
+    # 读取构造签名，避免为只接收外部估计器的类创建无效实例。
+    for name, param in signature(cls).parameters.items():
+        value = param.default
+        if value is Parameter.empty:
+            continue
+        # 阈值调优使用多折验证时，必须用全部训练行重新拟合。
+        if name == "refit" and cls.__name__ == "TunedThresholdClassifierCV":
+            continue
         if name in {"random_state", "max_depth", "n_jobs", "n_targets", "scoring"}:
             continue
         rules = constraints.get(name)

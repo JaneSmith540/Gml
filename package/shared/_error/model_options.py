@@ -7,7 +7,7 @@ from ..ml.tasks import normalize_quantiles
 from ..model_options import ModelDefinition
 from .base import GmlError
 from .forecasting import check_forecast_options
-from .train import check_options, check_supported_argument
+from .train import check_base_options, check_options, check_supported_argument
 
 
 def check_definition(value):
@@ -69,6 +69,8 @@ def check_model_options(algorithm, max_depth, seed, kwargs):
                 f"所选算法不支持参数「{key}」或这组参数的组合，请核对参数名。",
                 field=f"kwargs.{key}",
             )
+    if len(candidates) == 1:
+        check_base_options(candidates[0], kwargs)
     if any(spec.task == "forecasting" for spec in candidates):
         check_forecast_options(algorithm, kwargs)
     if "quantile" in kwargs and any("quantile" in spec.tasks for spec in candidates):

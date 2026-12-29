@@ -198,7 +198,7 @@ class ConditionalEstimatorTests(unittest.TestCase):
 
     def test_semi_supervised_models_use_minus_one_only_for_training(self):
         rows = pl.DataFrame({"特征": [0, 1] * 6 + [1], "target": [0, 1] * 6 + [-1]})
-        for name in ("LabelPropagation", "LabelSpreading"):
+        for name in ("LabelPropagation", "LabelSpreading", "SelfTrainingClassifier"):
             with self.subTest(algorithm=name):
                 run = train(rows, algorithm=name, task="binary", oof_folds=3)
                 self.assertEqual(list(run.model.classes_), [0, 1])

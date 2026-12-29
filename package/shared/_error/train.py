@@ -40,18 +40,30 @@ DIMENSION_REQUIREMENTS = {
     "OrthogonalMatchingPursuit": "用于多目标回归时，处理后至少需要两列特征。",
     "PLSRegression": "成分数 n_components 不能超过训练行数和处理后的特征数。",
 }
-SEMI_SUPERVISED = {"LabelPropagation", "LabelSpreading"}
+SEMI_SUPERVISED = {"LabelPropagation", "LabelSpreading", "SelfTrainingClassifier"}
 TARGET_REQUIREMENTS = {
     **dict.fromkeys(
         SEMI_SUPERVISED, "用数字 -1 表示未标注行。已标注的行至少要有两个类别。"
     ),
+    "ClassifierChain": "每折训练时，每个标签列都要同时包含 0 和 1。",
+    "MultiOutputClassifier": "使用逻辑回归时，每折训练的每个标签列都要同时包含 0 和 1。",
+    "FixedThresholdClassifier": "只支持二分类。可以用 threshold 指定判定阈值。",
+    "TunedThresholdClassifierCV": "只支持二分类。每个类别应有足够的样本进行内部交叉验证。",
     "GammaRegressor": "目标列中的值必须都大于 0。",
     "PoissonRegressor": "目标列中的值必须非负，且至少有一个正数。",
 }
 
 # 这几项需要另一个估计器或特殊对象，不能由参数表单提供。
 UNSUPPORTED_ARGUMENTS = frozenset(
-    {"estimator", "regressor", "transformer", "solver_options"}
+    {
+        "estimator",
+        "estimators",
+        "base_estimator",
+        "final_estimator",
+        "regressor",
+        "transformer",
+        "solver_options",
+    }
 )
 
 
@@ -259,6 +271,17 @@ def check_dimensions(model, x, y):
 
 def check_target_range(model, y):
     name = type(model).__name__
+    if name == "ClassifierChain" or (
+        name == "MultiOutputClassifier"
+        and type(model.estimator).__name__ == "LogisticRegression"
+    ):
+        for column in y:
+            if column.n_unique() < 2:
+                raise GmlError(
+                    "ONLY_ONE_CLASS",
+                    f"标签「{column.name}」只有一种取值。{TARGET_REQUIREMENTS[name]}请调整划分或更换算法。",
+                    port="data",
+                )
     if name == "GammaRegressor" and y.min() <= 0:
         code = "NON_POSITIVE_TARGET"
     elif name == "PoissonRegressor" and (y.min() < 0 or y.max() <= 0):
@@ -286,6 +309,21 @@ def check_single_quantile(value):
         )
 
 
+def check_base_options(spec, kwargs):
+    if spec.provider != "sklearn":
+        return
+    for key in ("base_model", "second_model"):
+        if key not in kwargs:
+            continue
+        choices = spec.execution.fields(spec)[key]["choices"]
+        if not isinstance(kwargs[key], str) or kwargs[key] not in choices:
+            raise GmlError(
+                "INVALID_BASE_MODEL",
+                f"「{spec.label}」的基础模型只能选择{'、'.join(choices)}。",
+                field=f"kwargs.{key}",
+            )
+
+
 def check_kwargs(spec, kwargs):
     for key in kwargs:
         check_supported_argument(key)
@@ -295,6 +333,7 @@ def check_kwargs(spec, kwargs):
                 f"「{spec.label}」不支持参数「{key}」。请核对参数名。",
                 field=f"kwargs.{key}",
             )
+    check_base_options(spec, kwargs)
 
 
 @contextmanager

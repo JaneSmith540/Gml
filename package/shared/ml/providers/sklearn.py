@@ -8,6 +8,7 @@ from ..._error import train as checks
 from ..._error.node import importing_sklearn
 from ..specs import ModelSpec
 from ..tasks import normalize_quantiles
+from .sklearn_composite import base_arguments, base_fields
 from .sklearn_fields import parameter_fields
 
 LINEAR_ITERATIONS = 1000
@@ -45,7 +46,7 @@ class SklearnExecution:
     """把表格训练的公共选项转换成 sklearn 的构造参数。"""
 
     def fields(self, spec):
-        fields = parameter_fields(spec.cls)
+        fields = {**base_fields(spec.cls.__name__), **parameter_fields(spec.cls)}
         defaults = _DEFAULTS.get(spec.cls.__name__, {})
         return {
             key: {**value, "default": defaults.get(key, value["default"])}
@@ -62,6 +63,8 @@ class SklearnExecution:
         if algorithm == "linear" and spec.task in ("classification", "multilabel"):
             options["max_iter"] = LINEAR_ITERATIONS
         checks.check_kwargs(spec, kwargs)
+        kwargs = kwargs.copy()
+        options.update(base_arguments(spec.cls.__name__, kwargs, seed=seed))
         model = spec.cls(**options)
         if spec.task == "quantile":
             levels = normalize_quantiles(kwargs.get("quantile", model.quantile))
@@ -162,14 +165,8 @@ _MULTILABEL_TREES = {
     "ExtraTreesClassifier",
 }
 
-# 这些模型的构造签名允许省略参数，实际使用时还需要额外配置。
-_SKIP = {
-    "ClassifierChain",
-    "RegressorChain",
-    "SelfTrainingClassifier",  # 需要基模型
-    "PassiveAggressiveClassifier",
-    "PassiveAggressiveRegressor",  # 1.8 已弃用
-}
+# sklearn 1.8 已弃用。
+_DEPRECATED = {"PassiveAggressiveClassifier", "PassiveAggressiveRegressor"}
 
 _GROUPS = {
     "calibration": "概率校准",
@@ -183,6 +180,9 @@ _GROUPS = {
     "semi_supervised": "半监督学习",
     "kernel_ridge": "核方法",
     "linear_model": "线性模型",
+    "model_selection": "分类阈值",
+    "multiclass": "多分类策略",
+    "multioutput": "多输出模型",
     "naive_bayes": "朴素贝叶斯",
     "neighbors": "最近邻",
     "neural_network": "神经网络",
@@ -200,12 +200,14 @@ _NAMES = {
     "Calibrated": ("概率校准", []),
     "CCA": ("典型相关分析", []),
     "CategoricalNB": ("类别朴素贝叶斯", ["分类朴素贝叶斯"]),
+    "ClassifierChain": ("分类器链", ["多标签分类链"]),
     "ComplementNB": ("补集朴素贝叶斯", ["cnb"]),
     "DecisionTree": ("决策树", ["dt"]),
     "Dummy": ("基准", []),
     "ElasticNet": ("弹性网络", ["enet"]),
     "ExtraTree": ("极端随机树", []),
     "ExtraTrees": ("极端随机树集成", ["et", "极端随机森林"]),
+    "FixedThreshold": ("固定阈值", []),
     "Gamma": ("伽马", []),
     "GaussianNB": ("高斯朴素贝叶斯", ["gnb"]),
     "GaussianProcess": ("高斯过程", ["gp"]),
@@ -227,12 +229,17 @@ _NAMES = {
     "LinearSVR": ("线性支持向量回归", ["svm"]),
     "LogisticRegression": ("逻辑回归", ["lr", "logit"]),
     "MLP": ("多层感知机", ["mlp"]),
+    "MultiOutputClassifier": ("逐标签分类", ["多输出分类"]),
+    "MultiOutputRegressor": ("逐目标回归", ["多输出回归"]),
     "MultiTaskElasticNet": ("多任务弹性网络回归", ["多目标弹性网络"]),
     "MultiTaskLasso": ("多任务套索回归", ["多目标套索"]),
     "MultinomialNB": ("多项式朴素贝叶斯", ["mnb"]),
     "NearestCentroid": ("最近质心分类", []),
     "NuSVC": ("ν 支持向量分类", ["svm"]),
     "NuSVR": ("ν 支持向量回归", ["svm"]),
+    "OneVsOne": ("一对一", ["ovo"]),
+    "OneVsRest": ("一对其余", ["ovr", "一对多"]),
+    "OutputCode": ("纠错输出码", ["ecoc"]),
     "OrthogonalMatchingPursuit": ("正交匹配追踪", ["omp"]),
     "Perceptron": ("感知机", []),
     "PLSCanonical": ("典型偏最小二乘回归", ["pls"]),
@@ -243,13 +250,18 @@ _NAMES = {
     "RadiusNeighbors": ("半径近邻", ["半径邻居"]),
     "RandomForest": ("随机森林", ["rf"]),
     "RANSAC": ("随机采样一致性", []),
+    "RegressorChain": ("回归器链", ["回归链"]),
     "Ridge": ("岭回归", []),
     "RidgeClassifier": ("岭分类", []),
+    "SelfTraining": ("自训练", ["半监督"]),
     "SGD": ("随机梯度下降", ["sgd"]),
+    "Stacking": ("堆叠", ["堆栈"]),
     "SVC": ("支持向量分类", ["svm"]),
     "SVR": ("支持向量回归", ["svm"]),
     "TheilSen": ("泰尔森", []),
     "TransformedTarget": ("目标变换", []),
+    "TunedThreshold": ("调优阈值", ["阈值调优"]),
+    "Voting": ("投票", []),
     "Tweedie": ("特威迪", []),
 }
 
@@ -278,9 +290,15 @@ def estimators() -> dict[str, ModelSpec]:
     kinds = {"classifier": "classification", "regressor": "regression"}
     for name, cls in all_estimators(type_filter=list(kinds)):
         params = signature(cls).parameters
-        if name in _SKIP or any(p.default is Parameter.empty for p in params.values()):
+        if name in _DEPRECATED:
             continue
-        tags = get_tags(cls())
+        bases = base_arguments(name, {})
+        if any(
+            p.default is Parameter.empty and key not in bases
+            for key, p in params.items()
+        ):
+            continue
+        tags = get_tags(cls(**bases))
         # 特征或目标有取值限制时，必须已有对应的运行检查。
         if (
             (tags.input_tags.two_d_array or name == "IsotonicRegression")
@@ -301,7 +319,7 @@ def estimators() -> dict[str, ModelSpec]:
             if task == "classification":
                 multiclass = tags.classifier_tags and tags.classifier_tags.multi_class
                 tasks = ("binary", "multiclass") if multiclass else ("binary",)
-                if name == "LogisticRegression" or (
+                if name in {"LogisticRegression", "OneVsRestClassifier"} or (
                     name in _MULTILABEL_TREES
                     and tags.classifier_tags
                     and tags.classifier_tags.multi_label
@@ -318,7 +336,8 @@ def estimators() -> dict[str, ModelSpec]:
                 cls=cls,
                 execution=_EXECUTION,
                 task=task,
-                parameters=frozenset(params) - checks.UNSUPPORTED_ARGUMENTS,
+                parameters=(frozenset(params) - checks.UNSUPPORTED_ARGUMENTS)
+                | frozenset(base_fields(name)),
                 label=label,
                 aliases=tuple(aliases),
                 group=_GROUPS.get(cls.__module__.split(".")[1], "其他"),
