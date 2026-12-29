@@ -11,7 +11,7 @@ from .ml.registry import ALIASES, TASK_DEFAULTS, models_for
 from .ml.tasks import MULTI_TARGET_TASKS, TRAINING_TASKS
 from .model_options import ModelDefinition
 from .validation import predictions
-from .preprocessing import Prepared, Preprocessor, prepare, prepare_text
+from .preprocessing import Prepared, Preprocessor, prepare, prepare_images, prepare_text
 from .tasks import task_for
 
 
@@ -133,6 +133,7 @@ def train(
     task="auto",
     algorithm=None,
     text_column="",
+    image_column="",
     time_column="",
     series_column="",
     covariate_column="",
@@ -161,6 +162,8 @@ def train(
             data, target = data.data, data.target
     if preset and preset["modality"] == "text":
         prepared = prepare_text(data, other, target=target, text_column=text_column)
+    elif preset and preset["modality"] == "image":
+        prepared = prepare_images(data, other, target=target, image_column=image_column)
     elif task == "forecasting":
         target = target or getattr(data, "target", "") or "target"
         request = ForecastRequest(

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import polars as pl
 
+from package.nodes.file.execute import image_columns
 from package.nodes.select.execute import select_columns
 from package.shared._error.files import open_table
 from package.shared._error.node import require_target
@@ -47,6 +48,8 @@ def _source(kind, params, directory):
                     .collect_schema()
                     .names()
                 )
+            if suffix == ".zip":
+                return image_columns(stream)
             if suffix == ".parquet":
                 return list(pl.read_parquet_schema(stream))
 

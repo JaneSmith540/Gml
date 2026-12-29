@@ -96,6 +96,45 @@ class _TextStep:
         return frame[self.columns]
 
 
+@dataclass
+class _ImageStep:
+    """将不同尺寸的图片统一成 RGB 像素特征，不读取文件名或类别。"""
+
+    image_column: str
+    side: int = 16
+
+    @property
+    def settings(self):
+        return {"image_column": self.image_column}
+
+    @property
+    def inputs(self):
+        return [self.image_column]
+
+    @property
+    def columns(self):
+        return [f"像素_{i}" for i in range(self.side * self.side * 3)]
+
+    def transform(self, frame, port):
+        with importing_sklearn():
+            import numpy as np
+            from PIL import Image, ImageOps
+
+        checks.check_images(frame, self.image_column, port)
+        columns = self.columns
+        checks.check_size(len(columns), frame.height)
+        pixels = np.empty((frame.height, len(columns)), dtype=np.float32)
+        size = (self.side, self.side)
+        for i, value in enumerate(frame[self.image_column]):
+            with checks.open_image(value, self.image_column, i + 1, port) as image:
+                rgba = ImageOps.exif_transpose(image).convert("RGBA").resize(size)
+                rgb = Image.new("RGB", size, "white")
+                rgb.paste(rgba, mask=rgba.getchannel("A"))
+                pixels[i] = np.asarray(rgb).ravel()
+        pixels /= 255
+        return pl.DataFrame(pixels, schema=columns, orient="row")
+
+
 def _fit(frame, names, target, settings):
     with importing_sklearn():
         from sklearn.impute import SimpleImputer
@@ -145,7 +184,7 @@ class Preprocessor:
     """可独立转换新数据的规则，不引用原表、切片或特征矩阵。"""
 
     target: str | list[str]
-    steps: tuple[_Step | _TextStep, ...] = field(repr=False)
+    steps: tuple[_Step | _TextStep | _ImageStep, ...] = field(repr=False)
     train_rows: int
     task: str
 
@@ -166,7 +205,7 @@ class Prepared:
     train: pl.DataFrame
     valid: pl.DataFrame | None
     target: str | list[str]
-    steps: tuple[_Step | _TextStep, ...] = field(repr=False)
+    steps: tuple[_Step | _TextStep | _ImageStep, ...] = field(repr=False)
 
     @property
     def prepared(self):
@@ -188,8 +227,10 @@ class Prepared:
         """在新一折的原始行上重新学习所有步骤。"""
         current = data
         for step in self.steps:
-            fit = prepare_text if isinstance(step, _TextStep) else prepare
-            current = fit(current, target=self.target, **step.settings)
+            if isinstance(step, _Step):
+                current = prepare(current, target=self.target, **step.settings)
+            else:
+                current = _prepare_column(current, None, self.target, step)
         current.other = other
         if other is not None:
             current.valid = current.transform(other)
@@ -197,8 +238,16 @@ class Prepared:
 
 
 def prepare_text(data, other=None, *, target, text_column) -> Prepared:
-    target = checks.text_target(data, target, text_column)
-    step = _TextStep(text_column)
+    return _prepare_column(data, other, target, _TextStep(text_column))
+
+
+def prepare_images(data, other=None, *, target, image_column) -> Prepared:
+    return _prepare_column(data, other, target, _ImageStep(image_column))
+
+
+def _prepare_column(data, other, target, step):
+    modality = "image" if isinstance(step, _ImageStep) else "text"
+    target = checks.single_input_target(data, target, step.inputs[0], modality)
     return Prepared(
         data,
         other,

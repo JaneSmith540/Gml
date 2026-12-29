@@ -1,6 +1,6 @@
 """从运行方指定的数据目录中读取单个文件。"""
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import polars as pl
 
@@ -28,12 +28,49 @@ def _read_delimited(stream, separator: str, columns: dict) -> pl.DataFrame:
     return frame
 
 
+def _read_images(stream, *, schema_only=False):
+    """只在内存中读取图片。列名提示只查看 ZIP 目录。"""
+    with files.open_image_zip(stream) as archive:
+        entries = []
+        for info in archive.infolist():
+            path = PurePosixPath(info.filename.replace("\\", "/"))
+            if info.is_dir() or path.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
+                continue
+            if any(
+                part.startswith(".") and part != ".." or part == "__MACOSX"
+                for part in path.parts
+            ):
+                continue
+            entries.append((path, info))
+        files.check_images(entries)
+        schema = {"文件名": pl.String, "图片": pl.Binary}
+        if entries[0][0].parent.name:
+            schema["类别"] = pl.String
+        if schema_only:
+            return pl.DataFrame(schema=schema)
+
+        rows = []
+        for path, info in sorted(entries, key=lambda pair: str(pair[0])):
+            with archive.open(info) as image:
+                row = [str(path), image.read(info.file_size + 1)]
+            if "类别" in schema:
+                row.append(path.parent.name)
+            rows.append(row)
+        return pl.DataFrame(rows, schema=schema, orient="row")
+
+
+def image_columns(stream):
+    return _read_images(stream, schema_only=True).columns
+
+
 def read_table(*, file="", text_columns="", directory=None) -> pl.DataFrame:
     """CSV 和 TSV 可按列保留前导零和文本形式的空值标记。"""
     with files.open_table(directory, file) as stream:
         suffix = Path(file).suffix.lower()
         names = files.text_column_names(text_columns, suffix)
-        if suffix == ".parquet":
+        if suffix == ".zip":
+            frame = _read_images(stream)
+        elif suffix == ".parquet":
             frame = pl.read_parquet(stream)
         elif suffix == ".jsonl":
             frame = pl.read_ndjson(stream, infer_schema_length=10000)

@@ -104,6 +104,7 @@ export function modelContext(block: Block, piece: Piece) {
   const model = field?.estimators?.[algorithm]
   function visible(name: string) {
     if (train && name === 'text_column') return preset?.modality === 'text'
+    if (train && name === 'image_column') return preset?.modality === 'image'
     if (train && ['time_column', 'series_column', 'covariate_column', 'horizon'].includes(name)) return forecast
     if (train && name === 'exclude' && preset) return false
     if (forecast && name === 'oof_folds') return false

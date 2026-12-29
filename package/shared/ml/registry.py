@@ -33,6 +33,10 @@ TASK_DEFAULTS = {
     "forecasting": {"modality": "time_series", "algorithm": "NaiveForecaster"},
     "text_classification": {"modality": "text", "algorithm": "TfidfLogisticRegression"},
     "text_regression": {"modality": "text", "algorithm": "TfidfRidge"},
+    "image_classification": {
+        "modality": "image",
+        "algorithm": "PixelLogisticRegression",
+    },
 }
 
 # 仅登记受信任的发现函数，加载本模块时不会导入第三方模型库。
@@ -49,7 +53,7 @@ def models_for(
     return _matching({frozenset(modalities)}, task)
 
 
-_SKLEARN_INPUTS = {frozenset({"tabular"}), frozenset({"text"})}
+_SKLEARN_INPUTS = {frozenset({"tabular"}), frozenset({"text"}), frozenset({"image"})}
 
 
 def training_models(*, include_tabular=True):

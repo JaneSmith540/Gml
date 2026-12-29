@@ -3,7 +3,7 @@
 TYPE = "dataset.File@1"
 SPEC = {
     "label": "读取本地表格",
-    "description": "读取数据目录中的一张表，保留原有的列名和行序。",
+    "description": "读取本地表格或图片 ZIP。图片按文件名排序，每张图片占一行。",
     "category": "数据来源",
     "inputs": {},
     "output": "Frame",
@@ -14,7 +14,7 @@ SPEC = {
             "label": "数据文件",
             "kind": "file",
             "default": "",
-            "help": "支持带表头的 UTF-8 CSV、TSV，以及 Parquet 和 JSONL。",
+            "help": "支持带表头的 UTF-8 CSV、TSV，以及 Parquet、JSONL 和图片 ZIP。将 JPEG 或 PNG 按类别分文件夹，预测新图片时可直接放在 ZIP 根目录。",
         },
         "text_columns": {
             "label": "按文本读取的列",

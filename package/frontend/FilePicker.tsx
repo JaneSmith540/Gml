@@ -32,7 +32,7 @@ export function FilePicker({ id, name, save }: Props) {
     }
   }
   return <>
-    <input hidden ref={input} id={id} type="file" accept=".csv,.tsv,.parquet,.jsonl"
+    <input hidden ref={input} id={id} type="file" accept=".csv,.tsv,.parquet,.jsonl,.zip"
       onChange={event => {
         const file = event.target.files?.[0]
         if (file) void choose(file)
@@ -42,6 +42,9 @@ export function FilePicker({ id, name, save }: Props) {
       <FileUp />{busy ? '正在读取文件…' : '选择本机文件'}
     </button>
     {name && <small className="chosen-file" title={name}>{name.replace(/^[0-9a-f]{12}-/, '')}</small>}
+    {(!name || name.toLowerCase().endsWith('.zip')) && <small>
+      图片 ZIP 支持 JPG 和 PNG。训练时按类别分文件夹，文件夹名就是类别。预测时将图片直接放在 ZIP 根目录。
+    </small>}
     {error && <small role="alert">{error}</small>}
     <small>{projectName ? '文件会复制到项目中，重新打开时仍可使用。' : '文件只复制到本机服务。停止服务后需要重新选择。'}</small>
   </>

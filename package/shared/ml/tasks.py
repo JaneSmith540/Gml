@@ -26,6 +26,7 @@ TASKS = {
     "forecasting": TaskSpec("时间序列预测", "forecasting"),
     "text_classification": TaskSpec("文本分类", "classification"),
     "text_regression": TaskSpec("文本回归", "regression"),
+    "image_classification": TaskSpec("图像分类", "classification"),
     "detection": TaskSpec("目标检测"),
     "segmentation": TaskSpec("语义分割"),
     "ner": TaskSpec("命名实体识别"),
@@ -110,6 +111,12 @@ SCENES = {
                 "一列非空文本和一列数值目标，目标值须有限且无缺失",
                 "选择文本列、目标列和回归算法。",
                 "每条文本对应一个预测值。",
+            ),
+            "image_classification": TaskDetails(
+                "根据颜色和轮廓判断图片中的交通标志类别。",
+                "一列 JPEG 或 PNG 图片和一列类别标签，训练集至少有两个类别",
+                "在「读取本地表格」中选择按类别分文件夹的图片 ZIP，指定图片列和目标列。",
+                "每张图片的预测类别和各类别的概率。",
             ),
             "classification": TaskDetails(
                 "根据商品图片和描述判断商品类别。",
@@ -202,7 +209,7 @@ SCENES = {
 TRAINING_SCENES = {
     "tabular": SCENES["tabular"].tasks.keys(),
     "time_series": SCENES["time_series"].tasks.keys(),
-    "multimodal": ("text_classification", "text_regression"),
+    "multimodal": ("text_classification", "text_regression", "image_classification"),
 }
 TRAINING_TASKS = {
     key: TASKS[key].execution
