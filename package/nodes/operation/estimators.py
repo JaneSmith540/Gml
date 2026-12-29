@@ -5,12 +5,18 @@ from inspect import signature
 
 from package.shared._error import operation as checks
 
+from .registry import OPERATIONS
+
 
 @cache
 def _classes():
     from sklearn.utils.discovery import all_estimators
 
-    return dict(all_estimators())
+    return {
+        name: cls
+        for name, cls in all_estimators()
+        if name in OPERATIONS or name in {"LogisticRegression", "Ridge"}
+    }
 
 
 def construct(method, params):
@@ -18,7 +24,16 @@ def construct(method, params):
     fields = signature(cls).parameters
     for name in params:
         checks.require(
-            name in fields and name not in {"memory", "input", "n_jobs"},
+            name in fields
+            and name
+            not in {
+                "memory",
+                "input",
+                "n_jobs",
+                "callback",
+                "force_int_remainder_cols",
+                "dissimilarity",
+            },
             f"{method} 不支持设置参数「{name}」。",
             f"kwargs.{name}",
         )

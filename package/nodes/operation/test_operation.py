@@ -235,6 +235,9 @@ class OperationTests(unittest.TestCase):
             {"method": "os.system"},
             {"kwargs": {"init": print}},
             {"kwargs": {"typo": 1}},
+            {"method": "PCA", "kwargs": {"n_components": 10001}},
+            {"method": "NearestNeighbors", "kwargs": {"n_neighbors": 48}},
+            {"method": "GaussianMixture", "kwargs": {"n_components": 49}},
             {"kwargs": {"n_clusters": 0}},
             {"method": "AgglomerativeClustering", "kwargs": {"memory": "cache"}},
         ):

@@ -4,6 +4,7 @@ import polars as pl
 
 from package.shared._error import operation as checks, prepare
 from package.shared._error.node import importing_sklearn
+from package.shared._error.parameters import check_integer
 from package.shared.rows import changed_columns
 
 from .estimators import construct
@@ -68,8 +69,18 @@ def _analyze(data, target, names, method, task, params, x):
     }:
         prepare.check_size(len(names), len(names), port="data")
     model = construct(method, params)
+    if method in {"GaussianMixture", "BayesianGaussianMixture"}:
+        check_integer(
+            "kwargs.n_components", model.n_components, "成分数", 1, data.height
+        )
+        prepare.check_size(model.n_components, data.height, port="data")
+        if model.covariance_type == "full":
+            prepare.check_size(model.n_components * len(names), len(names), port="data")
     if task == "neighbors":
         if method != "RadiusNeighborsTransformer":
+            check_integer(
+                "kwargs.n_neighbors", model.n_neighbors, "近邻数", 1, data.height - 1
+            )
             prepare.check_size(3 * model.n_neighbors, data.height, port="data")
         return _neighbors(data, model, x, method)
     if task == "covariance":

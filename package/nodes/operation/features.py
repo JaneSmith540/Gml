@@ -97,6 +97,7 @@ def features(data, target, names, method, spec, params, x):
         prepare.check_size(len(params["dictionary"]), rows, port="data")
     count = params.get("n_components")
     if isinstance(count, int):
+        checks.require(count <= 10000, "输出维数不得超过 1 万。", "kwargs.n_components")
         prepare.check_size(count, max(rows, width), port="data")
     model = construct(method, params)
     if method == "PLSSVD":
