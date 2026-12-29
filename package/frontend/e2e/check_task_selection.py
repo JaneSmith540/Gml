@@ -81,9 +81,13 @@ class TaskPickerTests(CanvasCase):
         page.locator(".tuning > summary").click()
         expect(page.get_by_label("周期长度", exact=True)).to_have_value("7")
         enter(page, "周期长度", "3")
+        interval = page.get_by_label("预测区间", exact=True)
+        expect(interval).to_have_value("null")
+        interval.select_option("90%")
         page.reload()
         self.node("define").click()
         expect(page.get_by_label("周期长度", exact=True)).to_have_value("3")
+        expect(interval).to_have_value("90%")
 
     def test_switch_between_classification_tasks_keeps_model_options(self):
         page = self.page

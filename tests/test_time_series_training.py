@@ -10,6 +10,7 @@ import polars as pl
 
 from package.nodes.define.execute import define_model
 from package.nodes.infer.execute import infer_table
+from package.nodes.split.execute import split_table
 from package.runtime.artifacts import load_model, save_model
 from package.runtime.engine import WorkflowSession
 from package.runtime.objects import ObjectStore
@@ -110,6 +111,23 @@ class ForecastTrainingTests(unittest.TestCase):
             with self.assertRaises(GmlError) as error:
                 train(history, covariate_column=name, **self.params)
             self.assertEqual(error.exception.field, "covariate_column")
+
+    @unittest.skipUnless(find_spec("sklearn"), "划分和保存需要 sklearn 可选依赖")
+    def test_interval_refits_on_each_history_and_survives_save(self):
+        # 第一折只有 [10, 10]，第二折只有 [20, 22]。最后两行只用来验证。
+        data = pl.DataFrame({"日": range(1, 7), "量": [10, 10, 20, 22, 0, 1000]})
+        split = split_table(data, method="time_rolling_window", folds=2)
+        definition = define_model(
+            algorithm="NaiveForecaster", kwargs={"interval": "90%"}
+        )
+        result = train(split.first, definition, other=split.second, **self.params)
+        rows = result.predictions
+        self.assertEqual(rows["预测上限_90%"].head(2).to_list(), [10, 10])
+        self.assertAlmostEqual(rows["预测上限_90%"][2], 22 + 2 * 1.644853627)
+        self.assertEqual(rows["原行号"].to_list(), [3, 4, 5, 6])
+        model = load_model(save_model(result.fitted, directory=self.home))
+        future = infer_table(split.second.drop("量"), model)
+        self.assertEqual(future["预测下限_90%"].to_list(), [10, 10])
 
     def test_long_date_series_uses_raw_slices(self):
         # 4500 个日期做独热编码会超过特征表上限。直接验证只需读取两列。

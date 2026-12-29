@@ -10,6 +10,7 @@ from .parameters import check_integer
 
 
 MAX_ROWS = 1_000_000
+INTERVALS = (None, "80%", "90%", "95%")
 _RESERVED = {"原行号", "实际值", "预测值", "折号"}
 
 
@@ -27,6 +28,14 @@ def check_forecast_options(algorithm, kwargs):
             "INVALID_MODEL_OPTIONS", "请将模型参数写成 JSON 对象。", field="kwargs"
         )
     for name, value in kwargs.items():
+        if name == "interval":
+            if value not in INTERVALS:
+                raise GmlError(
+                    "INVALID_FORECAST_INTERVAL",
+                    "预测区间可选 80%、90% 或 95%。不需要时请选择「不指定」。",
+                    field="kwargs.interval",
+                )
+            continue
         if name != "period" or algorithm != "SeasonalNaiveForecaster":
             raise GmlError(
                 "UNKNOWN_MODEL_ARGUMENT",
@@ -181,6 +190,29 @@ def check_history(series, count, period):
             f"{_series(series)}只有 {count} 条记录。请至少提供一个完整周期的历史，或减小季节周期。",
             field="kwargs.period",
         )
+
+
+def check_interval_history(series, count, required):
+    if count < required:
+        raise GmlError(
+            "INSUFFICIENT_INTERVAL_HISTORY",
+            f"{_series(series)}只有 {count} 条记录，估计预测区间至少需要 {required} 条。请补充历史或关闭预测区间。",
+            field="kwargs.interval",
+        )
+
+
+def check_interval_columns(names, time_column, series_column, id_column=""):
+    for field, column in (
+        ("time_column", time_column),
+        ("series_column", series_column),
+        ("id_column", id_column),
+    ):
+        if column in names:
+            raise GmlError(
+                "FORECAST_COLUMN_CONFLICT",
+                f"「{column}」与预测区间列重名。请更换列名。",
+                field=field,
+            )
 
 
 def check_future(series, state, step, horizon, time):

@@ -86,6 +86,9 @@ test('时间序列和表格模型可以一起搜索，训练时只显示当前�
   for (const name of names) {
     assert.equal(taskConflict(algorithm, name, 'auto'), '时间序列预测')
     assert.equal(taskConflict(algorithm, name, 'forecasting'), undefined)
+    assert.deepEqual(modelFields(algorithm, name, 'forecasting').interval, {
+      default: null, choices: [null, '80%', '90%', '95%'],
+    })
   }
   for (const name of ['linear', 'tree', 'forest', 'RandomForestRegressor']) {
     assert.ok(all.options.includes(name) && auto.options.includes(name))
@@ -103,8 +106,8 @@ test('时间序列预测默认采用末值预测，接入模型后仍保留时�
   const inputs = ['target', 'task', 'time_column', 'series_column', 'covariate_column', 'horizon']
   assert.equal(piece.params.covariate_column.default, '')
   assert.ok(!visible(fit).includes('covariate_column'))
-  assert.deepEqual(visible(block), [...inputs, 'algorithm'])
-  const seasonal = { algorithm: 'SeasonalNaiveForecaster', kwargs: { period: 3 } }
+  assert.deepEqual(visible(block), [...inputs, 'algorithm', 'kwargs'])
+  const seasonal = { algorithm: 'SeasonalNaiveForecaster', kwargs: { period: 3, interval: '90%' } }
   const source = { type: define.type, params: seasonal }
   const linked = { ...block, inputs: { definition: 'source' } }
   assert.deepEqual(visible(linked), inputs)
