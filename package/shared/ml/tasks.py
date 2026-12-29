@@ -29,6 +29,7 @@ TASKS = {
     "image_classification": TaskSpec("图像分类", "classification"),
     "image_regression": TaskSpec("图像回归", "regression"),
     "image_text_classification": TaskSpec("图文联合分类", "classification"),
+    "image_text_regression": TaskSpec("图文联合回归", "regression"),
     "detection": TaskSpec("目标检测"),
     "segmentation": TaskSpec("语义分割"),
     "ner": TaskSpec("命名实体识别"),
@@ -132,11 +133,11 @@ SCENES = {
                 "选择图片列、文本列和目标列。使用图片 ZIP 时，在根目录放入 texts.csv。",
                 "每组图文的预测类别和各类别的概率。",
             ),
-            "regression": TaskDetails(
-                "根据二手车照片和卖家描述估算成交价。",
-                "文本、图像等输入及数值目标",
-                "输入列和目标列",
-                "每个样本的预测数值",
+            "image_text_regression": TaskDetails(
+                "根据商品照片和卖家描述估算成交价。",
+                "每行一张 JPEG 或 PNG 图片、一段非空文本和一个有限数值目标",
+                "选择图片列、文本列和目标列。使用图片 ZIP 时，将图片、texts.csv 和 labels.csv 放在根目录。",
+                "每组图文对应一个预测值。",
             ),
             "detection": TaskDetails(
                 "在路口照片中框出每一辆汽车和每一位行人。",
@@ -223,6 +224,7 @@ TRAINING_SCENES = {
         "image_classification",
         "image_regression",
         "image_text_classification",
+        "image_text_regression",
     ),
 }
 TRAINING_TASKS = {
@@ -264,7 +266,6 @@ def _scene_task(scene: str, key: str, details: TaskDetails):
     # 指标校验也要读取任务名，构建训练面板时再加载指标。
     from .metrics import METRICS, metric_keys
 
-    # 多模态学习也有回归任务，但不能交给表格模型运行。
     execution = (
         TRAINING_TASKS.get(key) if key in TRAINING_SCENES.get(scene, ()) else None
     )

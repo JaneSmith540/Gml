@@ -163,6 +163,27 @@ class FileTests(unittest.TestCase):
             [("01.png", b"a", -3.0), ("02.jpg", b"b", 1.25)],
         )
 
+    def test_image_zip_aligns_text_and_prices_independently(self):
+        path = self.root / "图文回归.zip"
+        with ZipFile(path, "w") as archive:
+            archive.writestr("a.png", b"a")
+            archive.writestr("b.png", b"b")
+            archive.writestr("c.png", b"c")
+            archive.writestr("texts.csv", "文件名,文本\nb.png,鞋\nc.png,帽\na.png,包")
+            archive.writestr(
+                "labels.csv", "文件名,目标值\nc.png,20\na.png,30\nb.png,50"
+            )
+        table = self.read(path.name)
+        self.assertEqual(table.columns, ["文件名", "图片", "目标值", "文本"])
+        self.assertEqual(
+            table.rows(),
+            [
+                ("a.png", b"a", 30.0, "包"),
+                ("b.png", b"b", 50.0, "鞋"),
+                ("c.png", b"c", 20.0, "帽"),
+            ],
+        )
+
     def test_image_zip_rejects_invalid_numeric_labels(self):
         path = self.root / "训练.zip"
         for text, reason in (

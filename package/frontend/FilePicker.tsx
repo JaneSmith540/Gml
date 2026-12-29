@@ -43,8 +43,8 @@ export function FilePicker({ id, name, save }: Props) {
     </button>
     {name && <small className="chosen-file" title={name}>{name.replace(/^[0-9a-f]{12}-/, '')}</small>}
     {(!name || name.toLowerCase().endsWith('.zip')) && <small>
-      图片 ZIP 支持 JPEG 和 PNG。分类时用文件夹名表示类别。图文联合分类还需在根目录放入 texts.csv，表头为 <code>文件名,文本</code>，按相对路径（如 <code>鞋/01.png</code>）匹配图片。
-      回归时把图片和 labels.csv 放在根目录，表头为 <code>文件名,目标值</code>。无标签预测时把图片放在根目录，图文模型还需提供对应的 texts.csv。
+      图片 ZIP 支持 JPEG 和 PNG。分类时用文件夹名表示类别。回归时把图片和 labels.csv 放在根目录，表头为 <code>文件名,目标值</code>。预测时把图片放在根目录。
+      图文模型在训练和预测时都需要根目录中的 texts.csv，表头为 <code>文件名,文本</code>。文件名填写图片的相对路径，如 <code>鞋/01.png</code> 或 <code>01.png</code>。
     </small>}
     {error && <small role="alert">{error}</small>}
     <small>{projectName ? '文件会复制到项目中，重新打开时仍可使用。' : '文件只复制到本机服务。停止服务后需要重新选择。'}</small>

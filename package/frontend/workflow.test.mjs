@@ -112,9 +112,11 @@ test('文本分类只使用文本模型，接入模型定义后仍可选择文�
   }
   const all = algorithmOptions(catalog[define.type].params.algorithm, 'auto', true)
   const search = query => searchAlgorithms(all.options, query, algorithm.optionLabels, all.estimators, algorithm.searchCatalog)
-  assert.deepEqual(search('文本 sklearn TF-IDF'), [name, 'TfidfRidge', 'PixelTfidfLogisticRegression'])
+  assert.deepEqual(search('文本 sklearn TF-IDF'), [
+    name, 'TfidfRidge', 'PixelTfidfLogisticRegression', 'PixelTfidfRidge',
+  ])
   assert.deepEqual(search('文本 分类'), [name, 'PixelTfidfLogisticRegression'])
-  assert.deepEqual(search('文本 回归'), ['TfidfRidge'])
+  assert.deepEqual(search('文本 回归'), ['TfidfRidge', 'PixelTfidfRidge'])
   const linked = modelContext({ ...block, inputs: { definition: 'define' } }, piece)
   assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['target', 'task', 'text_column', 'oof_folds'])
 })
@@ -168,6 +170,26 @@ test('图文联合分类同时使用图片列和文本列，单模态任务不�
   assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['target', 'task', 'text_column', 'image_column', 'oof_folds'])
 })
 
+test('图文联合回归保留两列输入，只显示适用的岭回归模型和参数', () => {
+  const piece = catalog[fit.type]
+  const { algorithm } = piece.params
+  const name = 'PixelTfidfRidge'
+  const task = 'image_text_regression'
+  const block = { ...fit, params: { task, target: '价格', image_column: '图片', text_column: '描述' } }
+  assert.equal(modelContext(block, piece).algorithm, name)
+  assert.deepEqual(algorithmOptions(algorithm, task).options, [name])
+  assert.equal(taskConflict(algorithm, 'PixelTfidfLogisticRegression', task), '图文联合分类')
+  for (const other of ['auto', 'regression', 'image_regression', 'text_regression', 'image_text_classification']) {
+    assert.equal(taskConflict(algorithm, name, other), '图文联合回归')
+    assert.ok(!algorithmOptions(algorithm, other).options.includes(name))
+  }
+  const fields = modelFields(algorithm, name, task)
+  assert.equal(fields.alpha.default, 1)
+  assert.ok(!fields.solver)
+  const linked = modelContext({ ...block, inputs: { definition: 'define' } }, piece)
+  assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['target', 'task', 'text_column', 'image_column', 'oof_folds'])
+})
+
 test('图像回归复用图片列，只显示适用的回归算法和参数', () => {
   const piece = catalog[fit.type]
   const { algorithm } = piece.params
@@ -182,7 +204,7 @@ test('图像回归复用图片列，只显示适用的回归算法和参数', ()
   assert.equal(modelFields(algorithm, 'PixelRidge', task).alpha.default, 1)
   const all = algorithmOptions(catalog[define.type].params.algorithm, 'auto', true)
   assert.deepEqual(searchAlgorithms(all.options, '图像 回归',
-    algorithm.optionLabels, all.estimators, algorithm.searchCatalog), ['PixelRidge'])
+    algorithm.optionLabels, all.estimators, algorithm.searchCatalog), ['PixelRidge', 'PixelTfidfRidge'])
 })
 
 test('时间序列预测默认采用末值预测，接入模型后仍保留时间、标识、协变量和步数', () => {

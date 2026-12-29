@@ -7,7 +7,7 @@ from ..define.definition import SPEC as DEFINE, algorithm_field
 TYPE = "table.Fit@1"
 SPEC = {
     "label": "训练模型",
-    "description": "训练表格、时间序列、文本或图像模型。可直接接入验证数据。接入模型定义时，算法和参数由上游提供。",
+    "description": "训练表格、时间序列、文本、图像或图文模型。可直接接入验证数据。接入模型定义时，算法和参数由上游提供。",
     "category": "训练与预测",
     "inputs": {"data": "Frame", "other": "Frame", "definition": "ModelDefinition"},
     "inputLabels": {"data": "训练数据", "other": "验证数据", "definition": "模型定义"},
@@ -36,7 +36,7 @@ SPEC = {
             "label": "文本列",
             "default": "",
             "optionLabels": {"": "选择文本列"},
-            "help": "选择原表中的一列非空文本。图文联合分类时，每行文字应与同一行的图片对应。",
+            "help": "选择原表中的一列非空文本。同时使用图文时，每行文字应与同一行的图片对应。",
         },
         "image_column": {
             "kind": "column",
