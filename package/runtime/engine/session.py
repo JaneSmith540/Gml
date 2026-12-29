@@ -90,6 +90,7 @@ class WorkflowSession:
                 result["quantileColumns"] = [quantile_column(q) for q in levels]
             if labels := getattr(value, "labels", ()):
                 result["labels"] = list(labels)
+                result["task"] = value.task
             if target_name := getattr(value, "target", ""):
                 result["defaultTarget"] = target_name
             return result

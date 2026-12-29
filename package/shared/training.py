@@ -6,7 +6,7 @@ from functools import cached_property
 from ._error import prediction, train as checks
 from ._error.model_options import check_definition, using_definition
 from .ml.registry import ALIASES, models_for
-from .ml.tasks import TRAINING_TASKS
+from .ml.tasks import MULTI_TARGET_TASKS, TRAINING_TASKS
 from .model_options import ModelDefinition
 from .validation import predictions
 from .preprocessing import Prepared, Preprocessor, prepare
@@ -108,7 +108,7 @@ def train(
     y = checks.check_labels(prepared, task)
     requested_task = task
     task = TRAINING_TASKS.get(task, task)
-    if task != "multilabel":
+    if task not in MULTI_TARGET_TASKS:
         if task == "auto" and getattr(prepared.data, "target", "") == prepared.target:
             task = getattr(prepared.data, "task", "auto")
         task = task_for(y, task)

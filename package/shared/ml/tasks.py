@@ -22,7 +22,7 @@ TASKS = {
     "regression": TaskSpec("回归", "regression"),
     "quantile": TaskSpec("分位数回归", "quantile"),
     "multilabel": TaskSpec("多标签分类", "multilabel"),
-    "multioutput": TaskSpec("多目标回归"),
+    "multioutput": TaskSpec("多目标回归", "multioutput"),
     "forecasting": TaskSpec("时间序列预测"),
     "detection": TaskSpec("目标检测"),
     "segmentation": TaskSpec("语义分割"),
@@ -36,6 +36,9 @@ TASKS = {
     "density_estimation": TaskSpec("密度估计"),
     "ranking": TaskSpec("排序"),
 }
+
+# 每个目标各有一列实际值和预测值，列的含义由任务决定。
+MULTI_TARGET_TASKS = ("multilabel", "multioutput")
 
 # 学习场景用于浏览任务。模型实际需要的输入组合仍由模型声明。
 SCENES = {
@@ -74,9 +77,9 @@ SCENES = {
             ),
             "multioutput": TaskDetails(
                 "根据户型和朝向，同时预测一栋楼的供暖和制冷能耗。",
-                "表格和多个数值目标列",
-                "目标列列表",
-                "每行各个目标的数值预测",
+                "表格或已处理的特征，每个目标占一列，数值须有限且无缺失。",
+                "选择至少两个数值目标列，设置算法和模型参数。",
+                "每个目标分别输出一列预测值。",
             ),
         },
     ),

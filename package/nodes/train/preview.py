@@ -25,6 +25,8 @@ def summary(result):
         task += f"（{'、'.join(map(str, result.model.quantiles))}）"
     elif result.task == "multilabel":
         task += f"（{len(rules.target)} 个标签）"
+    elif result.task == "multioutput":
+        task += f"（{len(rules.target)} 个目标）"
     return f"{task} · {result.model_id or type(result.model).__name__} · {len(rules.columns)} 个特征"
 
 

@@ -59,6 +59,21 @@ def check_indicators(frame, labels, *, port="data"):
             )
 
 
+def check_numeric_targets(frame, labels, *, port="data"):
+    for name in labels:
+        col = frame[name]
+        if (
+            not col.dtype.is_numeric()
+            or col.null_count()
+            or (col.dtype.is_float() and not col.is_finite().all())
+        ):
+            raise GmlError(
+                "INVALID_NUMERIC_TARGET",
+                f"多目标回归要求「{name}」为数值列，不能包含缺失值、无穷值或 NaN。",
+                port=port,
+            )
+
+
 def feature_names(data, target, exclude, previous):
     if not isinstance(data, pl.DataFrame) or not data.height:
         raise GmlError(

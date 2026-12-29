@@ -25,6 +25,43 @@ class SklearnProviderTests(unittest.TestCase):
         self.assertEqual(models["RidgeCV"].label, "岭回归（交叉验证）")
         self.assertEqual(models["QuantileRegressor"].tasks, ("regression", "quantile"))
 
+    def test_multioutput_regressors_predict_single_and_multiple_rows(self):
+        import polars as pl
+        from sklearn.datasets import make_regression
+        from sklearn.utils import get_tags
+
+        from package.nodes.infer.execute import infer_table
+        from package.shared.ml.registry import models_for
+        from package.shared.preprocessing import prepare
+        from package.shared.training import train
+
+        x, y = make_regression(n_samples=40, n_features=5, n_targets=3, random_state=42)
+        frame = pl.DataFrame(x, orient="row").hstack(
+            pl.DataFrame(y, schema=["甲", "乙", "丙"], orient="row")
+        )
+        prep = prepare(frame.head(35), frame.tail(1), target=["乙", "丙", "甲"])
+        models = models_for(("tabular",), task="multioutput")
+        self.assertTrue(
+            {
+                "LinearRegression",
+                "Ridge",
+                "RandomForestRegressor",
+                "KNeighborsRegressor",
+            }
+            <= models.keys()
+        )
+        self.assertNotIn("SVR", models)
+        self.assertIn("多目标回归", models["OrthogonalMatchingPursuit"].requirement)
+        self.assertIn("n_components", models["PLSRegression"].requirement)
+        for name, spec in models.items():
+            with self.subTest(algorithm=name):
+                self.assertTrue(get_tags(spec.cls()).target_tags.multi_output)
+                run = train(prep, task="multioutput", algorithm=name)
+                self.assertEqual(run.predictions.shape, (1, 7))
+                table = infer_table(frame.tail(4).drop(*prep.target), run.fitted)
+                self.assertEqual(table.shape, (4, 4))
+                self.assertEqual(table.labels, tuple(prep.target))
+
     def test_quantile_refit_clones_each_level_and_keeps_its_parameters(self):
         import numpy as np
         import polars as pl

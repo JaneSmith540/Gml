@@ -7,7 +7,7 @@ import { ModelParameters } from './ModelParameters'
 import { TaskPicker, type TaskScene } from './TaskPicker'
 import { shortcutModel, modelContext, modelFields, taskConflict, type ModelCatalog } from './modelFields'
 import { quantileColumns, quantileWarning } from './quantiles'
-import { evaluationLabels, targetContext } from './targets'
+import { evaluationTargets, targetContext } from './targets'
 import { mirrorKind } from './objectRefs'
 import { canUpload } from './runtime'
 import type { Start } from './starter'
@@ -126,7 +126,7 @@ function parameterContext(graph: Workflow, id: string, piece: Piece, publicOnly:
       if (name === 'seed') return method !== 'time_rolling_window'
     }
     if (!context.visible(name)) return false
-    if (publicOnly && field.kind === 'column' && (upstream || evaluationLabels(graph, id))) return false
+    if (publicOnly && field.kind === 'column' && (upstream || evaluationTargets(graph, id))) return false
     if (upstream && context.train && name === 'exclude') {
       return !publicOnly && !!block.params?.exclude
     }
@@ -177,7 +177,7 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
     })
   const hasColumns = fields.some(({ mode, field }) => mode || field.kind === 'column')
   const { trigger, columns, pending } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
-  const labels = evaluationLabels(graph, id, columns)
+  const targets = evaluationTargets(graph, id, columns)
   // 「选列与改名」也使用对象参数，按用途分组，保留常用的选列控件。
   const extra = ({ name }: typeof fields[number]) => name === 'kwargs'
     || ((train || block.type === 'table.Split@1') && ['seed', 'oof_folds', 'max_depth'].includes(name))
@@ -197,14 +197,16 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
   function render({ name, field, dataset, mode }: typeof fields[number]) {
     const key = `${id}:${block.type}:${name}`
     const inputId = `param-${id}-${name}`
-    if (field.kind === 'column' && labels) {
+    if (field.kind === 'column' && targets) {
+      const { task, labels } = targets
+      const term = task === 'multioutput' ? '目标' : '标签'
       if (name === 'predicted' && (!published || Object.hasOwn(published, 'actual'))) return null
       const custom = ['actual', 'predicted'].some(key =>
         block.params?.[key] !== undefined && block.params[key] !== piece.params[key].default)
       return <div key={key} className="field">
-        <label>标签列</label>
-        <small>按列配对，评估全部标签{labels.length ? '（' + labels.join('、') + '）' : ''}。</small>
-        {custom && <small role="alert">请先清除单列设置，或切换到「分类」单独评估。
+        <label>{term}列</label>
+        <small>按列配对，评估全部{term}{labels.length ? '（' + labels.join('、') + '）' : ''}。</small>
+        {custom && <small role="alert">请先清除单列设置，或切换到「{task === 'multioutput' ? '回归' : '分类'}」单独评估。
           <button onClick={() => {
             const params = { ...block.params }
             delete params.actual

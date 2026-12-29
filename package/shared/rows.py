@@ -10,7 +10,7 @@ def copy_prediction_metadata(data, result):
     if levels := getattr(data, "quantiles", ()):
         result.task, result.quantiles = "quantile", levels
     if labels := getattr(data, "labels", ()):
-        result.task, result.labels = "multilabel", labels
+        result.task, result.labels = data.task, labels
 
 
 class DataSlice(pl.DataFrame):
@@ -53,7 +53,7 @@ def changed_columns(data: pl.DataFrame, columns, *, pairs=None) -> DataSlice:
     elif labels:
         # 只剩部分预测列时，不把评分范围悄悄缩小到剩余标签。
         if all(predicted_label_column(name) in result for name in labels):
-            result.task, result.labels = "multilabel", labels
+            result.task, result.labels = data.task, labels
     elif (result.target or prediction) and getattr(data, "task", "") != "quantile":
         result.task = getattr(data, "task", "auto")
     return result

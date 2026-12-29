@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "nodes": {
+    "source": {
+      "type": "dataset.Sklearn@1",
+      "params": {
+        "dataset": "make_regression",
+        "kwargs": {
+          "n_samples": 200,
+          "n_features": 4,
+          "n_informative": 4,
+          "n_targets": 2,
+          "bias": 600,
+          "noise": 12,
+          "random_state": 42
+        }
+      }
+    },
+    "rename": {
+      "type": "table.SelectColumns@1",
+      "inputs": { "data": "source" },
+      "params": {
+        "columns": {
+          "pairs": [
+            ["feature_0", "建筑面积指数"],
+            ["feature_1", "外墙面积指数"],
+            ["feature_2", "屋顶面积指数"],
+            ["feature_3", "窗户面积指数"],
+            ["target", "供暖能耗"],
+            ["target_1", "制冷能耗"]
+          ]
+        }
+      }
+    },
+    "split": {
+      "type": "table.Split@1",
+      "inputs": { "data": "rename" },
+      "params": { "test_size": 0.2, "seed": 42 }
+    },
+    "prep": {
+      "type": "table.Prepare@1",
+      "inputs": { "data": "split.first", "other": "split.second" },
+      "params": { "target": ["供暖能耗", "制冷能耗"] }
+    },
+    "define": {
+      "type": "model.Define@1",
+      "params": { "algorithm": "Ridge", "kwargs": { "alpha": 1.0 } }
+    },
+    "fit": {
+      "type": "table.Fit@1",
+      "inputs": { "data": "prep.prepared", "definition": "define" },
+      "params": { "task": "multioutput" }
+    },
+    "report": {
+      "type": "table.Evaluate@1",
+      "inputs": { "data": "fit.predictions" }
+    }
+  },
+  "layout": {
+    "source": { "x": 0, "y": 0 },
+    "rename": { "x": 210, "y": 0 },
+    "split": { "x": 420, "y": 0 },
+    "prep": { "x": 630, "y": 0 },
+    "define": { "x": 630, "y": 180 },
+    "fit": { "x": 850, "y": 90 },
+    "report": { "x": 1070, "y": 90 }
+  }
+}

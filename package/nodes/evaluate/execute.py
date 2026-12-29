@@ -1,13 +1,15 @@
 """整体指标使用全部样本，分折指标在每一折内单独计算。"""
 
 from dataclasses import dataclass
+from math import fsum
 
 import polars as pl
 
 from package.shared._error import evaluate as checks
 from package.shared._error.node import importing_sklearn
-from package.shared.ml.metrics import METRICS, metric_keys
+from package.shared.ml.metrics import METRICS, metric_keys, metric_spec
 from package.shared.ml.tasks import (
+    MULTI_TARGET_TASKS,
     actual_label_column,
     predicted_label_column,
     quantile_column,
@@ -22,6 +24,9 @@ class Report:
     folds: pl.DataFrame
     quantiles: tuple[float, ...] = ()
     labels: tuple[str, ...] = ()
+
+    def metric(self, key):
+        return metric_spec(key, self.quantiles, task=self.task)
 
 
 def _classification(y, p, metrics):
@@ -61,6 +66,21 @@ def _regression(y, p, metrics):
     }
 
 
+def _multioutput(frame, actuals, predictions, labels, metrics):
+    scores = [
+        _regression(frame[actual], frame[predicted], metrics)
+        for actual, predicted in zip(actuals, predictions, strict=True)
+    ]
+    # 逐列计算后等权平均。只要某个目标的 R² 未定义，整体 R² 也留空。
+    keys = metric_keys("multioutput")
+    values = []
+    for key in keys:
+        column = [score[key] for score in scores]
+        values.append(None if None in column else fsum(column) / len(column))
+    values.extend(score[key] for score in scores for key in keys)
+    return dict(zip(metric_keys("multioutput", labels=labels), values, strict=True))
+
+
 def _quantile(frame, actual, levels, metrics):
     y = frame[actual].cast(pl.Float64).to_numpy()
     losses = []
@@ -86,8 +106,8 @@ def evaluate_table(
         task = getattr(data, "task", "") or "auto"
     levels = checks.evaluation_quantiles(data, predicted) if task == "quantile" else ()
     labels = ()
-    if task == "multilabel":
-        labels = checks.evaluation_labels(data, actual, predicted)
+    if task in MULTI_TARGET_TASKS:
+        labels = checks.evaluation_labels(data, actual, predicted, task=task)
         actuals = [actual_label_column(label) for label in labels]
         predictions = [predicted_label_column(label) for label in labels]
     else:
@@ -105,7 +125,9 @@ def evaluate_table(
         with checks.scoring(task):
             if levels:
                 values = _quantile(frame, actual, levels, metrics)
-            elif labels:
+            elif task == "multioutput":
+                values = _multioutput(frame, actuals, predictions, labels, metrics)
+            elif task == "multilabel":
                 values = _multilabel(frame, actuals, predictions, metrics)
             else:
                 scores = _SCORERS[task](frame[actual], frame[predicted], metrics)

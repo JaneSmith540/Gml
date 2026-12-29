@@ -11,7 +11,7 @@ from ..ml.tasks import (
     quantile_column,
 )
 from .base import GmlError
-from .prepare import check_indicators
+from .prepare import check_indicators, check_numeric_targets
 
 
 def fitted_model(model, *, port):
@@ -52,19 +52,22 @@ def check_validation(prepared):
         )
 
 
-def check_validation_labels(other, labels):
-    """验证表可以不带标签，提供标签时需包含所有目标列。"""
+def check_validation_labels(other, labels, task):
+    """验证表可以不带答案，提供答案时需包含所有目标列。"""
     missing = [name for name in labels if name not in other]
     if len(missing) == len(labels):
         return False
     if missing:
         raise GmlError(
             "MISSING_LABEL_COLUMNS",
-            f"验证表缺少标签列「{'」、「'.join(missing)}」。请补齐所有标签列，或使用「预测新数据」。",
+            f"验证表缺少目标列「{'」、「'.join(missing)}」。请补齐所有目标列，或使用「预测新数据」。",
             port="data",
             details={"missing": missing},
         )
-    check_indicators(other, labels)
+    if task == "multioutput":
+        check_numeric_targets(other, labels)
+    else:
+        check_indicators(other, labels)
     return True
 
 
@@ -83,13 +86,13 @@ def check_inputs(data, model, id_column):
     return model
 
 
-def check_output(rows, labels, id_column, quantiles=(), multilabel=()):
-    size = len(quantiles) or len(labels) or len(multilabel)
+def check_output(rows, classes, id_column, quantiles, targets, *, task):
+    size = len(quantiles) or len(classes) or len(targets)
     if size > 2048 or rows * size > 20_000_000:
-        if multilabel:
+        if targets:
             raise GmlError(
-                "MULTILABEL_TABLE_TOO_LARGE",
-                "多标签预测表过大。请减少标签列，或将数据分批预测。",
+                f"{task.upper()}_TABLE_TOO_LARGE",
+                "预测表过大。请减少目标列，或将数据分批预测。",
                 port="data",
                 details={"rows": rows, "labels": size},
             )
@@ -104,20 +107,19 @@ def check_output(rows, labels, id_column, quantiles=(), multilabel=()):
             "PROBABILITY_TABLE_TOO_LARGE",
             "概率表过大。请核对分类目标列，或将数据分批预测。",
             port="data",
-            details={"rows": rows, "classes": len(labels)},
+            details={"rows": rows, "classes": len(classes)},
         )
     if (
         id_column == "预测值"
-        or any(id_column == f"概率_{label}" for label in labels)
+        or any(id_column == f"概率_{label}" for label in classes)
         or any(id_column == quantile_column(level) for level in quantiles)
         or any(
-            id_column == column(name)
-            for name in multilabel
-            for column in (
-                actual_label_column,
-                predicted_label_column,
-                probability_label_column,
-            )
+            id_column in (actual_label_column(name), predicted_label_column(name))
+            for name in targets
+        )
+        or (
+            task == "multilabel"
+            and any(id_column == probability_label_column(name) for name in targets)
         )
     ):
         raise GmlError(

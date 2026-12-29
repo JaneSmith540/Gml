@@ -4,6 +4,7 @@ import polars as pl
 
 from ._error.validation import building_plan, checking_fold
 from .folds import FoldSource, make_folds
+from .ml.tasks import MULTI_TARGET_TASKS
 from .prediction import validation_rows
 from .rows import take_rows
 
@@ -69,7 +70,7 @@ def predictions(model) -> pl.DataFrame:
         table = table.with_columns(pl.col("^概率_.*$").fill_null(0.0))
     elif model.task == "quantile":
         table.quantiles = model.model.quantiles
-    elif model.task == "multilabel":
+    elif model.task in MULTI_TARGET_TASKS:
         table.labels = tuple(prepared.target)
     table.task = model.task
     return table

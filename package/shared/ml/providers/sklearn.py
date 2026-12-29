@@ -70,6 +70,7 @@ class SklearnExecution:
         features = x.to_numpy()
         checks.check_features("sklearn", model, features)
         checks.check_target_range(model, y)
+        checks.check_dimensions(model, x, y)
         return model.fit(features, y.to_numpy())
 
     def refit(self, model, x, y):
@@ -234,6 +235,9 @@ def estimators() -> dict[str, ModelSpec]:
                     tasks += ("multilabel",)
             elif name == "QuantileRegressor":
                 tasks = ("regression", "quantile")
+            elif tags.target_tags.multi_output:
+                # 同一回归器可直接拟合多列数值目标，仍保留原有单目标入口。
+                tasks = ("regression", "multioutput")
             label, aliases = _label(name)
             models[name] = ModelSpec(
                 cls=cls,
@@ -248,6 +252,7 @@ def estimators() -> dict[str, ModelSpec]:
                 modalities=("tabular",),
                 tasks=tasks,
                 requirement=checks.FEATURE_REQUIREMENTS.get(name)
-                or checks.TARGET_REQUIREMENTS.get(name, ""),
+                or checks.TARGET_REQUIREMENTS.get(name)
+                or checks.DIMENSION_REQUIREMENTS.get(name, ""),
             )
     return models
