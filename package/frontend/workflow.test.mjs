@@ -271,6 +271,19 @@ test('多标签分类只列出支持的模型，单标签分类不会混入多�
   assert.deepEqual(find(single, '多标签分类'), [])
 })
 
+test('提取特征仅通过处理后的特征传递目标列，特征表可以单独使用', () => {
+  const type = 'table.ExtractFeatures@1'
+  const params = { image_column: '图片', text_column: '描述', target: '价格' }
+  const extract = { type, inputs: { data: 'file' }, params }
+  const graph = parse(draft({ file, extract, fit: { ...fit, inputs: { data: 'extract.prepared' } } }))
+  assert.equal(caption(extract, catalog[type]), '图片 + 描述')
+  assert.deepEqual(targetContext(graph, 'fit'), { upstream: 'extract', inherited: '价格' })
+  graph.nodes.fit.inputs.data = 'extract'
+  assert.deepEqual(targetContext(parse(graph), 'fit'), { upstream: 'extract', inherited: '价格' })
+  graph.nodes.fit.inputs.data = 'extract.train'
+  assert.deepEqual(targetContext(parse(graph), 'fit'), { upstream: undefined, inherited: undefined })
+})
+
 test('多个目标沿用原始列名和顺序，自动评估只读取明确的多标签输出', () => {
   const labels = ['图书,杂志', '游戏']
   assert.equal(targetValue([]), '')

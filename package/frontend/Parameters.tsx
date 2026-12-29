@@ -182,7 +182,9 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
   const hasColumns = fields.some(({ mode, field }) => mode || field.kind === 'column')
   const { trigger, columns, pending } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
   const targets = evaluationTargets(graph, id, columns)
-  // 处理特征只锁定目标列。时间、序列标识和文本等列始终从原表选择。
+  const upstreamLabel = upstream && graph.nodes[upstream].type === 'table.ExtractFeatures@1' ? '提取特征' : '处理特征'
+  const editTarget = `在${upstreamLabel}中修改目标列`
+  // 上游特征拼图只锁定目标列。时间、序列标识和文本等列始终从原表选择。
   const raw = columns && { columns: columns.rawColumns ?? columns.columns }
   // 「选列与改名」也使用对象参数，按用途分组，保留常用的选列控件。
   const extra = ({ name }: typeof fields[number]) => name === 'kwargs'
@@ -225,13 +227,13 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
     if (field.kind === 'column') return <div key={key} className="field">
       <label htmlFor={inputId} title={field.help}>{field.label}</label>
       <div className="column-select">
-        {name === 'target' && (train || block.type === 'table.Prepare@1') ?
+        {name === 'target' && (train || block.type === 'table.Prepare@1' || block.type === 'table.ExtractFeatures@1') ?
           <TargetSelect id={inputId} field={field} source={columns} locked={!!upstream} pending={pending}
             train={train} task={task} inherited={inherited} value={block.params?.[name]} save={value => save(name, value)} /> :
           <ColumnSelect id={inputId} field={field} source={train ? raw : columns} locked={false} pending={pending}
             quantiles={quantileColumns(graph, id, name, columns)}
             value={String(block.params?.[name] ?? field.default ?? '')} save={value => save(name, value)} />}
-        {name === 'target' && upstream && select && <button title="在处理特征中修改目标列" aria-label="在处理特征中修改目标列"
+        {name === 'target' && upstream && select && <button title={editTarget} aria-label={editTarget}
           onClick={() => select(upstream)}><ArrowUpRight /></button>}
       </div>
     </div>

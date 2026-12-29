@@ -30,11 +30,15 @@ export function targetContext(graph: Workflow, id: string) {
   let inherited: string | string[] | undefined
   let ref = graph.nodes[id].inputs?.data
   while (typeof ref === 'string') {
-    const node = graph.nodes[ref.split('.')[0]]
-    if (node.type !== 'table.Prepare@1' && node.type !== 'table.Split@1') break
+    const [key, output] = ref.split('.')
+    const node = graph.nodes[key]
+    // 提取特征的数值表只含特征，只有默认出口和 prepared 保留原始目标。
+    if (node.type === 'table.ExtractFeatures@1') {
+      if (output && output !== 'prepared') break
+    } else if (node.type !== 'table.Prepare@1' && node.type !== 'table.Split@1') break
     if (node.params?.target) inherited ??= targetValue(targetNames(node.params.target))
     if (node.type === 'table.Split@1') break
-    upstream = ref.split('.')[0]
+    upstream = key
     ref = node.inputs?.data
   }
   return { upstream, inherited }

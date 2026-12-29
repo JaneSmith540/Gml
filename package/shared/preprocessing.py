@@ -125,7 +125,7 @@ class _ImageStep:
 
         checks.check_images(frame, self.image_column, port)
         width = self.side * self.side * 3
-        checks.check_size(width, frame.height)
+        checks.check_size(width, frame.height, port=port)
         pixels = np.empty((frame.height, width), dtype=np.float32)
         size = (self.side, self.side)
         for i, value in enumerate(frame[self.image_column]):
@@ -163,6 +163,42 @@ class _ImageTextStep:
         return pl.DataFrame(
             [pl.Series(self.image_column, pixels), frame[self.text_column]]
         )
+
+
+@dataclass
+class _ExtractionStep:
+    """独立输出数值表。第二张表和预测新数据时只用已学到的词表。"""
+
+    settings: dict
+    image: _ImageStep | None
+    vectorizer: object
+    columns: list[str]
+
+    @property
+    def inputs(self):
+        return list(self.settings.values())
+
+    def transform(self, frame, port):
+        if self.vectorizer is not None:
+            text = self.settings["text_column"]
+            checks.check_text(frame, text, port)
+            checks.check_size(len(self.columns), frame.height, port=port)
+
+        pixels = self.image.transform(frame, port) if self.image else None
+        width = pixels.width if pixels is not None else 0
+        if pixels is not None:
+            pixels.columns = self.columns[:width]
+        if self.vectorizer is None:
+            return pixels
+
+        names = self.columns[width:]
+        with checks.transforming(port):
+            if frame.height:
+                values = self.vectorizer.transform(frame[text]).toarray()
+                features = pl.DataFrame(values, schema=names, orient="row")
+            else:
+                features = pl.DataFrame(schema=dict.fromkeys(names, pl.Float64))
+        return pixels.hstack(features) if pixels is not None else features
 
 
 def _fit(frame, names, target, settings):
@@ -209,14 +245,15 @@ def _fit(frame, names, target, settings):
     return _Step(settings, numbers, fill, scaler, encoder, columns)
 
 
+_ProcessingStep = _Step | _TextStep | _ImageStep | _ImageTextStep | _ExtractionStep
+
+
 @dataclass(eq=False, frozen=True)
 class Preprocessor:
     """可独立转换新数据的规则，不引用原表、切片或特征矩阵。"""
 
     target: str | list[str]
-    steps: tuple[_Step | _TextStep | _ImageStep | _ImageTextStep, ...] = field(
-        repr=False
-    )
+    steps: tuple[_ProcessingStep, ...] = field(repr=False)
     train_rows: int
     task: str
 
@@ -237,9 +274,7 @@ class Prepared:
     train: pl.DataFrame
     valid: pl.DataFrame | None
     target: str | list[str]
-    steps: tuple[_Step | _TextStep | _ImageStep | _ImageTextStep, ...] = field(
-        repr=False
-    )
+    steps: tuple[_ProcessingStep, ...] = field(repr=False)
 
     @property
     def prepared(self):
@@ -263,6 +298,8 @@ class Prepared:
         for step in self.steps:
             if isinstance(step, _Step):
                 current = prepare(current, target=self.target, **step.settings)
+            elif isinstance(step, _ExtractionStep):
+                current = extract_features(current, target=self.target, **step.settings)
             else:
                 current = _prepare_columns(current, None, self.target, step)
         current.other = other
@@ -287,8 +324,45 @@ def prepare_image_text(
     )
 
 
+def extract_features(
+    data, other=None, *, target="", image_column="", text_column=""
+) -> Prepared:
+    """把所选列转换为普通表格模型可直接使用的数值特征。"""
+    settings = {}
+    if image_column != "":
+        settings["image_column"] = image_column
+    if text_column != "":
+        settings["text_column"] = text_column
+    target = checks.input_target(data, target, settings)
+    image = _ImageStep(image_column) if image_column else None
+    columns = image.columns if image else []
+    vectorizer = None
+    if text_column:
+        from .ml.providers.sklearn import text_vectorizer
+
+        checks.check_text(data, text_column, "data")
+        # 独立特征表会展开为稠密列，限制词表大小。逐折拟合时只读取当前折的训练行。
+        with importing_sklearn():
+            vectorizer = text_vectorizer(max_features=512)
+        with checks.transforming("data"):
+            vectorizer.fit(data[text_column])
+        columns.extend(f"文本_{word}" for word in vectorizer.get_feature_names_out())
+    # 避免后续「处理特征」把与目标同名的数值特征误删。
+    targets = set(target) if isinstance(target, list) else {target}
+    for i, name in enumerate(columns):
+        while name in targets:
+            name += "（特征）"
+        columns[i] = name
+    step = _ExtractionStep(settings, image, vectorizer, columns)
+    return _apply_columns(data, other, target, step)
+
+
 def _prepare_columns(data, other, target, step):
     target = checks.input_target(data, target, step.settings)
+    return _apply_columns(data, other, target, step)
+
+
+def _apply_columns(data, other, target, step):
     return Prepared(
         data,
         other,

@@ -104,7 +104,7 @@ export function ColumnSelect({ id, field, value, save, source, inherited, locked
         setManual(false)
         if (name !== value) save(name)
       }} />}
-    {fixed === '' ? <small role="alert">请先在上游「处理特征」中设置目标列。</small>
+    {fixed === '' ? <small role="alert">请先在上游特征拼图中设置目标列。</small>
       : missing && <small role="alert">输入中没有「{value}」，请检查已填列名。</small>}
   </>
 }
@@ -134,11 +134,11 @@ export function TargetSelect({ value, inherited, train, task, save, ...props }: 
   let warning
   if (new Set(names).size !== names.length) warning = '目标列有重复，每列请只选一次。'
   else if (task === 'forecasting' && names.length > 1) {
-    warning = locked ? '请在「处理特征」中只选一个数值目标列。' : '时间序列预测只支持一个数值目标列。'
+    warning = locked ? '请在上游特征拼图中只选一个数值目标列。' : '时间序列预测只支持一个数值目标列。'
   } else if (train && !required && names.length > 1) warning = '已选多个目标列。请选择「多标签分类」或「多目标回归」，或只保留一列。'
   else if (required && names.length < 2) {
     const hint = task === 'multioutput' ? '选择至少两个数值目标列。' : '选择至少两个标签列，每列填 0、1 或布尔值。'
-    warning = '请' + (locked ? '在「处理特征」中' : '') + hint
+    warning = '请' + (locked ? '在上游特征拼图中' : '') + hint
   }
   const help = task === 'multioutput' ? '每个目标占一列，填写数值。' : '每个标签占一列，填 0、1 或布尔值。'
   return <>

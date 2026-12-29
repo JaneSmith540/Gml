@@ -6,7 +6,7 @@ from .._error.tasks import check_unique_model
 from .modalities import MODALITIES
 from .providers import sklearn, time_series
 from .specs import ModelSpec
-from .tasks import EXECUTION_LABELS, LEARNING_MODES, TASKS
+from .tasks import EXECUTION_LABELS, LEARNING_MODES, TASKS, TASK_PIECES
 
 # 保留已有工作流中随任务选择模型的三个名称。
 LINEAR_ITERATIONS = sklearn.LINEAR_ITERATIONS
@@ -105,6 +105,7 @@ def search_catalog():
             task: {**spec, "modalities": list(spec["modalities"])}
             for task, spec in TASK_DEFAULTS.items()
         },
+        "taskPieces": TASK_PIECES.copy(),
         "modalities": MODALITIES.copy(),
         "learningModes": LEARNING_MODES.copy(),
         "providers": {key: label for key, (label, _) in PROVIDERS.items()},

@@ -6,6 +6,9 @@ from .specs import SceneSpec, TaskDetails, TaskSpec
 # 旧工作流和模型存档继续使用这两个任务名。auto 是选择方式。
 EXECUTION_LABELS = {"classification": "分类", "regression": "回归"}
 
+# 有独立拼图的任务只提供入口指引，不写入「训练模型」的预测任务。
+TASK_PIECES = {"extraction": "提取特征"}
+
 LEARNING_MODES = {
     "supervised": "监督学习",
     "unsupervised": "无监督学习",
@@ -170,10 +173,10 @@ SCENES = {
                 "按相关性排序的候选结果",
             ),
             "extraction": TaskDetails(
-                "把每段录音转换为一组数字，供后续聚类使用。",
-                "文本、图像、音频、视频或文档等输入",
-                "输入列和编码模型",
-                "每个样本的特征向量",
+                "在「添加拼图」中搜索「提取特征」，将商品图片和描述转为数字，交给随机森林等模型。",
+                "一张包含图片或文本的表，可另接验证表",
+                "选择图片列、文本列或两者。训练时还需指定目标列。",
+                "可直接用于训练的特征、数值特征表和处理规则。",
             ),
         },
     ),
@@ -274,6 +277,7 @@ def _scene_task(scene: str, key: str, details: TaskDetails):
         "id": key,
         "label": task_label(key),
         "available": execution is not None,
+        **({"piece": TASK_PIECES[key]} if key in TASK_PIECES else {}),
         "execution": execution,
         "example": details.example,
         "inputs": details.inputs,

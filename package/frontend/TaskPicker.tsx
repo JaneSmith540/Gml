@@ -8,6 +8,7 @@ type Task = {
   label: string
   execution: string | null
   available: boolean
+  piece?: string
   example: string
   inputs: string
   parameters: string
@@ -51,13 +52,14 @@ function Catalog({ scenes, current, selected, choose, close }: {
       <div className="task-list" role="group" aria-label={scene.label + '的任务'} key={scene.id}>
         {scene.tasks.map(item => <button key={item.id} aria-pressed={task === item}
           onClick={() => setTask(item)}>
-          {item.label}{item.available && <span aria-hidden="true" />}
+          {item.label}{(item.available || item.piece) && <span aria-hidden="true" />}
         </button>)}
       </div>
       <div className="task-detail" key={scene.id + ':' + task.id} aria-live="polite">
         <div className="task-heading">
           <strong>{task.label}</strong>
-          {task.available ? <span><Check />可训练</span> : <small>暂未支持</small>}
+          {task.piece ? <span><Check />独立拼图</span> :
+            task.available ? <span><Check />可训练</span> : <small>暂未支持</small>}
         </div>
         <p>{task.example}</p>
         <dl>

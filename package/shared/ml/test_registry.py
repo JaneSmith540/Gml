@@ -75,6 +75,9 @@ class TaskCatalogTests(unittest.TestCase):
             for scene in task_field(training=True)["scenes"]
             for item in scene["tasks"]
         }
+        self.assertEqual(tasks["multimodal", "extraction"]["piece"], "提取特征")
+        self.assertEqual(search_catalog()["taskPieces"]["extraction"], "提取特征")
+        self.assertNotIn("extraction", task_field(training=True)["options"])
         self.assertNotIn(("multimodal", "regression"), tasks)
         self.assertNotIn(("tabular", "classification"), tasks)
         self.assertEqual(
