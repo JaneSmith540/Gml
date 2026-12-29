@@ -3,6 +3,7 @@
 from package.shared._error import operation as checks, prepare
 from package.shared._error.parameters import check_integer
 
+from .encoding import ENCODING, encode
 from .estimators import construct
 from .features import feature_table
 
@@ -66,6 +67,8 @@ def _function(params):
 def transform(data, target, names, method, params):
     import numpy as np
 
+    if method in ENCODING:
+        return encode(data, target, names, method, params)
     x = data.select(names).to_numpy().astype(float)
     if method in {"SimpleImputer", "KNNImputer", "MissingIndicator"}:
         checks.input_table(not np.isinf(x).any(), "请移除无穷值。")

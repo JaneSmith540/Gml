@@ -1,6 +1,7 @@
 """逐个运行已登记的算法，检查输入边界、输出含义和行号。"""
 
 from importlib.util import find_spec
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
@@ -55,6 +56,14 @@ class OperationTests(unittest.TestCase):
             self.assertEqual(links[name.lower()], "算法处理")
         self.assertNotIn("piece", families["detection"])
 
+    @staticmethod
+    def _images():
+        from PIL import Image
+
+        contents = BytesIO()
+        Image.new("RGB", (24, 16), (255, 128, 0)).save(contents, format="PNG")
+        return pl.DataFrame({"图片": [contents.getvalue()] * 2, "target": [0, 1]})
+
     def test_declared_methods_run_on_real_data(self):
         spec, execute = bind(TYPE)
         self.assertIs(ml.sklearn_operation, execute)
@@ -68,6 +77,24 @@ class OperationTests(unittest.TestCase):
                     data = data.drop("a")
                 if method == "BernoulliRBM":
                     data = data.select(pl.all().exclude("target") / 5, "target")
+                if method in {
+                    "OneHotEncoder",
+                    "OrdinalEncoder",
+                    "TargetEncoder",
+                    "LabelEncoder",
+                    "LabelBinarizer",
+                    "MultiLabelBinarizer",
+                    "CountVectorizer",
+                    "TfidfVectorizer",
+                    "HashingVectorizer",
+                    "DictVectorizer",
+                    "FeatureHasher",
+                }:
+                    data = pl.DataFrame(
+                        {"特征": ["蓝,绿", "红,蓝"] * 8, "target": [0, 1] * 8}
+                    )
+                if method == "PatchExtractor":
+                    data = self._images()
                 result = execute(data, method=method)
                 self.assertIsInstance(result, pl.DataFrame)
                 self.assertTrue(result.height and result.width)
@@ -98,6 +125,33 @@ class OperationTests(unittest.TestCase):
             with ZipFile(Path(folder) / output["file"]) as archive:
                 self.assertIn("package/nodes/operation/registry.py", archive.namelist())
                 self.assertIn(b"scikit-learn", archive.read("requirements.txt"))
+
+    def test_image_rows_and_text_boundaries(self):
+        result = ml.sklearn_operation(self._images(), method="PatchExtractor")
+        self.assertEqual(result.shape, (4, 51))
+        self.assertEqual(result["原行号"].to_list(), [1, 1, 2, 2])
+        self.assertEqual(result["图块编号"].to_list(), [1, 2, 1, 2])
+        self.assertEqual(result["target"].to_list(), [0, 0, 1, 1])
+        self.assertEqual(result["像素_1"].to_list(), [1.0] * 4)
+        data = pl.DataFrame({"文档": ["甲乙乙", "乙丙"]})
+        counts = ml.sklearn_operation(data, method="CountVectorizer")
+        self.assertEqual(counts["乙"].to_list(), [2, 1])
+        for params in (
+            {"input": "filename"},
+            {"token_pattern": ".*"},
+            {"ngram_range": [1, 1000000]},
+        ):
+            with self.subTest(params=params), self.assertRaises(GmlError):
+                ml.sklearn_operation(data, method="CountVectorizer", kwargs=params)
+
+    def test_categorical_encoding(self):
+        data = pl.DataFrame({"标签": ["蓝,绿", "红，蓝", "绿"]})
+        result = ml.sklearn_operation(data, method="MultiLabelBinarizer")
+        self.assertEqual(result["标签_蓝"].to_list(), [1, 1, 0])
+        self.assertEqual(result["标签_绿"].to_list(), [1, 0, 1])
+        large = pl.DataFrame({"编号": range(5000)})
+        with self.assertRaisesRegex(GmlError, "2000 万"):
+            ml.sklearn_operation(large, method="OneHotEncoder")
 
     def test_numeric_features(self):
         data = pl.DataFrame({"值": [1, None, 3], "target": ["甲", "乙", "甲"]})

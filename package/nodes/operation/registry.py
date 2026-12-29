@@ -300,3 +300,63 @@ _add(
     _TRANSFORMED,
     {"BernoulliRBM": ("伯努利受限玻尔兹曼机", {"n_components": 8})},
 )
+
+_add(
+    "preprocessing",
+    "数字或文本类别列。独热编码先保留稀疏结果，展开前检查列数。",
+    _TRANSFORMED,
+    {
+        "OneHotEncoder": ("独热编码", {"handle_unknown": "ignore"}),
+        "OrdinalEncoder": ("序数编码", {}),
+    },
+)
+_add(
+    "preprocessing",
+    "数字或文本类别列和一个目标列。按折计算目标编码，分类时各类别应有足够样本。",
+    _TRANSFORMED,
+    {"TargetEncoder": ("目标编码", {"cv": 3})},
+    target=True,
+)
+_add(
+    "preprocessing",
+    "保留一列待编码的数字或文本标签。不要把这一列设为目标列。",
+    _TRANSFORMED,
+    {
+        "LabelEncoder": ("单列标签编码", {}),
+        "LabelBinarizer": ("单列标签二值化", {"sparse_output": True}),
+    },
+)
+_add(
+    "preprocessing",
+    "保留一列文本。每行的多个标签用逗号分隔。",
+    _TRANSFORMED,
+    {"MultiLabelBinarizer": ("多标签二值化", {"sparse_output": True})},
+)
+_add(
+    "preprocessing",
+    "每行作为一个字典，列名作为键，列值为数字或文本。",
+    _TRANSFORMED,
+    {
+        "DictVectorizer": ("字典向量化", {}),
+        "FeatureHasher": ("特征哈希", {"n_features": 32}),
+    },
+)
+_add(
+    "preprocessing",
+    "保留一列非空文本。按字符提取特征，ngram_range 可填 [1, 2]。",
+    _TRANSFORMED,
+    {
+        "CountVectorizer": ("词频向量化", {"analyzer": "char", "max_features": 1024}),
+        "TfidfVectorizer": (
+            "文本 TF-IDF 向量化",
+            {"analyzer": "char", "max_features": 1024},
+        ),
+        "HashingVectorizer": ("文本哈希向量化", {"analyzer": "char", "n_features": 32}),
+    },
+)
+_add(
+    "preprocessing",
+    "保留一列 JPEG 或 PNG 图片内容。统一缩放至 16 × 16，patch_size 是图块的高和宽。",
+    "每个图块一行，包含原行号、图块编号、展平的 RGB 像素和原有目标。",
+    {"PatchExtractor": ("提取图片图块", {"patch_size": [4, 4], "max_patches": 2})},
+)
