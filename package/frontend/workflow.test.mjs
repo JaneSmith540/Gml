@@ -5,7 +5,7 @@ import { addPiece } from './selection.ts'
 import { caption, starter, title } from './starter.ts'
 import { searchAlgorithms } from './algorithmSearch.ts'
 import { evaluationTargets, targetContext, targetNames, targetValue } from './targets.ts'
-import { algorithmOptions, modelContext, modelFields, parseNumbers, shortcutModel, taskConflict } from './modelFields.ts'
+import { algorithmOptions, modelContext, modelFields, parseNumbers, shortcutModel, taskConflict, trainingParams } from './modelFields.ts'
 import { quantileColumns, quantileWarning } from './quantiles.ts'
 import { connect, disconnect, links, parseWorkflow, removeBlocks } from './workflow.ts'
 
@@ -65,8 +65,8 @@ test('组合拼图从模型定义公开树深，接线后隐藏训练拼图的�
   assert.deepEqual(visible(define), ['algorithm', 'max_depth', 'seed', 'kwargs'])
   assert.deepEqual(visible({ type: define.type }), ['algorithm', 'seed', 'kwargs'])
   const tree = { ...fit, params: { algorithm: 'tree' } }
-  assert.deepEqual(visible(tree), ['target', 'exclude', 'task', 'algorithm', 'max_depth', 'seed', 'kwargs', 'oof_folds'])
-  assert.deepEqual(visible({ ...tree, inputs: { definition: 'define' } }), ['target', 'exclude', 'task', 'oof_folds'])
+  assert.deepEqual(visible(tree), ['task', 'modalities', 'target', 'exclude', 'algorithm', 'max_depth', 'seed', 'kwargs', 'oof_folds'])
+  assert.deepEqual(visible({ ...tree, inputs: { definition: 'define' } }), ['task', 'modalities', 'target', 'exclude', 'oof_folds'])
 })
 
 test('时间序列和表格模型可以一起搜索，训练时只显示当前任务能用的算法', () => {
@@ -96,6 +96,54 @@ test('时间序列和表格模型可以一起搜索，训练时只显示当前�
   }
 })
 
+test('先选任务，再选输入。输入组合决定模型、可见列、算法筛选和参数', () => {
+  const piece = catalog[fit.type]
+  const task = piece.params.task
+  assert.deepEqual(Object.keys(piece.params).slice(0, 3), ['task', 'modalities', 'target'])
+  assert.deepEqual(task.families.map(item => item.label), [
+    '分类', '回归', '时间序列预测', '目标检测', '分割', '实体识别', '匹配', '检索',
+    '排序', '特征提取', '聚类', '降维', '异常检测', '密度估计',
+  ])
+  assert.deepEqual(task.families[0].tasks.map(item => item.id), ['classification', 'binary', 'multiclass', 'multilabel'])
+  assert.deepEqual(task.families[1].tasks.map(item => item.id), ['regression', 'quantile', 'multioutput'])
+  for (const { modalities, defaults } of piece.params.algorithm.searchCatalog.inputs) {
+    for (const [task, name] of Object.entries(defaults)) {
+      const block = { ...fit, params: { task, modalities: [...modalities].reverse() } }
+      const { field, algorithm, visible } = modelContext(block, piece)
+      assert.equal(algorithm, name)
+      assert.equal(visible('text_column'), modalities.includes('text'))
+      assert.equal(visible('image_column'), modalities.includes('image'))
+      assert.equal(visible('exclude'), modalities.includes('tabular'))
+      assert.equal(taskConflict(field, name, task), undefined)
+      const { options, estimators } = algorithmOptions(field, task)
+      assert.ok(options.includes(name))
+      for (const model of Object.values(estimators)) assert.deepEqual(model.modalities, modalities)
+    }
+  }
+})
+
+test('浏览旧工作流保留原任务，修改任务或输入后保存规范任务和模态数组', () => {
+  const piece = catalog[fit.type]
+  const params = { task: 'text_classification', target: '星级', text_column: '内容', kwargs: { C: 2 } }
+  const original = { ...fit, params }
+  const block = parse(draft({ fit: original })).nodes.fit
+  const { field, algorithm, task, modalities } = modelContext(block, piece)
+  assert.equal(task, 'classification')
+  assert.deepEqual(modalities, ['text'])
+  assert.equal(taskConflict(field, algorithm, task), undefined)
+  assert.ok(modelFields(field, algorithm, task).C)
+  assert.deepEqual(block, original)
+  assert.deepEqual(trainingParams(block, piece, 'task', 'binary'), { ...params, task: 'binary', modalities })
+  assert.deepEqual(trainingParams(block, piece, 'modalities', ['image', 'text']),
+    { ...params, task: 'classification', modalities: ['image', 'text'], algorithm })
+  const image = { ...fit, params: { task: 'binary', modalities: ['image'] } }
+  assert.deepEqual(trainingParams(image, piece, 'task', 'regression'), { task: 'regression', modalities: ['image'] })
+  for (const task of ['auto', 'multilabel', 'quantile', 'multioutput', 'forecasting']) {
+    assert.deepEqual(trainingParams(image, piece, 'task', task), { task })
+  }
+  assert.deepEqual(trainingParams(image, piece, 'modalities', ['tabular']), { task: 'binary' })
+})
+
 test('文本分类只使用文本模型，接入模型定义后仍可选择文本列和目标列', () => {
   const piece = catalog[fit.type]
   const { algorithm } = piece.params
@@ -116,9 +164,11 @@ test('文本分类只使用文本模型，接入模型定义后仍可选择文�
     name, 'TfidfRidge', 'PixelTfidfLogisticRegression', 'PixelTfidfRidge',
   ])
   assert.deepEqual(search('文本 分类'), [name, 'PixelTfidfLogisticRegression'])
+  assert.deepEqual(search('text_classification'), [name])
+  assert.deepEqual(search('图像+文本 二分类'), ['PixelTfidfLogisticRegression'])
   assert.deepEqual(search('文本 回归'), ['TfidfRidge', 'PixelTfidfRidge'])
   const linked = modelContext({ ...block, inputs: { definition: 'define' } }, piece)
-  assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['target', 'task', 'text_column', 'oof_folds'])
+  assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['task', 'modalities', 'target', 'text_column', 'oof_folds'])
 })
 
 test('文本回归只显示文本回归模型，保留表格岭回归的参数', () => {
@@ -151,7 +201,7 @@ test('图像分类只显示图像模型，接入模型定义后仍可选图片�
   assert.deepEqual(searchAlgorithms(all.options, '图像 分类',
     algorithm.optionLabels, all.estimators, algorithm.searchCatalog), [name, 'PixelTfidfLogisticRegression'])
   const linked = modelContext({ ...block, inputs: { definition: 'define' } }, piece)
-  assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['target', 'task', 'image_column', 'oof_folds'])
+  assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['task', 'modalities', 'target', 'image_column', 'oof_folds'])
 })
 
 test('图文联合分类同时使用图片列和文本列，单模态任务不能选图文模型', () => {
@@ -167,7 +217,7 @@ test('图文联合分类同时使用图片列和文本列，单模态任务不�
     assert.ok(!algorithmOptions(algorithm, other).options.includes(name))
   }
   const linked = modelContext({ ...block, inputs: { definition: 'define' } }, piece)
-  assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['target', 'task', 'text_column', 'image_column', 'oof_folds'])
+  assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['task', 'modalities', 'target', 'text_column', 'image_column', 'oof_folds'])
 })
 
 test('图文联合回归保留两列输入，只显示适用的岭回归模型和参数', () => {
@@ -187,7 +237,7 @@ test('图文联合回归保留两列输入，只显示适用的岭回归模型�
   assert.equal(fields.alpha.default, 1)
   assert.ok(!fields.solver)
   const linked = modelContext({ ...block, inputs: { definition: 'define' } }, piece)
-  assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['target', 'task', 'text_column', 'image_column', 'oof_folds'])
+  assert.deepEqual(Object.keys(piece.params).filter(linked.visible), ['task', 'modalities', 'target', 'text_column', 'image_column', 'oof_folds'])
 })
 
 test('图像回归复用图片列，只显示适用的回归算法和参数', () => {
@@ -214,7 +264,7 @@ test('时间序列预测默认采用末值预测，接入模型后仍保留时�
   assert.equal(modelContext(block, piece).algorithm, 'NaiveForecaster')
   assert.match(caption(block, piece), /末值预测.*时间序列预测/)
   const visible = node => Object.keys(piece.params).filter(modelContext(node, piece).visible)
-  const inputs = ['target', 'task', 'time_column', 'series_column', 'covariate_column', 'horizon']
+  const inputs = ['task', 'modalities', 'target', 'time_column', 'series_column', 'covariate_column', 'horizon']
   assert.equal(piece.params.covariate_column.default, '')
   assert.ok(!visible(fit).includes('covariate_column'))
   assert.deepEqual(visible(block), [...inputs, 'algorithm', 'kwargs'])

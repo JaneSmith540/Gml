@@ -1,8 +1,8 @@
 import { Check, ChevronDown, Search, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { Param } from './workflow.ts'
-import { searchAlgorithms, type SearchCatalog } from './algorithmSearch'
-import { algorithmOptions, inputKey, taskConflict, type Estimator, type ModelCatalog } from './modelFields'
+import { inputKey, searchAlgorithms, type SearchCatalog } from './algorithmSearch'
+import { algorithmOptions, taskConflict, type Estimator, type ModelCatalog } from './modelFields'
 import './algorithm-picker.css'
 
 type Props = Param & ModelCatalog & {
@@ -93,14 +93,23 @@ function Choices(props: Props) {
     ...Object.keys(modalities).filter(key => !supported.has(key)),
   ]
   const unsupported = unavailable.find(key => key === keyword || (tasks[key] ?? modalities[key]) === keyword)
-  const otherTasks = props.define ? [] : Object.entries(searchCatalog.taskDefaults ?? {})
-    .filter(([key, preset]) => {
-      const input = inputKey(preset)
-      return key !== task && supported.has(input) && ([input, inputLabels[input], key, tasks[key]].includes(keyword) ||
-        props.estimators[preset.algorithm]?.aliases.includes(keyword))
-    })
-    .map(([key]) => tasks[key])
-  const example = modality === 'time_series' ? '季节' : `sklearn ${tasks[task] ?? '多分类'}`
+  function inputHint() {
+    if (!keyword || props.define) return
+    const names = searchAlgorithms(Object.keys(props.estimators), query, optionLabels, props.estimators, searchCatalog)
+    const models = names.map(name => props.estimators[name])
+    const input = [...supported].find(key => key === keyword || inputLabels[key] === keyword) ??
+      (models.length && inputKey(models[0]))
+    if (!input || input === modality) return
+    const candidates = models.filter(model => inputKey(model) === input)
+    const changeInput = `将「输入模态」设为「${inputLabels[input]}」`
+    if (candidates.some(model => model.task === task || model.tasks.includes(task))) return `请${changeInput}。`
+    const choices = [...new Set(candidates.map(model => tasks[model.task]))]
+    if (!choices.length) return
+    const changeTask = `请选择「${choices.join('」或「')}」`
+    return input === 'time_series' ? `${changeTask}。` : `${changeTask}，再${changeInput}。`
+  }
+  const example = modality === 'time_series' ? '季节' :
+    modality && modality !== 'tabular' ? inputLabels[modality] : `sklearn ${tasks[task] ?? '多分类'}`
   return <>
     <div className="algorithm-header">
       <strong>选择算法</strong>
@@ -132,7 +141,7 @@ function Choices(props: Props) {
         {inputs.size > 1 && <option value="">全部模态</option>}
         {Object.entries(inputLabels).map(([key, label]) =>
           <option key={key} value={key} disabled={!inputs.has(key)}>
-            {label}{!inputs.has(key) && (supported.has(key) ? '（请切换任务）' : '（暂未支持）')}
+            {label}{!inputs.has(key) && (supported.has(key) ? '（在训练面板切换）' : '（暂未支持）')}
           </option>)}
       </select>
       {types.length > 1 && <div className="algorithm-tasks" role="group" aria-label="按任务筛选">
@@ -171,8 +180,7 @@ function Choices(props: Props) {
         </div>)}
         {!keys.length && <div role="status">
           {piece ? `请从「添加拼图」中选择「${piece}」。` :
-            otherTasks.length ? `请在「学习场景」中选用「${otherTasks.join('」或「')}」。` :
-            unsupported ? `暂未支持「${tasks[unsupported] ?? modalities[unsupported]}」。` : '没有匹配的算法。'}
+            unsupported ? `暂未支持「${tasks[unsupported] ?? modalities[unsupported]}」。` : inputHint() ?? '没有匹配的算法。'}
           <button onClick={reset}>重置筛选</button>
         </div>}
       </div>
@@ -202,6 +210,6 @@ export function AlgorithmPicker(props: Props) {
     </div>
     {selected && <small>{selected.tasks.map(key => tasks[key]).join(' · ')} · {value}</small>}
     {!conflict && selected?.requirement && <small className="model-requirement">{selected.requirement}</small>}
-    {conflict && <small role="alert">当前算法仅适用于{conflict}任务，请更换算法或预测任务。</small>}
+    {conflict && <small role="alert">当前算法仅适用于{conflict}任务，请更换算法或预测任务，或调整输入模态。</small>}
   </>
 }

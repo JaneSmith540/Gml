@@ -9,14 +9,16 @@ from package.nodes.split.definition import SPEC as SPLIT
 from package.nodes.train.definition import SPEC as TRAIN
 
 from .metrics import METRICS, TASK_METRICS
-from .registry import models_for, search_catalog
+from .registry import models_for, search_catalog, resolve_training_input
 from .specs import ModelSpec
 from .tasks import TRAINING_TASKS, task_field
 
 
 class TaskCatalogTests(unittest.TestCase):
     def test_only_training_offers_specific_tasks(self):
-        field = TRAIN["params"]["task"]
+        fields = TRAIN["params"]
+        self.assertEqual(list(fields)[:3], ["task", "modalities", "target"])
+        field = fields["task"]
         self.assertEqual(field["default"], "auto")
         self.assertEqual(
             field["options"],
@@ -25,94 +27,105 @@ class TaskCatalogTests(unittest.TestCase):
                 "classification",
                 "binary",
                 "multiclass",
+                "multilabel",
                 "regression",
                 "quantile",
-                "multilabel",
                 "multioutput",
                 "forecasting",
-                "text_classification",
-                "text_regression",
-                "image_classification",
-                "image_regression",
-                "image_text_classification",
-                "image_text_regression",
             ],
         )
         self.assertEqual(list(field["optionLabels"]), field["options"])
         for piece in (SPLIT, EVALUATE):
             common = piece["params"]["task"]
-            self.assertNotIn("scenes", common)
+            self.assertNotIn("families", common)
             self.assertEqual(
                 common["options"], ["auto", "classification", "regression"]
             )
 
-    def test_scenes_describe_every_search_task(self):
-        scenes = TRAIN["params"]["task"]["scenes"]
+    def test_task_catalog_describes_results_and_independent_pieces(self):
+        field = task_field(training=True)
+        self.assertNotIn("scenes", field)
+        families = field["families"]
         self.assertEqual(
-            [scene["id"] for scene in scenes],
-            ["tabular", "time_series", "multimodal", "extension"],
+            [family["label"] for family in families],
+            [
+                "分类",
+                "回归",
+                "时间序列预测",
+                "目标检测",
+                "分割",
+                "实体识别",
+                "匹配",
+                "检索",
+                "排序",
+                "特征提取",
+                "聚类",
+                "降维",
+                "异常检测",
+                "密度估计",
+            ],
         )
         catalog = search_catalog()
-        included = set()
-        for scene in scenes:
-            self.assertTrue(scene["tasks"])
-            for task in scene["tasks"]:
-                key = task["id"]
-                included.add(key)
-                with self.subTest(scene=scene["id"], task=key):
-                    self.assertEqual(task["label"], catalog["tasks"][key])
-                    for field in ("example", "inputs", "parameters", "outputs"):
-                        self.assertTrue(task[field].strip())
-        # 旧工作流仍可用通用的「分类」，新面板展示各场景的具体任务。
-        self.assertEqual(included | {"classification"}, catalog["tasks"].keys())
+        for family in families:
+            key = family["id"]
+            self.assertTrue(family["description"])
+            self.assertEqual(family["label"], catalog["tasks"][key])
+            if "piece" in family:
+                self.assertEqual(family["piece"], catalog["taskPieces"][key])
+                self.assertNotIn(key, field["options"])
+        self.assertEqual(catalog["taskPieces"]["matching"], "文本相似度")
+        self.assertEqual(catalog["taskPieces"]["extraction"], "提取特征")
         for mode in ("few_shot", "zero_shot"):
             self.assertIn(mode, catalog["learningModes"])
             self.assertNotIn(mode, catalog["modalities"])
 
-    def test_execution_and_metrics_depend_on_scene_and_task(self):
-        tasks = {
-            (scene["id"], item["id"]): item
-            for scene in task_field(training=True)["scenes"]
-            for item in scene["tasks"]
-        }
-        self.assertEqual(tasks["multimodal", "extraction"]["piece"], "提取特征")
-        self.assertEqual(search_catalog()["taskPieces"]["extraction"], "提取特征")
-        self.assertNotIn("extraction", task_field(training=True)["options"])
-        self.assertEqual(tasks["multimodal", "text_similarity"]["piece"], "文本相似度")
-        self.assertNotIn("piece", tasks["multimodal", "matching"])
-        self.assertNotIn("text_similarity", task_field(training=True)["options"])
-        self.assertNotIn(("multimodal", "regression"), tasks)
-        self.assertNotIn(("tabular", "classification"), tasks)
-        self.assertEqual(
-            {pair for pair, item in tasks.items() if item["available"]},
-            {
-                ("tabular", key)
-                for key in (
-                    "binary",
-                    "multiclass",
-                    "regression",
-                    "quantile",
-                    "multilabel",
-                    "multioutput",
+    def test_only_full_supported_input_combinations_are_accepted(self):
+        for key, modalities in (
+            ("regression", []),
+            ("classification", "text"),
+            ("binary", [["image"]]),
+            ("binary", ["text", "text"]),
+            ("multilabel", ["text"]),
+            ("image_classification", ["text"]),
+            ("regression", ["audio"]),
+            ("forecasting", ["tabular"]),
+        ):
+            with (
+                self.subTest(task=key, inputs=modalities),
+                self.assertRaisesRegex(ValueError, "模态"),
+            ):
+                resolve_training_input(key, modalities)
+
+    def test_input_defaults_also_resolve_legacy_tasks(self):
+        catalog = search_catalog()
+        self.assertEqual(len(catalog["taskDefaults"]), 7)
+        for key, setup in catalog["taskDefaults"].items():
+            with self.subTest(legacy=key):
+                canonical = catalog["execution"][key]
+                self.assertEqual(
+                    resolve_training_input(key, None),
+                    (canonical, tuple(setup["modalities"]), setup["algorithm"]),
                 )
-            }
-            | {
-                ("time_series", "forecasting"),
-                ("multimodal", "text_classification"),
-                ("multimodal", "text_regression"),
-                ("multimodal", "image_classification"),
-                ("multimodal", "image_regression"),
-                ("multimodal", "image_text_classification"),
-                ("multimodal", "image_text_regression"),
-            },
-        )
-        for (scene, key), item in tasks.items():
-            with self.subTest(scene=scene, task=key):
-                if not item["available"]:
-                    self.assertIsNone(item["execution"])
-                    self.assertEqual(item["metrics"], [])
-                    continue
-                execution = TRAINING_TASKS[key]
+        for setup in catalog["inputs"]:
+            for key, default in setup["defaults"].items():
+                inputs = tuple(setup["modalities"])
+                self.assertEqual(
+                    resolve_training_input(key, list(reversed(inputs))),
+                    (key, inputs, default),
+                )
+
+    def test_execution_and_metrics_depend_on_task(self):
+        variants = [
+            item
+            for family in task_field(training=True)["families"]
+            for item in family["tasks"]
+        ]
+        self.assertEqual([item["id"] for item in variants], list(TRAINING_TASKS))
+        for item in variants:
+            with self.subTest(task=item["id"]):
+                for field in ("example", "inputs", "parameters", "outputs"):
+                    self.assertTrue(item[field].strip())
+                execution = TRAINING_TASKS[item["id"]]
                 self.assertEqual(item["execution"], execution)
                 self.assertEqual(
                     item["metrics"], [METRICS[m].label for m in TASK_METRICS[execution]]

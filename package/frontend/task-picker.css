@@ -8,7 +8,7 @@
 .task-trigger[aria-expanded=true] { border-color: var(--accent) }
 .task-menu {
   position: fixed; inset: 0 calc(var(--inspector-width) + 12px) 0 auto; margin: auto 0; padding: 0;
-  width: min(570px, 100vw - var(--inspector-width) - 24px); height: min(450px, 100dvh - 32px);
+  width: min(570px, 100vw - var(--inspector-width) - 24px); height: min(560px, 100dvh - 32px);
   color: inherit; background: var(--panel); border: 1px solid var(--rim); border-radius: 12px;
   box-shadow: 0 16px 50px #0009; overflow: hidden;
 }
@@ -18,17 +18,18 @@
 .task-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 16px }
 .task-menu > .task-heading { padding: 12px 12px 8px 18px }
 .task-heading button { color: var(--muted); padding: 7px }
-.task-scenes { display: flex; gap: 3px; padding: 0 14px 12px }
-.task-scenes button { flex: 1; white-space: nowrap; padding: 8px 4px }
+.task-menu > .task-heading strong { margin-right: auto }
+.task-types { display: flex; gap: 4px; flex-wrap: wrap; margin-block: 10px 4px }
+.task-types button { padding: 6px 9px; border: 1px solid var(--line) }
 .task-body { display: flex; flex: 1; min-height: 0; border-top: 1px solid var(--line) }
 .task-list, .task-detail { overflow: auto; overscroll-behavior: contain }
 .task-list { width: 30%; padding: 9px; border-right: 1px solid var(--line) }
-.task-list button { width: 100%; justify-content: space-between; text-align: left; padding: 9px 11px }
+.task-list button { width: 100%; justify-content: space-between; text-align: left; padding: 7px 11px }
 .task-list span { width: 6px; height: 6px; background: #94cfa1; border-radius: 50%; flex: none }
 .task-detail { padding: 18px 22px; flex: 1; display: flex; flex-direction: column }
 .task-heading span { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #94cfa1 }
 .task-heading span svg { width: 14px; height: 14px }
-.task-detail p { font-size: 13px; margin-top: 5px }
+.task-detail p { font-size: 13px; margin: 8px 0 0; line-height: 1.6 }
 .task-detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 13px 16px; font-size: 13px; margin: 20px 0 }
 .task-detail dt { color: var(--muted) }
 .task-detail dd { margin: 0; overflow-wrap: anywhere }
@@ -39,10 +40,8 @@
 }
 @media (max-width: 520px) {
   .task-menu { height: min(550px, 100dvh - 16px) }
-  .task-scenes { padding-inline: 6px }
-  .task-scenes button { flex-direction: column; gap: 4px; font-size: 12px; padding: 6px 0 }
   .task-body { flex-direction: column }
-  .task-list { display: flex; flex-wrap: wrap; width: 100%; max-height: 32%; border: 0; padding: 6px; flex: none }
+  .task-list { display: flex; flex-wrap: wrap; width: 100%; max-height: 38%; border: 0; padding: 6px; flex: none }
   .task-list button { white-space: nowrap; width: auto; padding: 6px 8px }
   .task-detail { padding: 10px 16px 16px }
 }

@@ -9,6 +9,7 @@ from ..ml.tasks import (
     MULTI_TARGET_TASKS,
     TASKS,
     TRAINING_TASKS,
+    LEGACY_TASKS,
     task_label,
 )
 from .base import GmlError
@@ -41,7 +42,7 @@ UNSUPPORTED_ARGUMENTS = frozenset(
 
 
 def _check_training_task(task):
-    if task in ("auto", *EXECUTION_LABELS, *TRAINING_TASKS):
+    if task in ("auto", *EXECUTION_LABELS, *TRAINING_TASKS, *LEGACY_TASKS):
         return
     if isinstance(task, str) and task in TASKS:
         message = f"「训练模型」暂不支持{TASKS[task].label}。请重新选择「预测任务」。"

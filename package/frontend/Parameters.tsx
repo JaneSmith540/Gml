@@ -4,8 +4,8 @@ import { AlgorithmPicker } from './AlgorithmPicker'
 import { ColumnPicker, ColumnSelect, columnMode, TargetSelect, useColumns, type ColumnInput } from './ColumnPicker'
 import { FilePicker } from './FilePicker'
 import { ModelParameters } from './ModelParameters'
-import { TaskPicker, type TaskScene } from './TaskPicker'
-import { shortcutModel, modelContext, modelFields, taskConflict, type ModelCatalog } from './modelFields'
+import { InputPicker, TaskMetrics, TaskPicker, type TaskFamily } from './TaskPicker'
+import { shortcutModel, modelContext, modelFields, taskConflict, trainingParams, type ModelCatalog } from './modelFields'
 import { quantileColumns, quantileWarning } from './quantiles'
 import { evaluationTargets, targetContext } from './targets'
 import { mirrorKind } from './objectRefs'
@@ -20,11 +20,12 @@ type Props = {
   busy: boolean
   select?: (id: string) => void
   published?: Record<string, string>
+  modelSource?: React.ReactNode
   piece: Piece
   change: (patch: Partial<Block>) => void
 }
 
-type Field = Param & ModelCatalog & { min?: number; max?: number; placeholder?: string; scenes?: TaskScene[] }
+type Field = Param & ModelCatalog & { min?: number; max?: number; placeholder?: string; families?: TaskFamily[] }
 
 function readValue(text: string, field: Field) {
   if (field.kind === 'kwargs') {
@@ -75,8 +76,8 @@ function Parameter({ id, dataset, field, value, save, picker, task, define }: Fi
     },
   }
 
-  if (field.scenes?.length) {
-    return <TaskPicker {...field} scenes={field.scenes} id={id} value={text} save={save} />
+  if (field.families?.length) {
+    return <TaskPicker {...field} families={field.families} id={id} value={task} save={save} />
   }
   let control
   if (kind === 'file' && canUpload) {
@@ -117,7 +118,6 @@ function parameterContext(graph: Workflow, id: string, piece: Piece, publicOnly:
   const block = graph.nodes[id]
   const context = modelContext(block, piece)
   const method = block.params?.method ?? piece.params.method?.default
-  const task = String(block.params?.task ?? piece.params.task?.default ?? 'auto')
   const { upstream, inherited } = targetContext(graph, id)
   const entries = Object.entries(piece.params).filter(([name, field]) => {
     if (block.type === 'table.Split@1') {
@@ -132,7 +132,7 @@ function parameterContext(graph: Workflow, id: string, piece: Piece, publicOnly:
     }
     return true
   })
-  return { block, context, task, upstream, inherited, entries }
+  return { block, context, upstream, inherited, entries }
 }
 
 export function availableParameters(graph: Workflow, id: string, piece: Piece): Record<string, Param> {
@@ -140,9 +140,10 @@ export function availableParameters(graph: Workflow, id: string, piece: Piece): 
   return Object.fromEntries(parameterContext(graph, id, piece, true).entries)
 }
 
-export function Parameters({ id, graph, workspace, busy, piece, change, select, published }: Props) {
-  const { block, context, task, upstream, inherited, entries } = parameterContext(graph, id, piece, !!published)
-  const { train, define, field: algorithmField, algorithm, editable } = context
+export function Parameters({ id, graph, workspace, busy, piece, change, select, published, modelSource }: Props) {
+  const { block, context, upstream, inherited, entries } = parameterContext(graph, id, piece, !!published)
+  const { train, define, field: algorithmField, algorithm, task, modalities, editable } = context
+  const taskField: Field | undefined = piece.params.task
   const settings = editable && algorithmField ? modelFields(algorithmField, algorithm, task, define) : {}
   const shortcut = editable && algorithmField?.estimators && !Object.hasOwn(algorithmField.estimators, algorithm)
   const options = block.params?.kwargs ?? {}
@@ -151,15 +152,12 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
   const jsonDepth = editable && typeof options === 'object' && 'max_depth' in options
   const structured = Object.keys(settings).length && typeof options === 'object' && !Array.isArray(options)
   function save(name: string, value: unknown) {
-    const params = { ...block.params, [name]: value }
+    const params = train && (name === 'task' || name === 'modalities')
+      ? trainingParams(block, piece, name, value) : { ...block.params, [name]: value }
     // 修改树深时只移除同名覆盖，保留其余模型参数。公开参数和内部表单共用这次编辑。
     if (name === 'max_depth' && jsonDepth) {
       params.kwargs = Object.fromEntries(Object.entries(options).filter(([key]) => key !== 'max_depth'))
     }
-    const defaults = algorithmField?.searchCatalog?.taskDefaults
-    // 已为默认算法调过参时，跨场景保留原算法，让用户确认是否更换。
-    if (train && name === 'task' && !params.algorithm && params.kwargs && Object.keys(params.kwargs).length &&
-        defaults?.[task]?.algorithm !== defaults?.[String(value)]?.algorithm) params.algorithm = algorithm
     // 不把上个算法的专用选项传给新模型，整次切换可一次撤销。
     if (editable && name === 'algorithm' && value !== algorithm) delete params.kwargs
     if (name === 'task' && shortcut && task !== 'auto' && structured && params.kwargs &&
@@ -177,7 +175,8 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
     .map(([name, field]) => {
       const dataset = block.type === 'dataset.Sklearn@1' && name === 'dataset'
       const label = published?.[name] ?? (dataset ? '数据集' : field.label)
-      return { name, field: { ...field, label }, dataset, mode: columnMode(block, name, field) }
+      const current = name === 'algorithm' && algorithmField ? algorithmField : field
+      return { name, field: { ...current, label }, dataset, mode: columnMode(block, name, field) }
     })
   const hasColumns = fields.some(({ mode, field }) => mode || field.kind === 'column')
   const { trigger, columns, pending } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
@@ -205,6 +204,10 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
   function render({ name, field, dataset, mode }: typeof fields[number]) {
     const key = `${id}:${block.type}:${name}`
     const inputId = `param-${id}-${name}`
+    if (field.kind === 'modalities' && algorithmField?.searchCatalog) {
+      return <InputPicker key={key} id={inputId} {...field} catalog={algorithmField.searchCatalog}
+        task={task} modalities={modalities} save={value => save(name, value)} />
+    }
     if (field.kind === 'column' && targets) {
       const { task, labels } = targets
       const term = task === 'multioutput' ? '目标' : '标签'
@@ -269,6 +272,8 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
   return <>
     {trigger}
     {fields.filter(item => !extra(item)).map(render)}
+    {modelSource}
+    {train && taskField?.families && <TaskMetrics families={taskField.families} task={task} />}
     {define && tuning}
     {define ? advanced.map(render) : !!advanced.length && <details className="fold extra">
       <summary><Settings2 />高级参数<span>{edited ? '已修改' : ''}</span><ChevronRight /></summary>

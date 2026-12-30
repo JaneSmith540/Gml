@@ -8,7 +8,10 @@ export type SearchModel = {
   learningMode: string
 }
 
+export type TrainingInput = { modalities: string[]; defaults: Record<string, string> }
+
 export type SearchCatalog = {
+  inputs: TrainingInput[]
   taskDefaults?: Record<string, { modalities: string[]; algorithm: string }>
   taskPieces?: Record<string, string>
   execution: Record<string, string | null>
@@ -16,6 +19,18 @@ export type SearchCatalog = {
   modalities: Record<string, string>
   providers: Record<string, string>
   learningModes: Record<string, string>
+}
+
+// 图文模型同时接收两种输入。匹配时忽略顺序，不按单项拆开匹配。
+export function inputKey({ modalities }: { modalities: string[] }) {
+  return [...modalities].sort().join('+')
+}
+
+// 旧的组合任务名称保留为搜索词和兼容提示。任务筛选始终使用模型声明的任务。
+export function legacyTask(catalog: SearchCatalog, model: SearchModel) {
+  if (model.modalities.includes('tabular')) return
+  return Object.entries(catalog.taskDefaults ?? {}).find(([id, preset]) =>
+    catalog.execution[id] === model.task && inputKey(preset) === inputKey(model))?.[0]
 }
 
 function normalize(text: string) {
@@ -46,6 +61,8 @@ export function searchAlgorithms(
   for (const key of keys) {
     const model = models[key]
     const tasks = model ? model.tasks.flatMap(key => [key, catalog.execution[key] ?? model.task]) : []
+    const legacy = model && legacyTask(catalog, model)
+    if (legacy) tasks.push(legacy)
     const names = [key, labels[key] ?? key, ...(model?.aliases ?? [])].map(normalize)
     // 完整的类名、中文名和缩写优先，同一组内保留目录顺序。
     if (names.includes(needle)) {
@@ -53,7 +70,7 @@ export function searchAlgorithms(
       continue
     }
     const extra = model ? [
-      model.group,
+      model.group, inputKey(model), model.modalities.map(key => catalog.modalities[key]).join('+'),
       ...terms(tasks, catalog.tasks),
       ...terms(model.modalities, catalog.modalities),
       ...terms([model.provider], catalog.providers),

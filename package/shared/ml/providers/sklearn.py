@@ -321,7 +321,7 @@ def training_estimators() -> dict[str, ModelSpec]:
         aliases=("tfidf", "文本分类"),
         group="文本分类",
         modalities=("text",),
-        tasks=("text_classification",),
+        tasks=("binary", "multiclass"),
     )
     models["TfidfRidge"] = replace(
         models["Ridge"],
@@ -330,7 +330,7 @@ def training_estimators() -> dict[str, ModelSpec]:
         aliases=("tfidf", "文本回归"),
         group="文本回归",
         modalities=("text",),
-        tasks=("text_regression",),
+        tasks=("regression",),
         # 文本特征是稀疏矩阵，让岭回归自动选择兼容的求解器。
         parameters=models["Ridge"].parameters - {"solver"},
     )
@@ -340,7 +340,7 @@ def training_estimators() -> dict[str, ModelSpec]:
         aliases=("像素", "图片分类", "图像分类"),
         group="图像分类",
         modalities=("image",),
-        tasks=("image_classification",),
+        tasks=("binary", "multiclass"),
     )
     models["PixelRidge"] = replace(
         models["Ridge"],
@@ -348,7 +348,7 @@ def training_estimators() -> dict[str, ModelSpec]:
         aliases=("像素", "图片回归", "图像回归"),
         group="图像回归",
         modalities=("image",),
-        tasks=("image_regression",),
+        tasks=("regression",),
     )
     models["PixelTfidfLogisticRegression"] = replace(
         models["LogisticRegression"],
@@ -357,7 +357,7 @@ def training_estimators() -> dict[str, ModelSpec]:
         aliases=("图文", "图文分类", "图文联合分类", "tfidf"),
         group="图文联合分类",
         modalities=("image", "text"),
-        tasks=("image_text_classification",),
+        tasks=("binary", "multiclass"),
     )
     models["PixelTfidfRidge"] = replace(
         models["TfidfRidge"],
@@ -366,6 +366,6 @@ def training_estimators() -> dict[str, ModelSpec]:
         aliases=("图文", "图文回归", "图文联合回归", "tfidf"),
         group="图文联合回归",
         modalities=("image", "text"),
-        tasks=("image_text_regression",),
+        tasks=("regression",),
     )
     return models

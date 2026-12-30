@@ -42,3 +42,25 @@ def check_unique_model(name, provider, models):
             f"模型库「{provider}」重复注册了模型「{name}」。请检查模型标识。",
             field="algorithm",
         )
+
+
+def check_modalities(modalities, supported, required):
+    if (
+        not isinstance(modalities, (tuple, list))
+        or not modalities
+        or not all(isinstance(item, str) for item in modalities)
+        or len(set(modalities)) != len(modalities)
+    ):
+        raise GmlError(
+            "INVALID_MODALITIES",
+            "请用非空列表指定输入模态，每种模态只选一次。",
+            field="modalities",
+        )
+    for inputs in supported:
+        if set(inputs) == set(modalities) and (not required or inputs == required):
+            return inputs
+    raise GmlError(
+        "UNSUPPORTED_MODALITIES",
+        "所选任务不支持这组输入模态。请更改任务或重新选择输入模态。",
+        field="modalities",
+    )
