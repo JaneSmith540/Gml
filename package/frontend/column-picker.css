@@ -11,8 +11,12 @@
 .column-option button[aria-pressed=false] svg { visibility: hidden }
 .column-option span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .column-option input:not([type=checkbox]) { flex: 1; padding: 4px 6px; margin: 1px }
-.field label.column-option { padding: 4px 5px; border-radius: 8px; font-size: 12px; color: var(--ink); cursor: pointer }
+.field label.column-option { padding: 5px 7px; gap: 9px; border-radius: 5px; color: var(--ink); cursor: pointer }
+.column-options:has(label.column-option) { max-height: 170px; background: var(--base) }
+.column-option + label.column-option { margin-top: 2px }
+.column-options .column-option small { padding: 0; margin-left: auto; color: var(--muted); flex: none }
 .column-option input[type=checkbox] { flex: none; cursor: inherit }
+.column-option input[type=checkbox]:focus:not(:focus-visible) { outline: none }
 .field label.column-option:has(:checked) { color: var(--accent); background: var(--accent-soft) }
 .field label.column-option:has(:disabled) { opacity: .45; cursor: default }
 .field label.column-option:has(:enabled):hover { background: var(--rim) }
@@ -26,6 +30,13 @@
 .column-select > output { align-self: center; color: var(--secondary); font-size: 13px }
 .column-select:has(.column-multi[open]) { align-items: start }
 .column-select:not(:has(> button)) > .column-multi { grid-column: 1 / -1 }
-.column-multi summary { cursor: pointer; background: var(--base); padding: 7px 9px; border: 1px solid var(--line);
-  border-radius: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-.column-multi[open] summary { margin-bottom: 5px }
+.column-multi summary { display: flex; align-items: center; gap: 8px; cursor: pointer; background: var(--base);
+  padding: 5px 9px; min-height: 35px; font-size: 13px; border: 1px solid var(--line); border-radius: 8px }
+.column-multi summary span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.column-multi summary .placeholder, .column-multi summary svg { color: var(--muted) }
+.column-multi summary strong { font-size: 12px; font-weight: 500; padding: 1px 7px; border-radius: 6px;
+  background: var(--accent-soft); color: var(--accent) }
+.column-multi summary svg { width: 15px; height: 15px; flex: none }
+.column-multi summary:hover, .column-multi summary:focus-visible { border-color: var(--accent-line) }
+.column-multi[open] summary { margin-bottom: 5px; border-color: var(--accent-line) }
+.column-multi[open] summary svg { transform: rotate(180deg); color: var(--accent) }

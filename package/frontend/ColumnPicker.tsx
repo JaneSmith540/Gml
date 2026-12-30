@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, Columns3, RefreshCw } from 'lucide-react'
+import { Check, ChevronDown, Columns3, RefreshCw } from 'lucide-react'
 import { send } from './runtime'
 import type { Start } from './starter'
 import { needsMultipleTargets, targetNames, targetValue, type ColumnResult } from './targets'
@@ -123,17 +123,15 @@ type TargetProps = Omit<SelectProps, 'value' | 'save' | 'inherited' | 'quantiles
 
 export function TargetSelect({ value, inherited, train, task, save, ...props }: TargetProps) {
   const { id, field, locked, source, pending } = props
-  const [multiple, setMultiple] = useState(Array.isArray(value))
   const fixed = source?.target ?? inherited
   const names = targetNames(locked ? fixed : value)
   const required = train && needsMultipleTargets(task)
-  const multi = required || names.length > 1 || Array.isArray(value) || (!train && !locked && multiple)
-  if (!multi) return <>
-    <ColumnSelect {...props} inherited={typeof fixed === 'string' ? fixed : undefined}
+  if ((train || locked) && !required && names.length < 2 && !Array.isArray(value)) {
+    return <ColumnSelect {...props} inherited={typeof fixed === 'string' ? fixed : undefined}
       value={String(value ?? '')} save={save} />
-    {!locked && !train && <button onClick={() => setMultiple(true)}>多选</button>}
-  </>
+  }
 
+  const automatic = !train && source ? source.defaultTarget ?? (source.columns.includes('target') ? 'target' : '') : ''
   const mismatch = locked && !!value && JSON.stringify(value) !== JSON.stringify(fixed)
   let warning
   if (new Set(names).size !== names.length) warning = '目标列有重复，每列请只选一次。'
@@ -148,21 +146,17 @@ export function TargetSelect({ value, inherited, train, task, save, ...props }: 
   return <>
     {locked ? <output id={id}>{names.join('、') || '未选择目标列'}</output> :
       pending ? <input id={id} disabled placeholder="正在读取列名…" /> :
-      source ? <ColumnPicker mode="targets" label={field.label} source={source} value={value} save={save} /> :
+      source ? <ColumnPicker mode="targets" label={field.label} source={source} value={value} save={save}
+        automatic={automatic} /> :
       <textarea key={JSON.stringify(names)} id={id} defaultValue={names.join('\n')} rows={3}
         placeholder="每行填写一个目标列名" onBlur={e => {
           const next = e.currentTarget.value.split('\n').filter(Boolean)
           if (JSON.stringify(next) !== JSON.stringify(names)) save(targetValue(next))
         }} />}
-    {!train && !locked && names.length < 2 && <button onClick={() => {
-      if (Array.isArray(value)) save(targetValue(names))
-      setMultiple(false)
-    }}>单选</button>}
     {mismatch && <small role="alert">已填的目标列与上游不同。
       <button onClick={() => save('')}>沿用上游目标列</button>
     </small>}
-    {warning ? <small role="alert">{warning}</small> :
-      !locked && <small>{train ? help : '目标列不作为特征。只保留一列可切回单选。'}</small>}
+    {warning ? <small role="alert">{warning}</small> : train && !locked && <small>{help}</small>}
   </>
 }
 
@@ -177,12 +171,15 @@ function pairsOf(value: unknown, names: string[]): Pair[] | undefined {
     pair.length === 2 && pair.every(name => typeof name === 'string'))) return pairs
 }
 
-type Props = ColumnInput & { label?: string; value: unknown; save: (value: unknown) => void; exclude?: boolean }
+type Props = ColumnInput & {
+  label?: string; value: unknown; save: (value: unknown) => void; exclude?: boolean; automatic?: string
+}
 
-export function ColumnPicker({ mode, source, label, value, save, exclude }: Props) {
+export function ColumnPicker({ mode, source, label, value, save, exclude, automatic }: Props) {
   const [query, search] = useState('')
   const [limit, show] = useState(50)
   const rename = mode === 'pairs'
+  const checklist = exclude || mode === 'targets'
   const names = source.columns
   const pairs = rename ? pairsOf(value, names) : []
   if (!pairs) return <small role="alert">请检查列名对的格式。填写 {'{}'} 可还原全部列。</small>
@@ -230,9 +227,10 @@ export function ColumnPicker({ mode, source, label, value, save, exclude }: Prop
         const active = selected.has(name)
         const unsupported = mode === 'multiple' && (name.trim() !== name || /[,，]/.test(name))
         const title = unsupported ? '请先改名，去掉逗号和首尾空格。' : name
-        if (exclude) return <label key={name} className="column-option">
+        if (checklist) return <label key={name} className="column-option">
           <input type="checkbox" checked={active} disabled={unsupported} onChange={() => toggle(name, i)} />
           <span title={title}>{name}</span>
+          {automatic && automatic === name && <small aria-hidden="true">默认</small>}
         </label>
         const last = rename && active && pairs.length === 1
         return <div key={i} className="column-option">
@@ -259,9 +257,18 @@ export function ColumnPicker({ mode, source, label, value, save, exclude }: Prop
     </div>
   </div>
   if (rename) return list
-  const summary = exclude && selected.size > 1 ? `已选 ${selected.size} 列 · ${text}` : text
-  return <details className="column-multi">
-    <summary aria-label={label} title={text}>{summary || (exclude ? '选择列（可多选）' : '选择列…')}</summary>
+  const summary = text || (automatic ? `${automatic}（自动）` : '')
+  return <details className="column-multi" name="column-picker" onKeyDown={event => {
+    if (event.key !== 'Escape' || !event.currentTarget.open || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    event.currentTarget.open = false
+    event.currentTarget.querySelector('summary')?.focus()
+  }}>
+    <summary aria-label={label} aria-description={summary} title={summary}>
+      <span className={summary ? undefined : 'placeholder'}>{summary || '选择列…'}</span>
+      {checklist && selected.size > 1 && <strong>{selected.size} 列</strong>}
+      <ChevronDown aria-hidden="true" />
+    </summary>
     {list}
   </details>
 }

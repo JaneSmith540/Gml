@@ -13,12 +13,11 @@ class MultioutputRunTests(ServiceCase):
         self.node("split").click()
         page.get_by_label("目标列", exact=True).select_option("")
         self.node("prep").click()
-        self.click("多选")
         targets = page.locator(".column-multi").get_by_label("目标列", exact=True)
         expect(targets).to_be_visible(timeout=60_000)
         targets.click()
         for name in ("target", "Waist", "Pulse"):
-            self.click(name)
+            page.get_by_role("checkbox", name=name, exact=True).check()
         self.node("fit").click()
         expect(page.get_by_role("alert")).to_contain_text("多目标回归")
         self.choose_task("回归", "多目标回归")
