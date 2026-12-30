@@ -1,36 +1,14 @@
 """按固定目录选择 sklearn 类。输入表只用于当前操作，不保存可复用的拟合状态。"""
 
-from functools import cache
-from inspect import signature
-
 import polars as pl
 
 from package.shared._error import operation as checks, prepare
 from package.shared._error.node import importing_sklearn
 from package.shared.rows import changed_columns
 
+from .estimators import construct
+from .features import features
 from .registry import OPERATIONS
-
-
-@cache
-def _classes():
-    from sklearn.utils.discovery import all_estimators
-
-    return dict(all_estimators())
-
-
-def construct(method, params):
-    cls = _classes()[method]
-    fields = signature(cls).parameters
-    for name in params:
-        checks.require(
-            name in fields and name not in {"memory", "input", "n_jobs"},
-            f"{method} 不支持设置参数「{name}」。",
-            f"kwargs.{name}",
-        )
-    if "random_state" in fields:
-        params.setdefault("random_state", 42)
-    return cls(**params)
 
 
 def _append(data, target, **columns):
@@ -157,4 +135,6 @@ def sklearn_operation(data, *, method="KMeans", target="", exclude="", kwargs=No
 
         x = data.select(names).to_numpy().astype(float)
         checks.input_table(np.isfinite(x).all(), "请先填补空值并移除无穷值。")
+        if spec["task"] in {"reduction", "selection"}:
+            return features(data, target, names, method, spec, params, x)
         return _analyze(data, target, names, method, spec["task"], params, x)

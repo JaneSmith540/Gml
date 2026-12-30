@@ -2,7 +2,9 @@
 
 TASKS = {
     "clustering": "聚类",
+    "reduction": "降维",
     "anomaly_detection": "异常检测",
+    "selection": "特征选择",
     "density_estimation": "密度估计",
     "neighbors": "近邻搜索",
     "covariance": "协方差估计",
@@ -100,4 +102,121 @@ _add(
         "GraphicalLasso": ("稀疏逆协方差", {"alpha": 0.1}),
         "GraphicalLassoCV": ("交叉验证稀疏逆协方差", {"cv": 3}),
     },
+)
+
+_COMPONENTS = "输出嵌入或分解得到的特征列。原有目标列随表保留。"
+_add(
+    "reduction",
+    "数值列。通常 n_components 不超过样本数和特征数的较小值。",
+    _COMPONENTS,
+    {
+        "PCA": ("主成分分析", {"n_components": 2}),
+        "IncrementalPCA": ("增量主成分分析", {"n_components": 2}),
+        "KernelPCA": ("核主成分分析", {"n_components": 2, "kernel": "rbf"}),
+        "SparsePCA": ("稀疏主成分分析", {"n_components": 2}),
+        "MiniBatchSparsePCA": ("小批量稀疏主成分分析", {"n_components": 2}),
+        "TruncatedSVD": ("截断奇异值分解", {"n_components": 2}),
+        "FastICA": ("独立成分分析", {"n_components": 2}),
+        "FactorAnalysis": ("因子分析", {"n_components": 2}),
+        "DictionaryLearning": ("字典学习", {"n_components": 2}),
+        "MiniBatchDictionaryLearning": ("小批量字典学习", {"n_components": 2}),
+        "GaussianRandomProjection": ("高斯随机投影", {"n_components": 2}),
+        "SparseRandomProjection": ("稀疏随机投影", {"n_components": 2}),
+        "FeatureAgglomeration": ("特征聚类合并", {"n_clusters": 2}),
+    },
+)
+_add(
+    "reduction",
+    "非负数值列。主题模型适合词频矩阵。",
+    _COMPONENTS,
+    {
+        "NMF": ("非负矩阵分解", {"n_components": 2, "max_iter": 500}),
+        "MiniBatchNMF": ("小批量非负矩阵分解", {"n_components": 2, "max_iter": 500}),
+        "LatentDirichletAllocation": ("隐含狄利克雷分布主题模型", {"n_components": 2}),
+    },
+)
+_add(
+    "reduction",
+    "数值列。dictionary 每行为一个字典原子，列数与特征数相同。默认取单位矩阵。",
+    "以字典的各个原子为列，输出稀疏编码系数及原有目标列。",
+    {"SparseCoder": ("稀疏编码", {"dictionary": "identity"})},
+)
+_add(
+    "reduction",
+    "数值列。近邻数和困惑度须小于样本数，局部线性嵌入还需要足够的邻居。",
+    _COMPONENTS,
+    {
+        "ClassicalMDS": ("经典多维尺度分析", {"n_components": 2}),
+        "MDS": (
+            "多维尺度分析",
+            {"n_components": 2, "init": "classical_mds", "n_init": 1},
+        ),
+        "TSNE": ("t 分布随机邻域嵌入", {"n_components": 2, "perplexity": 5}),
+        "Isomap": ("等距映射", {"n_components": 2, "n_neighbors": 5}),
+        "LocallyLinearEmbedding": (
+            "局部线性嵌入",
+            {"n_components": 2, "n_neighbors": 5},
+        ),
+        "SpectralEmbedding": ("谱嵌入", {"n_components": 2, "n_neighbors": 5}),
+    },
+)
+_add(
+    "reduction",
+    "数值列和一个数值目标列。单目标时只支持一个成分。",
+    _COMPONENTS,
+    {"PLSSVD": ("偏最小二乘奇异值分解", {"n_components": 1})},
+    target=True,
+)
+_add(
+    "reduction",
+    "数值列和一个分类目标列。输出维数不能超过特征数。",
+    _COMPONENTS,
+    {"NeighborhoodComponentsAnalysis": ("邻域成分分析", {"n_components": 2})},
+    target=True,
+)
+
+_SELECTED = "保留入选的特征和原有目标列。"
+_add(
+    "selection",
+    "数值列，至少一列的方差大于阈值。",
+    _SELECTED,
+    {"VarianceThreshold": ("按方差筛选", {"threshold": 0.0})},
+)
+_add(
+    "selection",
+    "数值列和一个目标列。score_func 可选 f_classif（分类）、f_regression（回归）或 chi2（非负特征分类）。",
+    _SELECTED,
+    {
+        "SelectKBest": ("选择得分最高的特征", {"score_func": "f_classif", "k": 1}),
+        "SelectPercentile": (
+            "按百分比选择特征",
+            {"score_func": "f_classif", "percentile": 50},
+        ),
+        "GenericUnivariateSelect": (
+            "单变量筛选",
+            {"score_func": "f_classif", "mode": "k_best", "param": 1},
+        ),
+        "SelectFdr": ("控制错误发现率", {"score_func": "f_classif", "alpha": 0.05}),
+        "SelectFpr": ("控制假阳性率", {"score_func": "f_classif", "alpha": 0.05}),
+        "SelectFwe": ("控制家族错误率", {"score_func": "f_classif", "alpha": 0.05}),
+    },
+    target=True,
+)
+_add(
+    "selection",
+    "数值列和一个目标列。estimator 可选 LogisticRegression（分类）或 Ridge（回归），通过 estimator_params 设置模型参数。",
+    _SELECTED,
+    {
+        "SelectFromModel": (
+            "按模型重要性选择特征",
+            {"estimator": "LogisticRegression"},
+        ),
+        "RFE": ("递归消除特征", {"estimator": "LogisticRegression"}),
+        "RFECV": ("交叉验证递归消除特征", {"estimator": "LogisticRegression", "cv": 3}),
+        "SequentialFeatureSelector": (
+            "顺序选择特征",
+            {"estimator": "LogisticRegression", "cv": 3},
+        ),
+    },
+    target=True,
 )
