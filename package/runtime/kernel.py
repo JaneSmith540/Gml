@@ -12,8 +12,11 @@ from package.nodes.custom import current_pieces, use_pieces
 from package.nodes.custom.execute import Outputs
 from package.shared._error import kernel as checks
 from package.shared._error.parameters import check_integer
+from package.shared._error.preview import check_columns
+from package.shared.table_preview import column_stats
+from package.shared.profile import overview
 
-from .comparison import compare_reports
+from .comparison import compare_reports, model_evaluations
 from .download import write_download
 from .engine import WorkflowSession
 from .project import ObjectDirectory
@@ -32,6 +35,7 @@ class _Workspace:
             object_reader=objects.read if objects else None,
         )
         self.latest = None
+        self.inspected = None
 
     def handle(self, action, request, transfer=None):
         if action == "column-hints":
@@ -41,29 +45,43 @@ class _Workspace:
             return self.session.columns(
                 request.get("graph"), target=request.get("target")
             )
-        if action in ("run", "run-all"):
+        if action == "object-preview":
+            # 独立保存当前查看的版本，翻页和下载都不能覆盖画布的运行结果。
+            target = request.get("id")
+            value = self.objects.read(request.get("kind"), target)
+            self.inspected = {
+                "runId": uuid4().hex,
+                "target": target,
+                "values": {target: value},
+                "executed": [],
+                "reused": [],
+                "custom": set(),
+                "evaluations": {},
+                "objectId": target,
+            }
+            current = self.inspected
+            offset = 0
+        elif action in ("run", "run-all"):
             graph = request.get("graph")
             if action == "run":
                 target = request.get("target")
                 value = self.session.run(graph, target=target)
-                values = {target: value}
+                # 上游已计算的拼图也可以回看，不读取尚未生成的延迟出口。
+                values = {**self.session.last_values, target: value}
             else:
                 values = self.session.run_all(graph)
                 target = next(reversed(values))
-                # 自定义拼图的命名输出已全部计算，可以单独查看。
-                for key, result in list(values.items()):
-                    if isinstance(result, Outputs):
-                        values.update(
-                            {
-                                f"{key}.{name}": item
-                                for name, item in vars(result).items()
-                            }
-                        )
-                # 只列出实际用过的延迟出口，查看结果不会顺便训练或生成预测。
-                for ref in self.session.executed + self.session.reused:
-                    key, dot, name = ref.partition(".")
-                    if dot:
-                        values[ref] = vars(values[key])[name]
+            # 自定义拼图的命名输出已全部计算，可以单独查看。
+            for key, result in list(values.items()):
+                if isinstance(result, Outputs):
+                    values.update(
+                        {f"{key}.{name}": item for name, item in vars(result).items()}
+                    )
+            # 只列出实际用过的延迟出口，查看结果不会顺便训练或生成预测。
+            for ref in self.session.executed + self.session.reused:
+                key, dot, name = ref.partition(".")
+                if dot:
+                    values[ref] = vars(values[key])[name]
             self.latest = {
                 "custom": {
                     key
@@ -73,25 +91,55 @@ class _Workspace:
                 "runId": uuid4().hex,
                 "target": target,
                 "values": values,
+                "evaluations": model_evaluations(graph, values),
                 "comparison": compare_reports(graph, values)
                 if action == "run-all"
                 else None,
                 "executed": list(self.session.executed),
                 "reused": list(self.session.reused),
             }
+            self.inspected = None
+            current = self.latest
             offset = 0
         else:
             # 翻页和保存共用运行编号，不能再次执行训练或导出。
-            checks.require_page(self.latest, request.get("runId"))
+            current = self.latest
+            if self.inspected and request.get("runId") == self.inspected["runId"]:
+                current = self.inspected
+            checks.require_page(current, request.get("runId"))
             target = request.get(
-                "target", self.latest["target"] if action == "page" else None
+                "target", current["target"] if action == "page" else None
             )
-            checks.require_result(self.latest["values"], target)
-            value = self.latest["values"][target]
-            if action == "download":
+            checks.require_result(current["values"], target)
+            value = current["values"][target]
+            if action in ("download", "column-stats", "profile-object"):
                 frame = result_table(
                     value, table=request.get("table"), fold=request.get("fold")
                 )
+                if action == "column-stats":
+                    names = request.get("columns")
+                    check_columns(frame, names, PAGE_SIZE)
+                    return {
+                        "columns": column_stats(
+                            frame,
+                            names,
+                            request.get("metrics"),
+                            request.get("distribution", True),
+                        )
+                    }
+                if (
+                    action == "profile-object"
+                    or "columns" in request
+                    or "metrics" in request
+                ):
+                    names = request.get("columns")
+                    check_columns(frame, names, frame.width)
+                    frame = overview(frame, names, request.get("metrics"))
+                    if action == "profile-object":
+                        key = self.objects.record_profile(
+                            target, request["table"], frame
+                        )
+                        return {"id": key, "objects": self.objects.list()}
                 return write_download(frame, transfer)
             if action == "save":
                 return save_result(
@@ -103,7 +151,8 @@ class _Workspace:
             offset = request.get("offset")
             check_integer("offset", offset, "起始行", 0, 2**31 - 1)
 
-        info = self.latest.copy()
+        info = current.copy()
+        evaluations = info.pop("evaluations")
         values = info.pop("values")
         custom = target.partition(".")[0] in info.pop("custom")
         response = {
@@ -121,9 +170,14 @@ class _Workspace:
                 custom=custom,
             ),
         }
+        if "model" in response["preview"]:
+            reports = evaluations.get(target.partition(".")[0], [])
+            if not reports and self.objects:
+                reports = self.objects.evaluations(values[target])
+            response["preview"]["model"]["evaluations"] = reports
         if action in ("run", "run-all") and self.objects is not None:
             # 只登记运行和预览均已成功的对象。翻页、查询列名不产生新版本。
-            self.objects.record(graph, self.session.last_values)
+            self.objects.record(graph, self.session.last_values, evaluations)
             response["objects"] = self.objects.list()
         return response
 

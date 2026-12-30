@@ -7,6 +7,7 @@ import './objects.css'
 
 type Props = {
   objects: ObjectEntry[]
+  inspect: (item: ObjectEntry) => void
   busy: boolean
   enabled: boolean
   error?: string
@@ -19,7 +20,7 @@ function summary(entry: ObjectEntry) {
   return entry.kind === 'model' ? entry.algorithm : entry.rows + ' 行 × ' + entry.columns + ' 列'
 }
 
-export function ObjectShelf({ objects, busy, enabled, error, rename, add, close }: Props) {
+export function ObjectShelf({ objects, inspect, busy, enabled, error, rename, add, close }: Props) {
   const [kind, choose] = useState<ObjectEntry['kind']>('data')
   const [query, search] = useState('')
   const [selected, select] = useState<string>()
@@ -29,7 +30,7 @@ export function ObjectShelf({ objects, busy, enabled, error, rename, add, close 
   const categories = kind === 'data' ? ['数据表'] : ['内置模型', '自定义模型']
   const model = kind === 'model'
   function begin(id: string) {
-    if (busy) return
+    // 单击版本会异步读取预览。允许紧接着按 F2，等读取完成再提交改名。
     select(id)
     warn('')
     edit(id)
@@ -49,7 +50,7 @@ export function ObjectShelf({ objects, busy, enabled, error, rename, add, close 
         warn('')
       } catch (e) { warn((e as Error).message) }
     }}>
-      <input autoFocus aria-label="对象名称" name="name" defaultValue={name} maxLength={40}
+      <input autoFocus readOnly={busy} aria-label="对象名称" name="name" defaultValue={name} maxLength={40}
         onFocus={event => event.target.select()} />
       <button aria-label="保存名称" disabled={busy}><Check /></button>
       <button aria-label="取消改名" type="button" onClick={() => { edit(undefined); warn('') }}><X /></button>
@@ -62,7 +63,10 @@ export function ObjectShelf({ objects, busy, enabled, error, rename, add, close 
           event.dataTransfer.setData('application/gml-piece', type)
           event.dataTransfer.effectAllowed = 'copy'
         }}
-        onClick={() => select(id)} onDoubleClick={() => family ? begin(id) : add(type)}
+        onClick={() => {
+          select(id)
+          if (!family && !busy) inspect(item)
+        }} onDoubleClick={() => family ? begin(id) : add(type)}
         onKeyDown={event => {
           if (event.key === 'F2') {
             event.preventDefault()
@@ -120,7 +124,7 @@ export function ObjectShelf({ objects, busy, enabled, error, rename, add, close 
           </div>
         })}
     </div>
-    <footer>拖出版本添加镜像 · 选中后按 F2 改名<br />
+    <footer>单击版本预览 · 拖出添加镜像 · F2 改名<br />
       {projectName ? <>对象保存在项目「{projectName}」中。</> : '重启内核会保留对象，停止工作台服务会清空。'}
     </footer>
   </aside>

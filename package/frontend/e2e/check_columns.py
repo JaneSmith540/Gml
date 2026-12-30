@@ -144,7 +144,7 @@ class ColumnTests(ServiceCase):
         expect(self.result).to_contain_text("城市=（缺失）", timeout=60000)
         expect(self.result.get_by_role("cell", name="0.5", exact=True)).to_be_visible()
         expect(self.result.get_by_role("columnheader", name="库存")).to_contain_text(
-            "2 个空值"
+            "2 个缺失值"
         )
         expect(page.get_by_label("城市 的缺失值").locator("option")).to_have_text(
             ["默认 · 最常见的类别", "最常见的类别", "单独作为一类"]

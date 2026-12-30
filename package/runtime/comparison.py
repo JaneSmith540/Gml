@@ -17,13 +17,43 @@ from package.shared.protocol.workflow import ref_id
 from package.shared.training import TrainingResult
 
 
+def _report_source(nodes, key):
+    # 「预测验证集」透传预测表，可沿这条线找到训练拼图。自定义表保留原始出口。
+    source = nodes[key]["inputs"]["data"]
+    while nodes[ref_id(source)]["type"] == PREDICT:
+        source = nodes[ref_id(source)]["inputs"]["data"]
+    return source
+
+
+def model_evaluations(graph, values):
+    """只沿已生成的验证预测关联评估，不能按算法名猜测模型版本。"""
+    nodes = graph["nodes"]
+    reports = {}
+    for key, value in values.items():
+        if (
+            not isinstance(value, Report)
+            or key not in nodes
+            or nodes[key]["type"] != EVALUATE
+        ):
+            continue
+        model = ref_id(_report_source(nodes, key))
+        if isinstance(values.get(model), TrainingResult):
+            reports.setdefault(model, []).append(
+                {
+                    "name": nodes[key].get("name", key),
+                    "metrics": [
+                        {"label": value.metric(k).label, "value": v}
+                        for k, v in value.metrics.items()
+                    ],
+                }
+            )
+    return reports
+
+
 def _row(nodes, values, key, report):
     params = nodes[key].get("params", {})
     actual = params.get("actual", "实际值")
-    source = nodes[key]["inputs"]["data"]
-    # 「预测验证集」透传预测表，可沿这条线找到训练拼图。自定义表保留原始出口。
-    while nodes[ref_id(source)]["type"] == PREDICT:
-        source = nodes[ref_id(source)]["inputs"]["data"]
+    source = _report_source(nodes, key)
     upstream = ref_id(source)
     value = values[upstream]
     model = estimator = validation = None

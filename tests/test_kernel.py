@@ -1,5 +1,6 @@
 """真实子进程中的结果复用、翻页和资源释放。"""
 
+from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Timer
@@ -133,6 +134,125 @@ class KernelTests(unittest.TestCase):
         self.assertEqual(directory("local"), [updated])
         self.kernel.close()
         self.assertEqual(directory("local"), [])
+
+    def test_preview_version_and_query_full_column_without_replacing_run(self):
+        run = self.execute("head")
+        item = next(item for item in run["objects"] if item["source"] == "data")
+        self.directory.joinpath("样本.csv").unlink()
+        payload = {"workspace": "local", "id": item["id"], "kind": "data"}
+        obj = self.kernel.request("object-preview", payload)
+        self.assertEqual(obj["executed"], [])
+        self.assertEqual(obj["objectId"], item["id"])
+        self.assertEqual(len(obj["preview"]["tables"][0]["rows"]), 25)
+        ref = {"workspace": "local", "target": item["id"], "runId": obj["runId"]}
+        request = {**ref, "table": "table", "columns": ["编号"]}
+        stats = self.kernel.request("column-stats", request)
+        self.assertEqual(stats["columns"][0]["unique"], 31)
+        for columns in ([], ["不存在"], ["编号"] * 26, "编号"):
+            with self.assertRaises(GmlError):
+                self.kernel.request("column-stats", {**request, "columns": columns})
+        page = self.kernel.request("page", {**ref, "offset": 25})
+        self.assertEqual(page["preview"]["tables"][0]["rows"][0], ["025"])
+        current = self.kernel.request(
+            "page",
+            {
+                "workspace": "local",
+                "runId": run["runId"],
+                "offset": 0,
+            },
+        )
+        self.assertEqual(current["target"], "head")
+        self.assertEqual(
+            self.kernel.request("objects", {"workspace": "local"})["objects"],
+            run["objects"],
+        )
+        with self.assertRaises(GmlError):
+            self.kernel.request("object-preview", {**payload, "workspace": "empty"})
+
+    @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
+    def test_model_snapshot_keeps_only_its_own_existing_metrics(self):
+        graph = {
+            "schemaVersion": 1,
+            "nodes": {
+                "source": {"type": "dataset.Sklearn@1"},
+                "fit": {
+                    "type": "table.Fit@1",
+                    "inputs": {"data": "source"},
+                    "params": {"target": "target", "algorithm": "tree", "max_depth": 2},
+                },
+                "report": {
+                    "type": "table.Evaluate@1",
+                    "inputs": {"data": "fit.predictions"},
+                },
+                "other": {
+                    "type": "table.Fit@1",
+                    "inputs": {"data": "source"},
+                    "params": {"target": "target", "algorithm": "tree", "max_depth": 3},
+                },
+            },
+        }
+        run = self.kernel.request("run-all", {"graph": graph})
+        other = self.kernel.request(
+            "page", {"runId": run["runId"], "target": "other", "offset": 0}
+        )
+        self.assertEqual(other["preview"]["model"]["evaluations"], [])
+        self.assertNotIn("other.predictions", run["targets"])
+        self.assertEqual(sum(item["kind"] == "model" for item in run["objects"]), 2)
+        self.kernel.request("reset", {})
+        for item in run["objects"]:
+            if item["kind"] != "model":
+                continue
+            result = self.kernel.request(
+                "object-preview", {"id": item["id"], "kind": "model"}
+            )
+            details = result["preview"]["model"]
+            params = {p["name"]: p["value"] for p in details["parameters"]}
+            self.assertEqual(params["max_depth"], 2 if item["source"] == "fit" else 3)
+            self.assertEqual(len(details["importance"]), 4)
+            self.assertEqual(bool(details["evaluations"]), item["source"] == "fit")
+            self.assertEqual(result["executed"], [])
+
+    def test_overview_object_covers_all_selected_columns_without_reloading_source(self):
+        names = [f"价格{i}" for i in range(30)]
+        self.directory.joinpath("宽表.csv").write_text(
+            ",".join(names) + "\n" + ",".join(map(str, range(30))) + "\n",
+            encoding="utf-8",
+        )
+        self.graph["nodes"]["data"]["params"] = {"file": "宽表.csv"}
+        run = self.execute()
+        self.directory.joinpath("宽表.csv").unlink()
+        request = {
+            "workspace": "local",
+            "runId": run["runId"],
+            "target": "data",
+            "table": "table",
+            "columns": names[::-1],
+            "metrics": ["平均值", "唯一值数"],
+        }
+        for patch in (
+            {"columns": []},
+            {"columns": ["价格1"] * 2},
+            {"metrics": []},
+            {"metrics": ["未知"]},
+            {"metrics": ["类型", "类型"]},
+        ):
+            with self.assertRaises(GmlError):
+                self.kernel.request("profile-object", {**request, **patch})
+        saved = self.kernel.request("profile-object", request)
+        self.assertEqual(len(saved["objects"]), len(run["objects"]) + 1)
+        self.kernel.request("reset", {})
+        obj = self.kernel.request(
+            "object-preview",
+            {
+                "workspace": "local",
+                "id": saved["id"],
+                "kind": "data",
+            },
+        )
+        table = obj["preview"]["tables"][0]
+        self.assertEqual(table["total"], 30)
+        self.assertEqual(table["columns"], ["列名", "平均值", "唯一值数"])
+        self.assertEqual(table["rows"][0], ["价格29", 29, 1])
 
     def test_read_next_page_does_not_write_twice(self):
         item = self.execute("export")

@@ -276,6 +276,30 @@ class Prepared:
         return self
 
     @property
+    def input_fills(self):
+        """串联时原始表对应第一步。直接读取拟合时保存的填充值，避免用预览页重新计算。"""
+        first = self.steps[0] if self.steps else None
+        if not isinstance(first, _Step):
+            return None
+        from math import isnan
+
+        values = first.scaler.steps[0][1].statistics_.tolist() if first.numbers else []
+        values = [None if isnan(value) else value for value in values]
+        return {**dict(zip(first.numbers, values, strict=True)), **first.fill}
+
+    @property
+    def original_columns(self):
+        """按编码器的输出顺序追溯来源，列名中含等号时也能对应。"""
+        first = self.steps[0]
+        if not isinstance(first, _Step):
+            return {}
+        names = list(first.numbers)
+        if first.encoder is not None:
+            for name, levels in zip(first.fill, first.encoder.categories_, strict=True):
+                names.extend([name] * len(levels))
+        return dict(zip(first.columns, names, strict=True))
+
+    @property
     def rules(self) -> Preprocessor:
         return Preprocessor(
             self.target,

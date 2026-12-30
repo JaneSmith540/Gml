@@ -38,6 +38,7 @@ export async function send<T>(action: string, data: File | object): Promise<T> {
 
 export type ArtifactKind = 'model' | 'preprocessor' | 'report'
 export type SaveChoice = { kind: 'data' | 'csv'; table: string; fold?: number } | { kind: ArtifactKind }
+  | { kind: 'profile' | 'profile-csv'; table: string; fold?: number; columns: string[]; metrics: string[] }
 
 async function deliver(response: Response, filename: string) {
   if (response.headers.get('Content-Type')?.startsWith('application/json')) {
@@ -67,6 +68,7 @@ type State = { signature: string; result?: RunResult; error?: string }
 export function useRuntime(workspace: Start, graph: Workflow) {
   const [busy, setBusy] = useState(false)
   const [state, setState] = useState<State>()
+  const latest = useRef<State | undefined>(undefined)
   const [objects, setObjects] = useState<ObjectEntry[]>([])
   const [objectError, setObjectError] = useState('')
   const revision = useRef(0)
@@ -115,6 +117,18 @@ export function useRuntime(workspace: Start, graph: Workflow) {
       const scope = 'table' in choice
         ? choice.table + (choice.fold ? '-fold-' + choice.fold : '') : choice.kind
       const name = `gml-${target}-${scope}`
+      if (choice.kind === 'profile' || choice.kind === 'profile-csv') {
+        const { kind, ...selection } = choice
+        if (kind === 'profile-csv') {
+          return await deliver(await post('download', { ...ref, ...selection }), name + '-profile.csv')
+        }
+        const saved = await send<Directory & { id: string }>('profile-object', { ...ref, ...selection })
+        revision.current++
+        setObjects(saved.objects)
+        setObjectError('')
+        const item = saved.objects.find(entry => entry.id === saved.id)!
+        return `已存入对象栏 · ${item.name} v${item.version} · ${item.rows} 行`
+      }
       if (choice.kind === 'csv') {
         const response = await post('download', { ...ref, table: choice.table, fold: choice.fold })
         return await deliver(response, name + '.csv')
@@ -125,7 +139,7 @@ export function useRuntime(workspace: Start, graph: Workflow) {
     }
   }
 
-  async function request(action: 'run' | 'run-all' | 'page' | 'reset', payload: object) {
+  async function request(action: 'run' | 'run-all' | 'page' | 'reset' | 'object-preview', payload: object) {
     if (busy) return
     setBusy(true)
     try {
@@ -135,7 +149,9 @@ export function useRuntime(workspace: Start, graph: Workflow) {
         setObjects(result.objects)
         setObjectError('')
       }
-      setState(action === 'reset' ? undefined : { signature, result })
+      const next = action === 'reset' ? undefined : { signature, result }
+      if (!result?.objectId) latest.current = next
+      setState(next)
     } catch (e) {
       setState({ signature, error: (e as Error).message })
     } finally {
@@ -145,6 +161,13 @@ export function useRuntime(workspace: Start, graph: Workflow) {
 
   return {
     enabled: Boolean(token), objects, objectError, refresh, renameObject,
+    inspectObject: (item: ObjectEntry) => request('object-preview', { workspace, kind: item.kind, id: item.id }),
+    inspectPiece: (target: string) => {
+      const last = latest.current
+      if (last?.signature !== signature || !last.result?.targets.includes(target)) return
+      if (last.result.target === target) setState(last)
+      else void request('page', { workspace, runId: last.result.runId, target, offset: 0 })
+    },
     save,
     busy, result: current?.result, error: current?.error,
     close: () => setState(undefined),

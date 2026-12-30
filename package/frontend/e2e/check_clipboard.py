@@ -40,10 +40,13 @@ class ClipboardTests(CanvasCase):
         )
 
     def test_copy_from_local_to_sklearn_on_another_port(self):
-        before = self.nodes(6)
+        before = self.nodes(5)
         local = self.open_canvas("local")
         local.locator('.react-flow__node[data-id="source"]').click()
-        local.locator('.react-flow__node[data-id="profile"]').click(
+        local.get_by_role("button", name="添加拼图", exact=True).click()
+        local.get_by_role("button", name="取前几行", exact=True).click()
+        local.locator('.react-flow__node[data-id="source"]').click()
+        local.locator('.react-flow__node[data-id="firstrows"]').click(
             modifiers=["Control"]
         )
         expect(local.locator(".piece.active")).to_have_count(2)
@@ -51,22 +54,22 @@ class ClipboardTests(CanvasCase):
         expect(local.get_by_text("已复制 2 块拼图")).to_be_visible()
         self.page.bring_to_front()
         self.page.keyboard.press("Control+v")
-        after = self.nodes(8)
+        after = self.nodes(7)
         added = {node["type"]: key for key, node in after.items() if key not in before}
-        profile = after[added["table.Profile@1"]]
-        self.assertEqual(profile["inputs"]["data"], added["dataset.File@1"])
+        head = after[added["table.FirstRows@1"]]
+        self.assertEqual(head["inputs"]["data"], added["dataset.File@1"])
         self.page.keyboard.press("Control+z")
-        self.assertEqual(self.nodes(6), before)
+        self.assertEqual(self.nodes(5), before)
 
     def test_cut_and_paste_preserve_only_internal_links(self):
-        before = self.nodes(6)
+        before = self.nodes(5)
         self.node("split").click()
         self.node("prep").click(modifiers=["Control"])
         self.page.keyboard.press("Control+x")
-        cut = self.nodes(4)
+        cut = self.nodes(3)
         self.assertNotIn("data", cut["fit"].get("inputs", {}))
         self.page.keyboard.press("Control+v")
-        after = self.nodes(6)
+        after = self.nodes(5)
         added = {node["type"]: key for key, node in after.items() if key not in cut}
         split = added["table.Split@1"]
         self.assertFalse(after[split].get("inputs"))
@@ -75,12 +78,12 @@ class ClipboardTests(CanvasCase):
             {"data": f"{split}.first", "other": f"{split}.second"},
         )
         self.page.keyboard.press("Control+z")
-        self.assertEqual(self.nodes(4), cut)
+        self.assertEqual(self.nodes(3), cut)
         self.page.keyboard.press("Control+z")
-        self.assertEqual(self.nodes(6), before)
+        self.assertEqual(self.nodes(5), before)
 
     def test_text_editing_and_plain_text_paste_leave_graph_alone(self):
-        before = self.nodes(6)
+        before = self.nodes(5)
         self.node("source").click()
         self.page.keyboard.press("Control+c")
         self.click("添加拼图")
@@ -96,13 +99,13 @@ class ClipboardTests(CanvasCase):
         self.click("关闭拼图库")
         self.node("source").click()
         self.page.keyboard.press("Control+v")
-        self.assertEqual(self.nodes(6), before)
+        self.assertEqual(self.nodes(5), before)
         expect(
             self.page.get_by_role("button", name="撤销", exact=True)
         ).to_be_disabled()
 
     def test_dangling_reference_cannot_bind_to_existing_source(self):
-        before = self.nodes(6)
+        before = self.nodes(5)
         self.click("添加拼图")
         search = self.page.get_by_placeholder("搜索拼图或功能")
         search.fill(
@@ -113,7 +116,7 @@ class ClipboardTests(CanvasCase):
         self.click("关闭拼图库")
         self.page.keyboard.press("Control+v")
         expect(self.page.get_by_role("alert")).to_contain_text("source")
-        self.assertEqual(self.nodes(6), before)
+        self.assertEqual(self.nodes(5), before)
 
 
 if __name__ == "__main__":

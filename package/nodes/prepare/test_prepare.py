@@ -46,6 +46,74 @@ class PrepareSettingsTests(unittest.TestCase):
 
 @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
 class PrepareTests(unittest.TestCase):
+    def test_missing_preview_uses_training_fills_before_scaling_and_encoding(self):
+        from package.shared.rows import take_rows
+
+        data = pl.DataFrame(
+            {
+                "编号": [1, 2, None],
+                "x": [1.0, 5.0, float("nan")],
+                "组": ["甲", "甲", "乙"],
+                "target": [1, 0, None],
+            }
+        )
+        other = pl.DataFrame({"x": [900.0, None], "组": ["乙", None]})
+        other = take_rows(other, [1, 0], columns=other.columns)
+        result = prepare_table(data, other, exclude="编号")
+        page = preview(result)
+        self.assertEqual(
+            page["train"]["missing"]["items"],
+            [{"position": 3, "column": "x", "kind": "NaN", "filled": 3.0}],
+        )
+        self.assertEqual(page["valid"]["rowIds"], [2, 1])
+        self.assertEqual(
+            page["valid"]["missing"]["items"],
+            [
+                {
+                    "position": 1,
+                    "rowId": 2,
+                    "column": "x",
+                    "kind": "空值",
+                    "filled": 3.0,
+                },
+                {
+                    "position": 1,
+                    "rowId": 2,
+                    "column": "组",
+                    "kind": "空值",
+                    "filled": "甲",
+                },
+            ],
+        )
+        self.assertEqual(result.valid["x"][0], 0.0)
+        self.assertEqual(
+            preview(prepare_table(result))["valid"]["missing"], page["valid"]["missing"]
+        )
+        json.dumps(page, allow_nan=False)
+
+    def test_preview_matches_encoded_names_and_marks_unfilled_values(self):
+        data = pl.DataFrame(
+            {
+                "金额": [None, 10],
+                "城市=甲": [None, 4],
+                "城市": ["甲", "乙"],
+                "编号": [10, 20],
+                "target": [1, 0],
+            }
+        )
+        result = prepare_table(
+            data, exclude="编号", column_rules={"金额": {"fill": "keep"}}
+        )
+        view = preview(result)["train"]
+        before = view["before"]
+        self.assertEqual(before["names"], ["金额", "城市=甲", "城市"])
+        self.assertEqual(before["indices"], [0, 1, 2, 2])
+        self.assertEqual(before["rows"][0], [None, None, "甲"])
+        kept, filled = view["missing"]["items"]
+        self.assertNotIn("filled", kept)
+        self.assertEqual(filled["filled"], 4)
+        json.dumps(view, allow_nan=False)
+
     def test_no_leak_and_unknown_categories(self):
         data = pl.DataFrame(
             {

@@ -31,7 +31,7 @@ with TemporaryDirectory() as root:
 
 ## 按页查看结果
 
-[preview_result](../package/runtime/preview.py) 接收一块拼图或一个出口的实际结果。返回值包含摘要 `summary`、指标 `stats` 和表格列表 `tables`。每张表都有列名、列类型、空值数、总行数和当前页的样本。
+[preview_result](../package/runtime/preview.py) 接收一块拼图或一个出口的实际结果。返回值包含摘要 `summary`、指标 `stats` 和表格列表 `tables`。每张表都有列名、列类型、缺失值数、总行数和当前页的样本。列概况中的 `nulls` 统计整列的空值和浮点 `NaN`。
 
 ```python
 import polars as pl
@@ -44,6 +44,12 @@ print(page["tables"][0]["rows"])
 
 `offset` 从 0 开始，`limit` 可设为 1 到 100。上例只返回编号 008，表格本身仍有三行。划分结果的两张切片可以分别查看。查看训练模型时只展示模型摘要和特征名，需要逐行预测时选择 `predictions` 出口。
 
+有缺失明细或填补记录时，表格还会返回 `missing`。表格行和明细分别使用同一组 `offset`、`limit` 分页。表格的 `total` 是总行数，`missing.total` 是缺失单元格数。两者可能不同。查看明细时，请按 `missing.total` 判断是否还有下一页。
+
+`missing.items` 中的 `position` 是从 1 开始的表内行号，`column` 是输入列名，`kind` 区分空值和浮点 `NaN`。如果上游保留了原行号，明细中的 `rowId` 和表格中的 `rowIds` 可用于对照原表。处理特征后，明细中的 `filled` 为缩放或编码前的填充值。保留空值时省略该字段。
+
+特征表的 `before` 包含当前页对应的原始特征列名、行和列索引。输出列通过 `indices` 引用输入列，独热编码的多个输出可共用一份原值。模型预览的 `model` 包含任务、训练参数和已有评估，模型提供可用的重要性时还会包含与 `columns` 对齐的 `importance`。
+
 ## 常驻 Python 进程
 
 [LocalKernel](../package/runtime/kernel.py) 在首次计算时启动独立的 Python 进程。服务与内核通过进程间管道传递 JSON，完整表格和模型留在运行环境中，浏览器只接收目录和预览。内核只接受工作流请求，没有执行任意 Python 源码的接口。
@@ -53,14 +59,17 @@ print(page["tables"][0]["rows"])
 | `run` | `workspace`、`graph`、`target` | 运行到指定拼图或出口，返回 `runId`、执行记录和第一页预览 |
 | `run-all` | `workspace`、`graph` | 一次运行所有分支，返回可查看的 `targets` 和最后一块拼图的预览 |
 | `save` | `workspace`、`runId`、`target`、`kind` | `data` 需要 `table`，可传入 `fold`。模型、预处理器和评估使用结果返回的 `artifactKind`，不传表格和折号 |
-| `download` | `workspace`、`runId`、`target`、`table`、可选的 `fold` | 返回当前表格的 UTF-8 CSV，发送后清理临时文件 |
+| `download` | `workspace`、`runId`、`target`、`table`、可选的 `fold`、`columns` 和 `metrics` | 默认下载整张表。传入 `columns` 时按给定顺序导出列概览，可用 `metrics` 指定指标。发送 UTF-8 CSV 后清理临时文件 |
 | `columns` | `workspace`、`graph`、`target` | 运行到指定表格或特征出口，只返回列名和特征的目标列。保留当前运行的分页结果 |
-| `page` | `workspace`、`runId`、`offset`、可选的 `target` 和 `fold` | 从最近一次运行中选取结果，每页最多 25 行。折号从 1 开始 |
+| `object-preview` | `workspace`、`kind`、`id` | 按对象类型和版本读取已保存的数据或模型，返回独立的 `runId` 和第一页预览 |
+| `page` | `workspace`、`runId`、`offset`、可选的 `target` 和 `fold` | 读取最近一次运行或当前预览的对象，每页最多 25 行。折号从 1 开始 |
+| `column-stats` | `workspace`、`runId`、`target`、`table`、`columns`、可选的 `fold`、`metrics` 和 `distribution` | 每次统计 1 至 25 列。`distribution` 默认为 `true`，数值分布最多分为 10 个等宽区间 |
+| `profile-object` | `workspace`、`runId`、`target`、`table`、`columns`、可选的 `fold` 和 `metrics` | 将所选列的概览保存为数据对象，返回版本 `id` 和更新后的 `objects`。保存和下载都可以跨页选列 |
 | `objects` | `workspace` | 返回当前起点的对象目录，不启动计算进程 |
 | `rename-object` | `workspace`、`id`、`name` | 传 `family` 改整组名称，传对象 `id` 改单个版本的名称 |
 | `reset` | 空对象 | 停止进程，清空运行缓存和分页结果，保留对象栏。下次运行时启动进程 |
 
-三个起点 `sklearn`、`local`、`empty` 各有独立会话。同一起点完成下一次运行后，上一次的运行编号失效。翻页不会重复执行工作流。
+三个起点 `sklearn`、`local`、`empty` 各有独立会话。同一起点保留最近一次运行和当前查看的一个对象版本。切换对象只替换对象预览编号，完成下一次运行后，旧的两个编号都失效。翻页不会重复执行工作流。
 
 内核一次处理一个请求。默认计算时限为 300 秒，可在创建内核时设置 `timeout`。超时会停止进程并释放所有会话。通过 Python 直接创建内核时，请在脚本的 `if __name__ == "__main__"` 中使用 `with LocalKernel() as kernel`，离开代码块时自动关闭进程。
 

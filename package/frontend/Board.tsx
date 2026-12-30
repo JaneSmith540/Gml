@@ -15,6 +15,7 @@ type Props = {
   graph: Workflow
   view: CanvasView
   enter: (id: string) => void
+  inspect: (id: string) => void
   selected: string[]
   select: (ids: string[]) => void
   wire: (link: Link, remove?: boolean) => void
@@ -23,7 +24,7 @@ type Props = {
   openMenu: (menu: MenuLocation) => void
 }
 
-export function Board({ catalog, graph, view, enter, selected, select, apply, wire, add, openMenu }: Props) {
+export function Board({ catalog, graph, view, enter, inspect, selected, select, apply, wire, add, openMenu }: Props) {
   const [nodes, setNodes, onNodesChange] = useNodesState<CardNode>([])
   const [line, setLine] = useState<Link>()
   const { screenToFlowPosition, fitView, getNodes } = useReactFlow()
@@ -120,6 +121,7 @@ export function Board({ catalog, graph, view, enter, selected, select, apply, wi
         if (node.data.card.boundary) return
         setLine(undefined)
         const toggle = event.ctrlKey || event.metaKey
+        if (!toggle) inspect(node.id)
         if (!toggle && selected.length === 1 && selected[0] === node.id) return
         select(toggle ? selected.includes(node.id) ? selected.filter(id => id !== node.id)
           : [...selected, node.id] : [node.id])

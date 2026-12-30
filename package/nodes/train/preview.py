@@ -1,5 +1,7 @@
 """只用模型携带的摘要预览训练规模，不读取样本。"""
 
+from math import isfinite
+
 import polars as pl
 
 from package.shared import table_preview
@@ -36,6 +38,33 @@ def summary(result):
     elif result.task == "multioutput":
         task += f"（{len(rules.target)} 个目标）"
     return f"{task} · {result.model_id or type(result.model).__name__} · {len(rules.columns)} 个特征"
+
+
+def model_details(result, columns):
+    """只读已拟合的参数与重要性。禁止为了展示再做预测或拟合。"""
+    model = result.model
+    if hasattr(model, "get_params"):
+        params = model.get_params(deep=False)
+    elif result.task == "forecasting":
+        params = {"horizon": model.horizon, "period": model.period}
+    elif result.task == "quantile":
+        params = {"quantiles": model.quantiles}
+    else:
+        params = {}
+    details = {
+        "task": task_label(result.task),
+        "parameters": [
+            {"name": key, "value": table_preview.display_value(value)}
+            for key, value in params.items()
+            if value is None or isinstance(value, (int, float, str, tuple, list, dict))
+        ],
+    }
+    weights = getattr(model, "feature_importances_", None)
+    if weights is not None and len(weights) == len(columns):
+        values = [float(n) for n in weights]
+        if all(isfinite(n) and n >= 0 for n in values) and sum(values) > 0:
+            details["importance"] = values
+    return details
 
 
 def preview(result, offset=0, limit=25):

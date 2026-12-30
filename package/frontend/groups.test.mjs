@@ -121,7 +121,7 @@ test('在子画布封装、解封只改变组合层级，保留内部和跨层�
   const outer = groupPieces(original, ['split', 'prep', 'fit'])
   const { graph, id } = groupPieces(outer.graph, ['prep', 'fit'])
   assert.equal(graph.nodes, original.nodes)
-  assert.deepEqual(children(graph), ['source', 'report', 'profile', outer.id])
+  assert.deepEqual(children(graph), ['source', 'report', outer.id])
   assert.deepEqual(children(graph, outer.id), ['split', id])
   assert.deepEqual(children(graph, id), ['prep', 'fit'])
   assert.equal(parents(graph).get(id), outer.id)

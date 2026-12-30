@@ -12,7 +12,7 @@ from package.nodes.evaluate.preview import preview as report_preview
 from package.nodes.prepare.preview import preview as feature_preview
 from package.nodes.split.execute import Split
 from package.nodes.split.preview import preview as split_preview
-from package.nodes.train.preview import preview as model_preview
+from package.nodes.train.preview import model_details, preview as model_preview
 from package.shared import table_preview
 from package.shared._error.parameters import check_integer
 from package.shared._error.preview import (
@@ -150,7 +150,8 @@ def preview_result(value, *, offset=0, limit=25, fold=None, custom=False) -> dic
         ]
     elif isinstance(value, Prepared):
         info = feature_preview(value, offset, limit)
-        stats = [_stat("目标列", info["target"])]
+        if info["target"]:
+            stats = [_stat("目标列", info["target"])]
         tables.append(_table("train", "学习规则的数据", info["train"]))
         if info["valid"] is not None:
             tables.append(_table("valid", "按规则处理的数据", info["valid"]))
@@ -162,12 +163,14 @@ def preview_result(value, *, offset=0, limit=25, fold=None, custom=False) -> dic
         if info["folds"]["total"]:
             tables.append(_table("folds", "各折得分", info["folds"]))
     elif isinstance(value, (TrainingResult, Fitted, Preprocessor)):
-        # 预测表由独立出口按需生成。查看模型时只读取特征名称和训练规模。
+        # 预测表由独立出口按需生成，预览不得读取延迟预测。
+        details = {}
         if isinstance(value, Preprocessor):
             info = feature_preview(value)
             stats.append(_stat("处理步骤数", info["steps"]))
         else:
             info = model_preview(value)
+            details["model"] = model_details(value, info["columns"])
             stats.append(_stat("模型", info["model"]))
         stats.extend(
             [
@@ -188,6 +191,7 @@ def preview_result(value, *, offset=0, limit=25, fold=None, custom=False) -> dic
             "stats": stats,
             "tables": [],
             "columns": info["columns"],
+            **details,
         }
     else:
         unsupported_result()

@@ -24,7 +24,7 @@ flowchart TD
 
 1. [画布](../package/frontend/runtime.ts)向 `/api/run` 发送工作流 JSON。每块拼图通过 `inputs` 引用上游出口，画布坐标只影响显示。
 2. [本机服务](../package/runtime/server.py)将请求交给 [LocalKernel](../package/runtime/kernel.py)。首次计算时，服务启动一个独立的 Python 进程。三个起点 `sklearn`、`local` 和 `empty` 各自保留会话。
-3. [执行引擎](../package/runtime/engine/run.py)先检查整张图的结构、引用和循环依赖，再从训练拼图向上找出需要运行的分支。它按类型和版本绑定函数，检查端口和参数，用 Dask 的同步调度器执行。此例会运行数据源、划分、特征处理和训练，跳过旁边的「查看列概览」和下游的「评估模型」。
+3. [执行引擎](../package/runtime/engine/run.py)先检查整张图的结构、引用和循环依赖，再从训练拼图向上找出需要运行的分支。它按类型和版本绑定函数，检查端口和参数，用 Dask 的同步调度器执行。此例会运行数据源、划分、特征处理和训练，跳过下游的「评估模型」。
 4. 内核取出预测表，保留完整结果，向画布返回每页最多 25 行的[预览](../package/runtime/preview.py)。翻页时，画布用 `runId` 标识这次运行，无需再次训练。点击「全部运行」时，引擎会提交所有分支，共用的上游只计算一次。
 
 ## 连线传递什么

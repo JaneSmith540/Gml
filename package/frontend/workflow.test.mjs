@@ -501,7 +501,7 @@ test('在训练模型右侧追加评估分支，保留已有拼图和连线', ()
   assert.deepEqual(graph.nodes[id].inputs, { data: 'fit.predictions' })
   assert.deepEqual(graph.nodes.report, original.nodes.report)
   assert.deepEqual(graph.layout.report, original.layout.report)
-  assert.equal(links(graph, catalog).length, 7)
+  assert.equal(links(graph, catalog).length, 6)
 })
 
 test('接法不唯一、端口不匹配、多输入或指定落点时不自动接线', () => {

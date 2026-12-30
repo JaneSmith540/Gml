@@ -66,7 +66,7 @@ class SubcanvasTests(CanvasCase):
         self.click("返回上层")
         expect(group.locator(".target")).to_have_count(1)
         self.node("split").locator(".source").first.drag_to(group.locator(".target"))
-        expect(page.locator(".react-flow__edge")).to_have_count(7)
+        expect(page.locator(".react-flow__edge")).to_have_count(6)
         group.dblclick()
         self.node("firstrows").click()
         page.locator(".incoming > summary").click()
@@ -96,7 +96,7 @@ class SubcanvasTests(CanvasCase):
         expect(self.node("fit")).to_have_count(0)
         # 两条来自划分数据的线和一条通往评估模型的线都应保留。
         edges = page.locator(".react-flow__edge")
-        expect(edges).to_have_count(5)
+        expect(edges).to_have_count(4)
         # 框选时的遮罩不能拦住紧接着的双击。
         group.dblclick()
         expect(self.node("prep")).to_be_visible()
@@ -108,10 +108,10 @@ class SubcanvasTests(CanvasCase):
         group.click()
         self.click("解除封装")
         expect(group).to_have_count(0)
-        expect(edges).to_have_count(6)
+        expect(edges).to_have_count(5)
         page.keyboard.press("Control+z")
         expect(group).to_contain_text("鸢尾花分类器")
-        expect(edges).to_have_count(5)
+        expect(edges).to_have_count(4)
         page.keyboard.press("Control+y")
         expect(self.node("fit")).to_be_visible()
         self.click("JSON")
@@ -136,12 +136,12 @@ class SubcanvasTests(CanvasCase):
         expect(source).to_have_value("fit.predictions")
         expect(source.locator("option:checked")).to_contain_text("组合拼图")
         source.select_option("")
-        expect(page.locator(".react-flow__edge")).to_have_count(4)
+        expect(page.locator(".react-flow__edge")).to_have_count(3)
         group.get_by_title("训练模型 · 预测表", exact=True).drag_to(
             report.get_by_title("含实际值和预测值的表格", exact=True)
         )
         expect(source).to_have_value("fit.predictions")
-        expect(page.locator(".react-flow__edge")).to_have_count(5)
+        expect(page.locator(".react-flow__edge")).to_have_count(4)
 
     def test_nested_edit_and_navigation(self):
         page = self.page

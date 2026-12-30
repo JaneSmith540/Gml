@@ -15,7 +15,7 @@ import { Board } from './Board'
 import { BoardMenu, type MenuLocation } from './BoardMenu'
 import { WorkflowPanel, type Language } from './WorkflowPanel'
 import { ObjectShelf, MirrorDetails } from './ObjectShelf'
-import { displayGraph, mirrorEntry, mirrorKind, objectVersion } from './objectRefs'
+import { displayGraph, mirrorEntry, mirrorKind, objectLabel, objectVersion } from './objectRefs'
 import { Library } from './Library'
 import { Inspector } from './Inspector'
 import { title, type Start } from './starter'
@@ -74,6 +74,10 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
   const locked = Boolean(editing) || runtime.busy || packing
   const hasPanel = Boolean(runtime.result)
   function resultName(ref: string) {
+    if (runtime.result?.objectId === ref) {
+      const object = runtime.objects.find(item => item.id === ref)
+      return object ? objectLabel(object) : '对象预览'
+    }
     const [key, output] = ref.split('.')
     const source = display.nodes[key]
     const piece = catalog[source.type]
@@ -291,6 +295,7 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
         }} /> : <>
         <div className="board" ref={board}>
           <Board key={scope ?? ''} catalog={catalog} graph={graph} view={view} selected={selected}
+            inspect={runtime.inspectPiece}
             enter={key => openCanvas(key)}
             openMenu={location => { showLibrary(false); openMenu(location) }}
             select={select} wire={wire} apply={apply} add={add} />
@@ -329,11 +334,12 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
             {view.ids.length} 块拼图 · {view.wires.length} 条连线
           </span>
           {library === 'objects' ? <ObjectShelf objects={runtime.objects} busy={runtime.busy}
+            inspect={runtime.inspectObject}
             enabled={runtime.enabled} error={runtime.objectError} rename={runtime.renameObject}
             add={add} close={() => showLibrary(false)} /> : library && <Library catalog={catalog} definitions={graph.definitions}
             remove={key => editDefinition(() => removeDefinition(graph, key))} close={() => showLibrary(false)}
             add={type => add(type, typeof library === 'object' ? library : undefined)} />}
-          {runtime.result && <ResultPanel key={runtime.result.runId} graph={graph} result={runtime.result} name={resultName(runtime.result.target)}
+          {runtime.result && <ResultPanel key={runtime.result.runId} workspace={start} graph={graph} result={runtime.result} name={resultName(runtime.result.target)}
             picker={runtime.result.targets.length > 1 ? <select className="result-picker" aria-label="查看拼图结果"
               value={runtime.result.target} disabled={runtime.busy} onChange={e => void runtime.view(e.target.value)}>
               {runtime.result.targets.map(ref => <option key={ref} value={ref}>{resultName(ref)} · {ref}</option>)}

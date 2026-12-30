@@ -42,7 +42,7 @@ class InterfaceTests(CanvasCase):
         group = self.node("group")
         expect(group.get_by_title("训练集", exact=True)).to_be_visible()
         expect(group.locator(".source")).to_have_count(2)
-        expect(page.locator(".react-flow__edge")).to_have_count(5)
+        expect(page.locator(".react-flow__edge")).to_have_count(4)
         page.keyboard.press("Control+z")
         expect(group.locator(".source")).to_have_count(3)
         page.keyboard.press("Control+y")

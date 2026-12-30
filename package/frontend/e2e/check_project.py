@@ -149,8 +149,8 @@ class ProjectTests(CanvasCase):
     def test_failed_save_and_load_preserve_edits_until_retry(self):
         with self.project("local") as page:
             page.route("**/api/project/save", lambda route: route.abort(), times=1)
-            self.node("profile").click()
-            page.keyboard.press("Delete")
+            self.node("source").click()
+            self.click("创建副本")
             expect(page.get_by_role("alert")).to_contain_text("画布未保存")
             self.click("重试保存")
             self.saved()
@@ -160,7 +160,7 @@ class ProjectTests(CanvasCase):
             expect(self.node("source")).to_have_count(0)
             self.click("重新打开")
             expect(self.node("source")).to_be_visible()
-            expect(self.node("profile")).to_have_count(0)
+            expect(self.node("source2")).to_be_visible()
             self.saved()
 
     def test_old_tab_cannot_replace_a_newer_draft(self):
@@ -182,7 +182,7 @@ class ProjectTests(CanvasCase):
             self.assertEqual(
                 page.evaluate("localStorage.getItem('gml.canvas.local')"), "旧草稿"
             )
-            other.locator('.react-flow__node[data-id="profile"]').click()
+            other.locator('.react-flow__node[data-id="source"]').click()
             other.keyboard.press("Delete")
             expect(other.get_by_role("alert")).to_contain_text("其他页面已保存")
             expect(other.get_by_label("工作流起点")).to_be_disabled()
@@ -196,7 +196,7 @@ class ProjectTests(CanvasCase):
             )
             other.close()
         with self.project("local") as page:
-            expect(self.node("profile")).to_be_visible()
+            expect(self.node("source")).to_be_visible()
             expect(page.locator(".chosen-file")).to_have_text("样本.csv")
             self.click("运行至此")
             expect(self.result.get_by_role("cell", name="2", exact=True)).to_be_visible(
