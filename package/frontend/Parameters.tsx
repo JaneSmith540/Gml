@@ -5,6 +5,7 @@ import { operationFields } from './operationFields'
 import { AlgorithmPicker } from './AlgorithmPicker'
 import { ColumnPicker, ColumnSelect, columnMode, TargetSelect, useColumns, type ColumnInput } from './ColumnPicker'
 import { FilePicker } from './FilePicker'
+import { ColumnRules, scalingOptions, defaultFormula } from './ColumnRules'
 import { ModelParameters } from './ModelParameters'
 import { InputPicker, TaskMetrics, TaskPicker, type TaskFamily } from './TaskPicker'
 import { shortcutModel, modelContext, modelFields, taskConflict, trainingParams, type ModelCatalog } from './modelFields'
@@ -126,8 +127,7 @@ function prepareFields(graph: Workflow, id: string, piece: Piece) {
   delete fields[useMinmax ? 'standardize' : 'minmax']
   fields[useMinmax ? 'minmax' : 'standardize'] = {
     kind: 'choice', label: '标准化方法', default: 'zscore',
-    options: ['zscore', 'minmax', 'none', 'custom'],
-    optionLabels: { zscore: 'Z-score', minmax: 'Min-Max（0 至 1）', none: '无', custom: '自定义' },
+    options: Object.keys(scalingOptions), optionLabels: scalingOptions,
     help: 'Z-score 按均值和标准差转换。Min-Max 将第一张表的数值缩放到 0 至 1，第二张表的值可能超出这个范围。选「无」保留填补后的数值。',
   }
   if (graph.nodes[id].params?.formula == null) delete fields.formula
@@ -193,13 +193,14 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
       const params: Record<string, unknown> = {
         ...block.params, standardize: value === 'zscore', minmax: value === 'minmax',
       }
-      if (value === 'custom') params.formula = '(x - mean) / std'
+      if (value === 'custom') params.formula = defaultFormula
       else delete params.formula
       change({ params })
       return
     }
     const params = train && (name === 'task' || name === 'modalities')
       ? trainingParams(block, piece, name, value) : { ...block.params, [name]: value }
+    if (name === 'column_rules' && value === undefined) delete params.column_rules
     // 修改树深时只移除同名覆盖，保留其余模型参数。公开参数和内部表单共用这次编辑。
     if (name === 'max_depth' && jsonDepth) {
       params.kwargs = Object.fromEntries(Object.entries(options).filter(([key]) => key !== 'max_depth'))
@@ -225,7 +226,7 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
       const current = name === 'algorithm' && algorithmField ? algorithmField : field
       return { name, field: { ...current, label }, dataset, mode: columnMode(block, name, field) }
     })
-  const hasColumns = fields.some(({ mode, field }) => mode || field.kind === 'column')
+  const hasColumns = fields.some(({ mode, field, name }) => mode || field.kind === 'column' || name === 'column_rules')
   const { trigger, columns, pending } = useColumns(graph, id, hasColumns ? workspace : undefined, busy)
   const targets = evaluationTargets(graph, id, columns)
   const upstreamLabel = upstream && graph.nodes[upstream].type === 'table.ExtractFeatures@1' ? '提取特征' : '处理特征'
@@ -252,6 +253,11 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
   function render({ name, field, dataset, mode }: typeof fields[number]) {
     const key = `${id}:${block.type}:${name}:${name === 'kwargs' && operation ? method : ''}`
     const inputId = `param-${id}-${name}`
+    if (block.type === 'table.Prepare@1' && name === 'column_rules') {
+      return <ColumnRules key={key} label={field.label} source={columns} pending={pending}
+        params={block.params ?? {}} fields={piece.params} scaling={scalingMethod(block.params)}
+        save={value => save(name, value)} />
+    }
     if (field.kind === 'modalities' && algorithmField?.searchCatalog) {
       return <InputPicker key={key} id={inputId} {...field} catalog={algorithmField.searchCatalog}
         task={task} modalities={modalities} save={value => save(name, value)} />
@@ -304,6 +310,10 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
       value={value} task={task} define={define}
       picker={mode === 'pairs' && columns ? { mode, source: columns } : undefined}
       save={value => save(name, value)} />
+    if (!published && block.type === 'table.Prepare@1' && name === 'numeric') return <div key={key}>
+      <h4 className="rule-title">默认设置</h4>
+      {control}
+    </div>
     if (block.type === 'table.Prepare@1' && name === 'formula') return <div key={key} className="scaling-formula">
       {control}
       <small>{field.help}</small>

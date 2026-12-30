@@ -199,7 +199,7 @@ class KernelTests(unittest.TestCase):
                 "columns", {"graph": self.graph, "target": target}
             )
 
-        self.assertEqual(columns("head"), {"columns": ["编号"]})
+        self.assertEqual(columns("head"), {"columns": ["编号"], "numericColumns": []})
         page = self.kernel.request("page", {"runId": result["runId"], "offset": 25})
         self.assertEqual(page["target"], "data")
         self.assertEqual(page["preview"]["tables"][0]["rows"][0], ["025"])

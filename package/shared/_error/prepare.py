@@ -9,12 +9,18 @@ import polars as pl
 from .base import GmlError
 
 
+NUMERIC_FILLS = ("median", "mean", "zero", "keep")
+CATEGORY_FILLS = ("most_frequent", "constant")
+
+
 def check_options(numeric, categorical, standardize, minmax):
-    if numeric not in ("median", "mean", "zero"):
+    if numeric not in NUMERIC_FILLS:
         raise GmlError(
-            "INVALID_NUMERIC_FILL", "数值请用中位数、平均数或 0 填补。", field="numeric"
+            "INVALID_NUMERIC_FILL",
+            "数值可用中位数、平均数或 0 填补，也可不填补。",
+            field="numeric",
         )
-    if categorical not in ("most_frequent", "constant"):
+    if categorical not in CATEGORY_FILLS:
         raise GmlError(
             "INVALID_CATEGORY_FILL",
             "缺失类别请填入最常见类别，或单独作为一类。",
@@ -30,7 +36,51 @@ def check_options(numeric, categorical, standardize, minmax):
             )
 
 
+def column_rules(rules, numbers, categories):
+    def invalid(message):
+        raise GmlError("INVALID_COLUMN_RULE", message, field="column_rules")
+
+    if rules is None:
+        return {}
+    if not isinstance(rules, dict):
+        invalid("请用列名和对应的处理方式填写「按列设置」。")
+    numeric = set(numbers)
+    features = numeric.union(categories)
+    for name, rule in rules.items():
+        if name not in features:
+            invalid(f"「{name}」不在可用特征中，请核对列名、目标列和忽略的列。")
+        if not isinstance(rule, dict) or rule.keys() - {"fill", "scaling", "formula"}:
+            invalid(f"请为「{name}」设置填补方式或标准化方法。")
+        if name not in numeric:
+            if (
+                rule.keys() - {"fill"}
+                or rule.get("fill", "constant") not in CATEGORY_FILLS
+            ):
+                invalid(f"「{name}」是类别列，只能填入最常见的类别或单独作为一类。")
+            continue
+        if "fill" in rule and rule["fill"] not in NUMERIC_FILLS:
+            invalid(f"「{name}」是数值列，请选择数值填补方式。")
+        if "scaling" in rule and rule["scaling"] not in ("zscore", "minmax", "none"):
+            invalid(f"请检查「{name}」的标准化方法。")
+        if "formula" in rule and (
+            "scaling" in rule or not isinstance(rule["formula"], str)
+        ):
+            invalid(f"请为「{name}」填写一条公式，或选择一种标准化方法。")
+    return {name: rule.copy() for name, rule in rules.items()}
+
+
+def check_scale_data(name, values):
+    if values.is_nan().fill_null(True).all():
+        raise GmlError(
+            "EMPTY_SCALING_COLUMN",
+            f"「{name}」整列缺失，无法学习标准化参数。请填补缺失值，或将标准化设为「无」。",
+            field="column_rules",
+        )
+
+
 def check_formula_columns(formula, numbers):
+    if formula is not None and not isinstance(formula, str):
+        invalid_formula("请填写标准化公式，例如 (x - mean) / std。")
     if formula is not None and not numbers:
         raise GmlError(
             "NO_NUMERIC_FEATURES",
@@ -41,6 +91,18 @@ def check_formula_columns(formula, numbers):
 
 def invalid_formula(message):
     raise GmlError("INVALID_SCALING_FORMULA", message, field="formula")
+
+
+@contextmanager
+def column_formula(column):
+    try:
+        yield
+    except GmlError as exc:
+        if column is None:
+            raise
+        raise GmlError(
+            exc.code, f"请检查「{column}」的公式。{exc.message}", field="column_rules"
+        ) from exc
 
 
 def parse_formula(text, statistics):

@@ -12,6 +12,7 @@ from package.runtime.artifacts import load_model, load_preprocessor
 from package.runtime.artifacts.model.result import model_kind, save_model_result
 from package.runtime.kernel import LocalKernel
 from package.shared._error import GmlError
+from package.shared.preprocessing import prepare
 from package.shared.training import train
 
 
@@ -39,6 +40,17 @@ class SaveModelResultTests(unittest.TestCase):
                 self.assertEqual(load_preprocessor(folder).columns, ["x"])
                 self.assertFalse((folder / "model.joblib").exists())
         self.assertNotIn("predictions", vars(fit))
+
+    def test_save_per_column_preprocessor(self):
+        data = pl.DataFrame({"金额": [10, 20, None], "数量": [1, 2, 3]})
+        features = prepare(
+            data, column_rules={"金额": {"fill": "zero", "formula": "x - mean"}}
+        )
+        folder = save_model_result(features.rules, directory=self.root)
+        restored = load_preprocessor(folder)
+        other = pl.DataFrame({"金额": [None, 40], "数量": [4, 5]})
+        self.assertTrue(restored.transform(other).equals(features.transform(other)))
+        self.assertEqual(restored.transform(other)["金额"].to_list(), [-10, 30])
 
     def test_save_by_run_id_after_training_file_is_removed(self):
         path = self.root / "训练.csv"

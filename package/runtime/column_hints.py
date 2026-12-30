@@ -22,7 +22,7 @@ def _builtin(name):
     # 只允许随 sklearn 安装的六个小数据集，复用实际的列命名规则。
     from package.nodes.sklearn.execute import sklearn_dataset
 
-    return sklearn_dataset(dataset=name).columns
+    return sklearn_dataset(dataset=name).schema
 
 
 def _source(kind, params, directory):
@@ -44,15 +44,16 @@ def _source(kind, params, directory):
             suffix = Path(name).suffix.lower()
             if suffix in (".csv", ".tsv"):
                 sep = "\t" if suffix == ".tsv" else ","
-                return (
+                names = (
                     pl.scan_csv(stream, separator=sep, infer_schema=False)
                     .collect_schema()
                     .names()
                 )
+                return dict.fromkeys(names, pl.Null)
             if suffix == ".zip":
-                return image_columns(stream)
+                return dict.fromkeys(image_columns(stream), pl.Null)
             if suffix == ".parquet":
-                return list(pl.read_parquet_schema(stream))
+                return pl.read_parquet_schema(stream)
 
 
 def infer_columns(graph, target, directory):
@@ -68,9 +69,9 @@ def infer_columns(graph, target, directory):
         kind = node["type"]
         params = node.get("params", {})
         if kind.startswith("dataset."):
-            names = _source(kind, params, directory)
-            if names:
-                return DataSlice(schema=dict.fromkeys(names, pl.Null))
+            schema = _source(kind, params, directory)
+            if schema:
+                return DataSlice(schema=schema)
             return None
         features = kind in ("table.ExtractFeatures@1", "table.Prepare@1")
         if features and output not in ("", "prepared"):
@@ -104,7 +105,8 @@ def infer_columns(graph, target, directory):
         label = params.get("target", "")
         if kind == "table.Split@1" and output in ("first", "second"):
             names = split_columns(data, label, params.get("exclude", ""))
-            result = DataSlice(schema=dict.fromkeys(names, pl.Null))
+            schema = data.schema
+            result = DataSlice(schema={name: schema[name] for name in names})
             result.target = label
             return result
         if features:
@@ -120,6 +122,10 @@ def infer_columns(graph, target, directory):
     result = resolve(target)
     if isinstance(result, pl.DataFrame):
         info = {"columns": result.columns}
+        if pl.Null not in result.dtypes:
+            info["numericColumns"] = [
+                c for c, dtype in result.schema.items() if dtype.is_numeric()
+            ]
         if result.target:
             info["defaultTarget"] = result.target
         return info

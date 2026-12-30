@@ -69,7 +69,10 @@ class _Step:
             if self.fill:
                 blocks.append(self.encoder.transform(_categories(frame, self.fill)))
             return pl.DataFrame(
-                np.column_stack(blocks), schema=self.columns, orient="row"
+                np.column_stack(blocks),
+                schema=self.columns,
+                orient="row",
+                nan_to_null=True,
             )
 
 
@@ -203,9 +206,9 @@ class _ExtractionStep:
 
 def _fit(frame, names, target, settings):
     with importing_sklearn():
-        from sklearn.impute import SimpleImputer
-        from sklearn.pipeline import make_pipeline
-        from sklearn.preprocessing import MinMaxScaler, OneHotEncoder, StandardScaler
+        from sklearn.preprocessing import OneHotEncoder
+
+        from .scaling import numeric_pipeline
 
     checks.check_frame(frame, names, "data")
     checks.check_size(len(names), frame.height)
@@ -214,30 +217,17 @@ def _fit(frame, names, target, settings):
         group = numbers if frame[key].dtype.is_numeric() else categories
         group.append(key)
     checks.check_formula_columns(settings["formula"], numbers)
+    rules = checks.column_rules(settings["column_rules"], numbers, categories)
+    settings["column_rules"] = rules
     scaler = encoder = None
     with checks.transforming("data"):
         if numbers:
-            method = settings["numeric"]
-            steps = [
-                SimpleImputer(
-                    strategy="constant" if method == "zero" else method,
-                    fill_value=0,
-                    keep_empty_features=True,
-                )
-            ]
-            if settings["formula"] is not None:
-                from .scaling import FormulaScaler
-
-                steps.append(FormulaScaler(settings["formula"]))
-            elif settings["minmax"]:
-                steps.append(MinMaxScaler())
-            elif settings["standardize"]:
-                steps.append(StandardScaler())
-            scaler = make_pipeline(*steps).fit(
-                frame[numbers].cast(pl.Float64).to_numpy()
-            )
+            values = frame[numbers].cast(pl.Float64)
+            scaler = numeric_pipeline(values, settings).fit(values.to_numpy())
         fill = {
-            key: _fill_category(frame[key], settings["categorical"])
+            key: _fill_category(
+                frame[key], rules.get(key, {}).get("fill", settings["categorical"])
+            )
             for key in categories
         }
         if fill:
@@ -389,6 +379,7 @@ def prepare(
     standardize=True,
     minmax=False,
     formula=None,
+    column_rules=None,
 ) -> Prepared:
     """只用第一张表拟合。再次接入处理后的特征时，在原有步骤后追加一步。"""
     checks.check_options(numeric, categorical, standardize, minmax)
@@ -403,6 +394,7 @@ def prepare(
         standardize=standardize,
         minmax=minmax,
         formula=formula,
+        column_rules=column_rules,
     )
     step = _fit(frame, names, target, settings)
     steps = previous.steps + (step,) if previous else (step,)

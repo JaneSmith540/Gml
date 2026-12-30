@@ -202,7 +202,8 @@ class PythonImportTests(unittest.TestCase):
         text = HEADER + (
             "data = ml.sklearn_dataset(dataset='make_moons', kwargs={'noise':0.2, 'shuffle':True, 'n_samples':[3,4], 'random_state':None})\n"
             "cut = ml.split_table(data, target='target')\n"
-            "prep = ml.prepare_table(cut.first, other=cut.second)\n"
+            "prep = ml.prepare_table(cut.first, other=cut.second, "
+            "column_rules={'x': {'fill': 'mean', 'scaling': 'none'}})\n"
             "fit = ml.fit_table(prep.prepared, kwargs={'n_jobs':-1})\n"
             "prediction = ml.infer_table(cut.second, model=fit.fitted)\n"
             "report = ml.evaluate_table(fit.predictions)\n"

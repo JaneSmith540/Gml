@@ -28,14 +28,20 @@ SPEC = {
         },
         "numeric": {
             "kind": "choice",
-            "label": "填补缺失的数字",
+            "label": "数值列填补",
             "default": "median",
-            "options": ["median", "mean", "zero"],
-            "optionLabels": {"median": "中位数", "mean": "平均数", "zero": "填 0"},
+            "options": ["median", "mean", "zero", "keep"],
+            "optionLabels": {
+                "median": "中位数",
+                "mean": "平均数",
+                "zero": "填 0",
+                "keep": "不填补",
+            },
+            "help": "选择「不填补」会保留缺失值。部分模型需要先填补缺失值。",
         },
         "categorical": {
             "kind": "choice",
-            "label": "填补缺失的类别",
+            "label": "类别列填补",
             "default": "most_frequent",
             "options": ["most_frequent", "constant"],
             "optionLabels": {
@@ -55,6 +61,12 @@ SPEC = {
             "label": "标准化公式",
             "default": None,
             "help": "x 是填补后的数值。每列可用 mean、std、min、max、median，支持加减乘除和括号。",
+        },
+        "column_rules": {
+            "kind": "kwargs",
+            "label": "按列设置",
+            "default": None,
+            "help": "只修改选中列的填补方式或标准化方法，其他设置沿用默认值。",
         },
     },
     "cache": True,
