@@ -60,6 +60,13 @@
 .result-pages strong { padding-inline: 5px; color: var(--accent) }
 .result-pages > div button { padding: 3px 8px }
 .result-pages > span { color: #ccc; margin-left: auto; white-space: nowrap; font-size: 12px }
+.result-pages { flex-wrap: wrap }
+.result-pages .missing-switch { border-left: 1px solid var(--line); padding-left: 6px }
+.row-jump { display: flex; align-items: center; gap: 3px; border-left: 1px solid var(--line); padding-left: 8px }
+.row-jump input { width: 78px; padding: 3px 6px; border-radius: 6px; font-size: 12px }
+.gml-result .row-jump button, .gml-result .missing-items button { color: var(--accent); padding: 2px 4px; gap: 2px }
+.missing-items button svg { width: 14px; height: 14px }
+.missing-items .fill-value { color: var(--accent); font-weight: 600 }
 .result-scroll { overflow: auto; overscroll-behavior: contain; flex: 1 }
 .gml-result dl { display: flex; flex-wrap: wrap; gap: 6px 28px; padding: 9px 17px; margin: 0 }
 .gml-result dl > div { display: flex; align-items: baseline; gap: 9px; overflow-wrap: anywhere }
@@ -81,6 +88,9 @@
 .gml-result small, .gml-result tbody th { font-weight: 400 }
 .gml-result td[data-null=true] { color: #dfb876 }
 .gml-result tbody tr:hover { background: var(--accent-soft) }
+.gml-result tr[data-located=true] { background: var(--accent-soft); scroll-margin-top: 48px }
+.gml-result tr[data-located=true] th:first-child, .gml-result tr[data-located=true] td[data-column=true] {
+  color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line); scroll-margin: 48px 0 0 86px }
 @container (max-width: 540px) {
   .result-bar, .result-pages { padding-inline: 6px; gap: 2px }
   .result-bar button span { display: none }
@@ -89,6 +99,6 @@
   .gml-result dl { gap: 4px 16px; padding: 6px 10px }
 }
 @container (max-width: 410px) {
-  .result-pages:has(select) { flex-wrap: wrap }
-  .result-pages:has(select) > div { order: 1; width: 100% }
+  .result-pages > div { order: 1 }
+  .result-pages > div:has(button) { flex: 1 0 auto; max-width: 100% }
 }

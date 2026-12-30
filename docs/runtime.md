@@ -31,7 +31,7 @@ with TemporaryDirectory() as root:
 
 ## 按页查看结果
 
-[preview_result](../package/runtime/preview.py) 接收一块拼图或一个出口的实际结果。返回值包含摘要 `summary`、指标 `stats` 和表格列表 `tables`。每张表都有列名、列类型、空值数、总行数和当前页的样本。
+[preview_result](../package/runtime/preview.py) 接收一块拼图或一个出口的实际结果。返回值包含摘要 `summary`、指标 `stats` 和表格列表 `tables`。每张表都有列名、列类型、缺失值数、总行数和当前页的样本。列概况中的 `nulls` 统计整列的空值和浮点 `NaN`。
 
 ```python
 import polars as pl
@@ -43,6 +43,10 @@ print(page["tables"][0]["rows"])
 ```
 
 `offset` 从 0 开始，`limit` 可设为 1 到 100。上例只返回编号 008，表格本身仍有三行。划分结果的两张切片可以分别查看。查看训练模型时只展示模型摘要和特征名，需要逐行预测时选择 `predictions` 出口。
+
+有缺失明细或填补记录时，表格还会返回 `missing`。表格行和明细分别使用同一组 `offset`、`limit` 分页。表格的 `total` 是总行数，`missing.total` 是缺失单元格数。两者可能不同。查看明细时，请按 `missing.total` 判断是否还有下一页。
+
+`missing.items` 中的 `position` 是从 1 开始的表内行号，`column` 是输入列名，`kind` 区分空值和浮点 `NaN`。如果上游保留了原行号，明细中的 `rowId` 和表格中的 `rowIds` 可用于对照原表。处理特征后，明细中的 `filled` 为缩放或编码前的填充值。
 
 ## 常驻 Python 进程
 

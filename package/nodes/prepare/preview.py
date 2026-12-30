@@ -19,11 +19,16 @@ def preview(result: Prepared | Preprocessor, offset=0, limit=25) -> dict:
             "columns": result.columns,
             "steps": len(result.steps),
         }
+    fills = result.input_fills
     return {
         "summary": summary(result),
         "target": result.target,
-        "train": table_preview(result.train, offset, limit),
-        "valid": table_preview(result.valid, offset, limit)
+        "train": table_preview(
+            result.train, offset, limit, source=result.data, fills=fills
+        ),
+        "valid": table_preview(
+            result.valid, offset, limit, source=result.other, fills=fills
+        )
         if result.valid is not None
         else None,
     }

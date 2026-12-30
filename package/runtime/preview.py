@@ -150,7 +150,8 @@ def preview_result(value, *, offset=0, limit=25, fold=None, custom=False) -> dic
         ]
     elif isinstance(value, Prepared):
         info = feature_preview(value, offset, limit)
-        stats = [_stat("目标列", info["target"])]
+        if info["target"]:
+            stats = [_stat("目标列", info["target"])]
         tables.append(_table("train", "学习规则的数据", info["train"]))
         if info["valid"] is not None:
             tables.append(_table("valid", "按规则处理的数据", info["valid"]))

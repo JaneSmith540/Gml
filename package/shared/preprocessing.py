@@ -286,6 +286,15 @@ class Prepared:
         return self
 
     @property
+    def input_fills(self):
+        """串联时原始表对应第一步。直接读取拟合时保存的填充值，避免用预览页重新计算。"""
+        first = self.steps[0] if self.steps else None
+        if not isinstance(first, _Step):
+            return None
+        values = first.scaler.steps[0][1].statistics_.tolist() if first.numbers else []
+        return {**dict(zip(first.numbers, values, strict=True)), **first.fill}
+
+    @property
     def rules(self) -> Preprocessor:
         return Preprocessor(
             self.target,
