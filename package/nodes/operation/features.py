@@ -15,6 +15,7 @@ def feature_table(data, target, values, columns=None, prefix="特征"):
     if len(values.shape) == 1:
         values = values.reshape(-1, 1)
     rows, width = values.shape
+    checks.input_table(width <= 10_000, "输出超过 1 万列，请减少转换后的特征数。")
     prepare.check_size(width + int(bool(target)), rows, port="data")
     checks.input_table(
         rows == data.height and width, "没有可用的结果列，请核对输入和算法参数。"
@@ -96,6 +97,7 @@ def features(data, target, names, method, spec, params, x):
         prepare.check_size(len(params["dictionary"]), rows, port="data")
     count = params.get("n_components")
     if isinstance(count, int):
+        checks.require(count <= 10000, "输出维数不得超过 1 万。", "kwargs.n_components")
         prepare.check_size(count, max(rows, width), port="data")
     model = construct(method, params)
     if method == "PLSSVD":
