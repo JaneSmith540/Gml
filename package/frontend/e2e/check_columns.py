@@ -1,5 +1,7 @@
 """从缓存或表头自动读取列名，检查默认选项、手填和多选。"""
 
+import json
+
 from playwright.sync_api import expect
 
 from check_run import ServiceCase
@@ -32,22 +34,32 @@ class ColumnTests(ServiceCase):
         )
         self.node("prep").click()
         target = page.get_by_label("目标列", exact=True)
-        expect(target.locator("option:checked")).to_have_text("target（自动）")
-        self.ready()
-        target.select_option("target")
-        expect(target).to_have_value("target")
+        expect(target).to_have_text("target（自动）", timeout=15000)
+        target.click()
+        self.field("目标列").get_by_role("checkbox", name="target").check()
+        expect(target).to_have_text("target")
         ignore = page.get_by_label("忽略的列", exact=True)
         ignore.click()
-        first, second = "sepal width (cm)", "petal width (cm)"
-        self.column(first).click()
-        self.column(second).click()
-        expect(ignore).to_have_text(f"{first}, {second}")
-        self.column(first).click()
-        expect(ignore).to_have_text(second)
+        expect(self.field("目标列").get_by_role("checkbox", name="target")).to_be_hidden()
+        first = page.get_by_role("checkbox", name="sepal width (cm)")
+        second = page.get_by_role("checkbox", name="petal width (cm)")
+        first.check()
+        second.check()
+        expect(first).to_be_checked()
+        expect(ignore.locator("span")).to_have_text("sepal width (cm), petal width (cm)")
+        expect(ignore.locator("strong")).to_have_text("2 列")
+        first.uncheck()
+        expect(second).to_be_checked()
+        expect(ignore).to_have_text("petal width (cm)")
+        second.uncheck()
+        expect(ignore).to_have_text("选择列…")
+        second.press("Escape")
+        expect(ignore).to_be_focused()
+        expect(second).to_be_hidden()
         self.assertEqual(targets, ["split.first"])
         page.locator(".incoming > summary").click()
         page.get_by_label("学习规则的数据", exact=True).select_option("split.second")
-        self.ready()
+        expect(target).to_have_text("target")
         self.assertEqual(targets, ["split.first", "split.second"])
         expect(self.result).not_to_be_visible()
         self.click("添加拼图")
@@ -56,13 +68,52 @@ class ColumnTests(ServiceCase):
         # 重新打开「处理特征」会自动读取原先连接的第二张切片。
         # 等这次读取完成后再切换，避免用点击速度决定请求次数。
         self.node("prep").click()
-        expect(target).to_be_enabled()
+        expect(target).to_have_text("target")
         expected = ["split.first", "split.second", "split.second"]
         self.assertEqual(targets, expected)
         page.locator(".incoming > summary").click()
         page.get_by_label("学习规则的数据", exact=True).select_option("export.output")
         expect(page.get_by_text("读取列名不会执行导出", exact=False)).to_be_visible()
         self.assertEqual(targets, expected)
+
+    def test_ignore_multiple_columns_after_reload(self):
+        page = self.page
+        self.node("prep").click()
+        ignore = page.get_by_label("忽略的列", exact=True)
+        expect(ignore).to_have_text("选择列…", timeout=15000)
+        ignore.click()
+        for name in ("sepal length (cm)", "sepal width (cm)"):
+            page.get_by_role("checkbox", name=name).check()
+        page.reload()
+        self.node("prep").click()
+        expect(ignore.locator("strong")).to_have_text("2 列", timeout=15000)
+        self.node("fit").click()
+        self.click("运行至此")
+        expect(self.result.locator(".result-names code")).to_have_text(
+            ["petal length (cm)", "petal width (cm)"], timeout=60000
+        )
+
+    def test_ignore_columns_from_prepared_features(self):
+        page = self.page
+        self.click("JSON")
+        draft = page.get_by_label("工作流 JSON 草稿")
+        graph = json.loads(draft.input_value())
+        graph["nodes"]["next"] = {
+            "type": "table.Prepare@1",
+            "inputs": {"data": "prep.prepared"},
+        }
+        draft.fill(json.dumps(graph))
+        draft.press("Control+Enter")
+        self.node("next").click()
+        self.click("运行上游，读取列名")
+        ignore = page.locator(".column-multi").get_by_label("忽略的列", exact=True)
+        expect(ignore).to_be_visible(timeout=60000)
+        ignore.click()
+        expect(page.get_by_role("checkbox", name="target")).to_have_count(0)
+        for name in ("sepal length (cm)", "petal length (cm)"):
+            page.get_by_role("checkbox", name=name).check()
+        self.click("运行至此")
+        expect(self.result).to_contain_text("2 个特征", timeout=30000)
 
     def test_prepared_target_and_upstream_link(self):
         self.node("fit").click()
@@ -71,13 +122,16 @@ class ColumnTests(ServiceCase):
         expect(target.locator("option:checked")).to_have_text("target（自动）")
         expect(self.page.get_by_label("忽略的列")).to_have_count(0)
         self.click("在处理特征中修改目标列")
-        self.ready()
-        target.select_option("sepal width (cm)")
+        expect(target).to_have_text("target（自动）")
+        target.click()
+        self.field("目标列").get_by_role("checkbox", name="sepal width (cm)").check()
         self.node("fit").click()
         expect(target.locator("option:checked")).to_have_text(
             "sepal width (cm)（自动）"
         )
         self.click("撤销")
+        expect(target).to_have_text("target（自动）")
+        self.node("fit").click()
         expect(target.locator("option:checked")).to_have_text("target（自动）")
 
     def test_predictions_only_read_after_user_request(self):
@@ -109,11 +163,19 @@ class ColumnTests(ServiceCase):
         name = "sepal width (cm)"
         target.select_option(name)
         self.node("prep").click()
-        expect(target.locator("option:checked")).to_have_text(name + "（自动）")
-        self.ready()
-        expect(target.locator("option:checked")).to_have_text(name + "（自动）")
-        target.select_option("target")
-        target.select_option("")
+        expect(target).to_have_text(name + "（自动）")
+        target.click()
+        options = self.field("目标列")
+        first = options.get_by_role("checkbox", name="target", exact=True)
+        second = options.get_by_role("checkbox", name="petal width (cm)")
+        first.check()
+        expect(target).to_have_text("target")
+        second.check()
+        expect(target.locator("strong")).to_have_text("2 列")
+        first.uncheck()
+        expect(target).to_have_text("petal width (cm)")
+        second.uncheck()
+        expect(target).to_have_text(name + "（自动）")
         self.node("fit").click()
         expect(target.locator("option:checked")).to_have_text(name + "（自动）")
         self.node("report").click()

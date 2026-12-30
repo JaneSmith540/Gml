@@ -291,9 +291,11 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
     if (pending && mode === 'multiple') return <div key={key} className="field">
       <label>{field.label}</label><input disabled placeholder="正在读取列名…" />
     </div>
-    if (mode === 'multiple' && columns && columns.target === undefined) return <div key={key} className="field">
+    const preparedFeatures = block.type === 'table.Prepare@1' && name === 'exclude' && !!columns?.columns.length
+    if (mode === 'multiple' && columns && (columns.target === undefined || preparedFeatures)) return <div key={key} className="field">
       <label title={field.help}>{field.label}</label>
-      <ColumnPicker label={field.label} mode={mode} source={columns} value={block.params?.[name]} save={value => save(name, value)} />
+      <ColumnPicker label={field.label} mode={mode} source={columns} exclude={name === 'exclude'}
+        value={block.params?.[name]} save={value => save(name, value)} />
     </div>
     const value = isScaling(name) ? scalingMethod(block.params) : name === 'algorithm' ? algorithm :
       name === 'max_depth' && jsonDepth ? options.max_depth : block.params?.[name] ?? field.default
