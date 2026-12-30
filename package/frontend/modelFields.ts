@@ -8,6 +8,7 @@ export type Estimator = SearchModel & {
 }
 
 export type ModelField = {
+  label?: string
   default: unknown
   choices?: (string | boolean | null)[]
   number?: 'int' | 'float' | 'both'

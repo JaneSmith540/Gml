@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { operationFields } from './operationFields'
 import type { Param } from './workflow.ts'
 
 type Operation = {
@@ -20,7 +21,10 @@ type Props = Param & OperationFields & { id: string; value: string; save: (metho
 // 工作流只保存算法。无论是按任务选取还是直接搜索，都从同一个算法反查任务。
 export function OperationPicker({ id, value, save, label, tasks, operations }: Props) {
   const [query, setQuery] = useState('')
-  const selected = operations[value]
+  const selected = Object.hasOwn(operations, value) ? operations[value] : undefined
+  const common = selected ? operationFields(value, selected.defaults) : {}
+  const extra = Object.fromEntries(Object.entries(selected?.defaults ?? {}).filter(([key]) =>
+    key !== 'sparse_output' && !Object.hasOwn(common, key)))
   const choices = Object.entries(operations)
   const groups = Object.entries(tasks).filter(([key]) => choices.some(([, item]) => item.task === key))
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -55,7 +59,11 @@ export function OperationPicker({ id, value, save, label, tasks, operations }: P
       <input type="search" placeholder="跨任务搜索名称或类名" id={id + '-search'}
         value={query} onChange={event => setQuery(event.target.value)}
         onKeyDown={event => {
-          if (event.key === 'Enter' && results.length) choose(results[0][0])
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'Enter' && results.length) {
+            event.preventDefault()
+            choose(results.find(([name]) => name.toLowerCase() === query.trim().toLowerCase())?.[0] ?? results[0][0])
+          }
           if (event.key === 'Escape') setQuery('')
         }} />
       {!!terms.length && (results.length ?
@@ -69,8 +77,8 @@ export function OperationPicker({ id, value, save, label, tasks, operations }: P
       <strong>{selected.label}</strong>
       <small>{selected.target && '需要目标列。'}{selected.inputs}</small>
       <small>{selected.outputs}</small>
-      {Object.keys(selected.defaults).length > 0 &&
-        <small>展开「高级参数」可修改默认值 <code>{JSON.stringify(selected.defaults)}</code></small>}
+      {Object.keys(extra).length > 0 &&
+        <small>展开「高级参数」可修改其他默认值 <code>{JSON.stringify(extra)}</code></small>}
     </div>}
   </>
 }

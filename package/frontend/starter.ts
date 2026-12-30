@@ -38,6 +38,11 @@ export function starter(start: Start): Workflow {
 
 export function title(block: Block, piece: Piece) {
   if (block.name) return block.name
+  if (block.type === 'table.SklearnOperation@1') {
+    const field = piece.params.method
+    const method = String(block.params?.method ?? field.default)
+    return field.optionLabels?.[method]?.split('（')[0] || piece.label
+  }
   if (block.type === 'model.Define@1') {
     const field = piece.params.algorithm
     const algorithm = String(block.params?.algorithm ?? field.default)
@@ -57,6 +62,7 @@ export function caption(block: Block, piece: Piece) {
     case 'table.Split@1': return value('method') === 'holdout'
       ? '切片二占 ' + Number((Number(value('test_size')) * 100).toFixed(3)) + '%'
       : choice('method') + ' · 第 ' + value('fold') + ' / ' + value('folds') + ' 折'
+    case 'table.SklearnOperation@1': return choice('method')
     case 'table.TextSimilarity@1': return value('left_column') && value('right_column')
       ? value('left_column') + ' ↔ ' + value('right_column') + ' · 匹配阈值 ' + value('threshold')
       : '请选择两列文本'

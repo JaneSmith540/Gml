@@ -31,7 +31,7 @@ function choice(value: string | boolean | null) {
 }
 
 function Setting({ name, field, value, changed, save }: SettingProps) {
-  const label = modelLabels[name] ?? name
+  const label = field.label ?? modelLabels[name] ?? name
   const [draft, edit] = useState<string>()
   const { number, choices = [], list, defaultFraction } = field
   const preset = choices.some(item => item === value)
@@ -92,9 +92,9 @@ function Setting({ name, field, value, changed, save }: SettingProps) {
   </div>
 }
 
-type Props = { fields: Fields; options: Options; save: (options: Options) => void }
+type Props = { compact?: boolean; fields: Fields; options: Options; save: (options: Options) => void }
 
-export function ModelParameters({ fields, options, save }: Props) {
+export function ModelParameters({ fields, options, save, compact }: Props) {
   const [expanded, setExpanded] = useState(false)
   const visible = (key: string, values: Options) => relevant(key,
     values.kernel ?? fields.kernel?.default, values.criterion ?? fields.criterion?.default)
@@ -125,6 +125,8 @@ export function ModelParameters({ fields, options, save }: Props) {
       changed={changed} value={value} save={value => change(key, value)} />
   }
 
+  // 独立算法只展示已登记的常用参数，单项重置不会清除 JSON 中的其他设置。
+  if (compact) return <div className="model-parameters">{Object.keys(fields).map(render)}</div>
   return <div className="model-parameters">
     {!!edited && <div className="model-heading">
       <button type="button" onClick={() => save({})}>恢复默认值</button>
