@@ -1,5 +1,6 @@
 """检查特征设置，标出输入表、列名和无法执行的处理步骤。"""
 
+import ast
 from contextlib import contextmanager
 from io import BytesIO
 
@@ -35,6 +36,40 @@ def check_formula_columns(formula, numbers):
             "NO_NUMERIC_FEATURES",
             "没有可应用标准化公式的数值列。请保留至少一列数值特征，或将「标准化方法」设为「无」。",
             field="formula",
+        )
+
+
+def invalid_formula(message):
+    raise GmlError("INVALID_SCALING_FORMULA", message, field="formula")
+
+
+def parse_formula(text, statistics):
+    if not isinstance(text, str) or not text.strip() or len(text) > 256:
+        invalid_formula("请填写不超过 256 个字符的标准化公式，例如 (x - mean) / std。")
+    try:
+        tree = ast.parse(text.strip(), mode="eval")
+    except (SyntaxError, ValueError, RecursionError):
+        invalid_formula(
+            "无法读取标准化公式，请检查括号和运算符，例如 (x - mean) / std。"
+        )
+    nodes = list(ast.walk(tree))
+    if len(nodes) > 80:
+        invalid_formula("标准化公式过于复杂，请减少运算步骤。")
+    names = {node.id for node in nodes if isinstance(node, ast.Name)}
+    if "x" not in names or names.difference(statistics, {"x"}):
+        invalid_formula(
+            "标准化公式需要包含 x，统计量可用 mean、std、min、max 和 median。"
+        )
+    return tree.body, names
+
+
+@contextmanager
+def calculating_formula():
+    try:
+        yield
+    except ArithmeticError:
+        invalid_formula(
+            "标准化公式出现除零或溢出，请检查分母和数值范围。常量列的 std 为 0。"
         )
 
 

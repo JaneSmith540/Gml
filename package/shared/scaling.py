@@ -7,7 +7,7 @@ import operator
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
 
-from ._error.base import GmlError
+from ._error.prepare import calculating_formula, invalid_formula, parse_formula
 
 _OPERATORS = {
     ast.Add: operator.add,
@@ -24,26 +24,6 @@ _STATISTICS = {
 }
 
 
-def _invalid(message):
-    raise GmlError("INVALID_SCALING_FORMULA", message, field="formula")
-
-
-def _parse(text):
-    if not isinstance(text, str) or not text.strip() or len(text) > 256:
-        _invalid("请填写不超过 256 个字符的标准化公式，例如 (x - mean) / std。")
-    try:
-        tree = ast.parse(text.strip(), mode="eval")
-    except (SyntaxError, ValueError, RecursionError):
-        _invalid("无法读取标准化公式，请检查括号和运算符，例如 (x - mean) / std。")
-    nodes = list(ast.walk(tree))
-    if len(nodes) > 80:
-        _invalid("标准化公式过于复杂，请减少运算步骤。")
-    names = {node.id for node in nodes if isinstance(node, ast.Name)}
-    if "x" not in names or names.difference(_STATISTICS, {"x"}):
-        _invalid("标准化公式需要包含 x，统计量可用 mean、std、min、max 和 median。")
-    return tree.body, names
-
-
 def _calculate(node, x, stats):
     if isinstance(node, ast.Name):
         return x if node.id == "x" else stats[node.id]
@@ -57,7 +37,7 @@ def _calculate(node, x, stats):
         left = _calculate(node.left, x, stats)
         right = _calculate(node.right, x, stats)
         return _OPERATORS[type(node.op)](left, right)
-    _invalid("标准化公式只支持变量、有限数字、括号和加减乘除，请移除其他写法。")
+    invalid_formula("标准化公式只支持变量、有限数字、括号和加减乘除，请移除其他写法。")
 
 
 class FormulaScaler(TransformerMixin, BaseEstimator):
@@ -67,7 +47,7 @@ class FormulaScaler(TransformerMixin, BaseEstimator):
         self.formula = formula
 
     def fit(self, X, y=None):
-        self.expression_, names = _parse(self.formula)
+        self.expression_, names = parse_formula(self.formula, _STATISTICS)
         self.stats_ = {
             name: function(X, axis=0)
             for name, function in _STATISTICS.items()
@@ -79,15 +59,15 @@ class FormulaScaler(TransformerMixin, BaseEstimator):
         # 分批限制中间数组大小。每一批都沿用拟合时的统计量。
         result = np.empty_like(X, dtype=float)
         size = max(1, 1_000_000 // X.shape[1])
-        try:
-            with np.errstate(divide="raise", invalid="raise", over="raise"):
-                for start in range(0, len(X), size):
-                    rows = slice(start, start + size)
-                    result[rows] = _calculate(self.expression_, X[rows], self.stats_)
-                    if not np.isfinite(result[rows]).all():
-                        _invalid("标准化结果含有无穷值或缺失值，请检查公式和输入数值。")
-        except (FloatingPointError, ZeroDivisionError, OverflowError):
-            _invalid(
-                "标准化公式出现除零或溢出，请检查分母和数值范围。常量列的 std 为 0。"
-            )
+        with (
+            calculating_formula(),
+            np.errstate(divide="raise", invalid="raise", over="raise"),
+        ):
+            for start in range(0, len(X), size):
+                rows = slice(start, start + size)
+                result[rows] = _calculate(self.expression_, X[rows], self.stats_)
+                if not np.isfinite(result[rows]).all():
+                    invalid_formula(
+                        "标准化结果含有无穷值或缺失值，请检查公式和输入数值。"
+                    )
         return result
