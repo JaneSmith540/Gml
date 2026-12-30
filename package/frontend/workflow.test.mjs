@@ -303,6 +303,26 @@ test('切换细分任务沿用分类参数，切到不兼容的任务后保留�
   assert.deepEqual(params, { ...define.params, task: 'regression' })
 })
 
+test('每个已登记的模型都能从实际任务和输入组合中按类名找到', () => {
+  const { task, algorithm } = catalog[fit.type].params
+  const seen = new Set()
+  for (const { modalities, defaults } of algorithm.searchCatalog.inputs) {
+    for (const key of Object.keys(defaults).filter(key => key !== 'auto')) {
+      assert.ok(task.options.includes(key))
+      const field = { ...algorithm, inputModalities: modalities }
+      const { options, estimators } = algorithmOptions(field, key)
+      assert.ok(options.includes(defaults[key]), key + ' ' + defaults[key])
+      for (const id of Object.keys(estimators)) {
+        const results = searchAlgorithms(options, id, field.optionLabels, estimators, field.searchCatalog)
+        assert.ok(results.includes(id), key + ' ' + id)
+        assert.equal(taskConflict(field, id, key), undefined)
+        seen.add(id)
+      }
+    }
+  }
+  assert.deepEqual(seen, new Set(Object.keys(algorithm.estimators)))
+})
+
 test('多标签分类只列出支持的模型，单标签分类不会混入多标签任务词', () => {
   const { algorithm, task } = catalog[fit.type].params
   assert.ok(task.options.includes('multilabel'))

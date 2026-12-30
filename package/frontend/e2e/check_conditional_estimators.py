@@ -35,6 +35,60 @@ class ModelRequirementTests(CanvasCase):
         expect(page.get_by_role("alert")).to_contain_text("仅适用于回归任务")
 
 
+class CompositeModelTests(CanvasCase):
+    def test_automatic_training_suggests_the_required_task(self):
+        page = self.page
+        self.node("fit").click()
+        page.get_by_label("算法", exact=True).click()
+        dialog = page.get_by_role("dialog", name="选择算法")
+        for name, task in (
+            ("ClassifierChain", "多标签分类"),
+            ("MultiOutputRegressor", "多目标回归"),
+        ):
+            dialog.get_by_label("搜索算法").fill(name)
+            expect(dialog.get_by_role("status")).to_contain_text(task)
+            expect(dialog.get_by_role("option", name=name)).to_have_count(0)
+        page.keyboard.press("Escape")
+        self.choose_task("回归", "多目标回归")
+        choose(page, "MultiOutputRegressor")
+        expect(page.get_by_label("基础模型", exact=True)).to_have_value("Ridge")
+
+    def test_base_models_are_visible_and_stored_by_class_name(self):
+        page = self.page
+        self.node("fit").click()
+        self.choose_task("分类", "二分类")
+        choose(page, "VotingClassifier")
+        first = page.get_by_label("基础模型", exact=True)
+        second = page.get_by_label("第二个基础模型", exact=True)
+        expect(first).to_have_value("LogisticRegression")
+        expect(second).to_have_value("DecisionTreeClassifier")
+        first.select_option(label="随机森林分类")
+        second.select_option(label="逻辑回归")
+        self.assertEqual(
+            saved_params(self)["kwargs"],
+            {
+                "base_model": "RandomForestClassifier",
+                "second_model": "LogisticRegression",
+            },
+        )
+
+    def test_self_training_shows_the_active_selection_rule(self):
+        page = self.page
+        self.node("fit").click()
+        choose(page, "SelfTrainingClassifier")
+        expect(page.get_by_label("基础模型", exact=True)).to_be_visible()
+        expect(page.locator(".model-requirement")).to_contain_text("-1")
+        threshold = page.get_by_label("判定阈值", exact=True)
+        expect(threshold).to_be_visible()
+        enter(page, "判定阈值", "1")
+        expect(page.get_by_role("alert")).to_contain_text("小于 1")
+        enter(page, "判定阈值", "0.6")
+        page.get_by_label("评判准则", exact=True).select_option("k_best")
+        expect(threshold).to_have_count(0)
+        expect(page.get_by_label("每轮新增样本数", exact=True)).to_be_visible()
+        self.assertEqual(saved_params(self)["kwargs"], {"criterion": "k_best"})
+
+
 class NonnegativeFeatureTests(ServiceCase):
     def test_iris_recover_from_negative_standardized_values(self):
         page = self.page

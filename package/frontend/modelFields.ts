@@ -52,7 +52,10 @@ function trainingInput(catalog: ModelCatalog, rawTask: string) {
 }
 
 function supports(model: Estimator, task: string, input: string) {
-  return inputKey(model) === input && (task === 'auto' || model.task === task || model.tasks.includes(task))
+  if (inputKey(model) !== input) return false
+  // 自动判断只处理单列目标。只能同时拟合多列的模型须先选多标签分类或多目标回归。
+  if (task === 'auto') return model.task === 'classification' || model.task === 'regression'
+  return model.task === task || model.tasks.includes(task)
 }
 
 // 让搜索、最近使用、任务标签和常用选项都从同一份可选目录中取值。
@@ -158,6 +161,10 @@ export function modelFields(catalog: ModelCatalog, algorithm: string, task: stri
     const model = estimators?.[name]
     if (!model) return {}
     const fields = model.fields
+    // 典型成分数量不能超过目标列数。独立模型定义保留多目标配置。
+    if (!define && task !== 'multioutput' && ['CCA', 'PLSCanonical'].includes(name) && fields.n_components) {
+      return { ...fields, n_components: { ...fields.n_components, max: 1 } }
+    }
     if (model.tasks.includes('quantile') && fields.quantile) {
       const quantiles = task === 'quantile' || define ? 'many' : 'one'
       return { ...fields, quantile: { ...fields.quantile, quantiles } }
@@ -182,10 +189,13 @@ export function modelFields(catalog: ModelCatalog, algorithm: string, task: stri
     JSON.stringify(field) === JSON.stringify(regression[key])))
 }
 
-export function relevant(name: string, kernel: unknown) {
+export function relevant(name: string, kernel: unknown, criterion?: unknown) {
+  if (name === 'n_neighbors') return kernel !== 'rbf'
+  if (name === 'threshold') return criterion !== 'k_best'
+  if (name === 'k_best') return criterion !== 'threshold'
   if (name === 'degree') return kernel === 'poly' || kernel === 'polynomial'
   if (name === 'coef0') return kernel === 'poly' || kernel === 'polynomial' || kernel === 'sigmoid'
-  if (name === 'gamma') return kernel !== 'linear' && kernel !== 'cosine'
+  if (name === 'gamma') return kernel !== 'linear' && kernel !== 'cosine' && kernel !== 'knn'
   return true
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { searchAlgorithms } from './algorithmSearch.ts'
-import { algorithmOptions, modelFields, taskConflict } from './modelFields.ts'
+import { algorithmOptions, modelFields, parseNumbers, relevant, taskConflict } from './modelFields.ts'
 
 const catalog = {
   execution: { binary: 'classification', multiclass: 'classification', regression: 'regression', quantile: 'quantile' },
@@ -55,6 +55,45 @@ test('固定细分任务后，搜索、任务标签和常用选项都遵守模�
   }
   assert.deepEqual(algorithmOptions(field, 'auto').estimators, field.estimators)
   assert.deepEqual(field.estimators.LogisticRegression.tasks, ['binary', 'multiclass'])
+})
+
+test('自动判断只选单目标模型，模型定义和指定多目标的训练仍可使用专用模型', () => {
+  for (const [task, name, label] of [
+    ['multilabel', 'ClassifierChain', '多标签分类'],
+    ['multioutput', 'MultiTaskLasso', '多目标回归'],
+  ]) {
+    const model = { ...forest, task, tasks: [task], fields: { alpha: { default: 1 } } }
+    const field = { estimators: { [name]: model }, options: [name],
+      searchCatalog: { ...catalog, tasks: { ...catalog.tasks, [task]: label } } }
+    assert.deepEqual(algorithmOptions(field, 'auto').options, [])
+    assert.equal(taskConflict(field, name, 'auto'), label)
+    assert.deepEqual(algorithmOptions(field, task).options, [name])
+    assert.deepEqual(algorithmOptions(field, 'auto', true).options, [name])
+    assert.deepEqual(modelFields(field, name, 'auto', true), model.fields)
+  }
+})
+
+test('半监督分类按核函数和标注方式显示参数', () => {
+  assert.ok(relevant('gamma', 'rbf') && !relevant('n_neighbors', 'rbf'))
+  assert.ok(!relevant('gamma', 'knn') && relevant('n_neighbors', 'knn'))
+  assert.ok(!relevant('k_best', undefined, 'threshold'))
+  assert.ok(!relevant('threshold', undefined, 'k_best'))
+  assert.ok(relevant('threshold', undefined))
+})
+
+test('典型相关分析和典型偏最小二乘回归的成分数不能超过目标列数', () => {
+  const fields = { n_components: { number: 'int', min: 1, default: 1 } }
+  const model = { ...forest, task: 'regression', tasks: ['regression', 'multioutput'], fields }
+  for (const name of ['CCA', 'PLSCanonical']) {
+    const field = { estimators: { [name]: model }, searchCatalog: catalog }
+    for (const task of ['auto', 'regression']) {
+      const component = modelFields(field, name, task).n_components
+      assert.equal(parseNumbers('1', component).value, 1)
+      assert.match(parseNumbers('2', component).error, /不大于 1/)
+    }
+    assert.equal(modelFields(field, name, 'multioutput'), fields)
+    assert.equal(modelFields(field, name, 'auto', true), fields)
+  }
 })
 
 test('保留快捷项，优先显示完整匹配，忽略大小写、空格、下划线和连字符', () => {
