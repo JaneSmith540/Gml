@@ -36,12 +36,15 @@ class KernelTests(unittest.TestCase):
             "run", {"graph": self.graph, "target": target, "workspace": workspace}
         )
 
-    def test_run_waits_for_background_reads_but_never_queues_a_second_run(self):
-        # 模拟刷新后仍在读取列名。后台查询只占用进程连接。
+    def hold_connection_briefly(self):
+        # 模拟列名提示正在读取缓存，只占用内核连接。
         self.kernel._lock.acquire()
         release = Timer(0.03, self.kernel._lock.release)
         release.start()
         self.addCleanup(release.join)
+
+    def test_run_waits_for_background_reads_but_never_queues_a_second_run(self):
+        self.hold_connection_briefly()
         self.assertEqual(self.execute()["executed"], ["data"])
         # 已有操作正在等待连接时，第二次点击运行也不能进入队列。
         with self.kernel._commands:
@@ -49,6 +52,25 @@ class KernelTests(unittest.TestCase):
                 self.execute()
             self.assertEqual(error.exception.code, "KERNEL_BUSY")
         self.assertEqual(self.execute()["reused"], ["data"])
+
+    def test_result_and_object_requests_wait_for_column_hints(self):
+        run = self.execute()
+        ref = {"workspace": "local", "runId": run["runId"], "target": "data"}
+        with self.subTest(action="page"):
+            self.hold_connection_briefly()
+            page = self.kernel.request("page", {**ref, "offset": 25})
+            self.assertEqual(page["preview"]["tables"][0]["rows"][0], ["025"])
+        with self.subTest(action="download"):
+            self.hold_connection_briefly()
+            result = self.kernel.request(
+                "download", {**ref, "table": "table"}, transfer=str(self.directory)
+            )
+            rows = (self.directory / result["file"]).read_text("utf-8-sig").splitlines()
+            self.assertEqual(len(rows), 32)
+        with self.subTest(action="objects"):
+            self.hold_connection_briefly()
+            directory = self.kernel.request("objects", {"workspace": "local"})
+            self.assertEqual(directory["objects"], run["objects"])
 
     def test_reuse_and_isolate_workspaces(self):
         first = self.execute()
