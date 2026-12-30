@@ -29,6 +29,9 @@
 .field [role=alert], .incoming [role=status] { color: #ffb399 }
 .incoming .warning { color: #f4c273 }
 .field textarea { resize: vertical; font: 13px/1.6 Consolas, monospace }
+.scaling-formula .field { grid-template-columns: minmax(0, 1fr); gap: 6px }
+.scaling-formula input { font-family: Consolas, monospace }
+.scaling-formula small { display: block; margin-top: 6px; color: var(--muted); line-height: 1.5 }
 .panel-body .column-reader button { color: var(--accent); background: transparent; border: 0; padding: 0 }
 .panel-body .column-reader:empty { display: none }
 .fold { min-width: 0; border-radius: 9px; background: color-mix(in srgb, var(--surface) 68%, var(--panel)); padding: 0 12px }

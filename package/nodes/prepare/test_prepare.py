@@ -98,6 +98,48 @@ class PrepareTests(unittest.TestCase):
         zero = prepare_table(data, numeric="zero", standardize=False)
         self.assertEqual(zero.train["*"][2], 0.0)
 
+    def test_formula_uses_filled_training_columns_and_refits(self):
+        data = pl.DataFrame(
+            {"x": [1, 3, None], "y": [10, 10, 40], "组": ["甲", "乙", "甲"]}
+        )
+        other = pl.DataFrame({"x": [5, None], "y": [70, 10], "组": ["乙", "丙"]})
+        result = prepare_table(data, other, formula="(x - mean) / std")
+        expected = prepare_table(data, other)
+        assert_frame_equal(result.train, expected.train)
+        assert_frame_equal(result.valid, expected.valid)
+        custom = prepare_table(
+            data, other, formula="2 * (x - median) / (max - min) - 1"
+        )
+        self.assertEqual(custom.valid["x"].to_list(), [2, -1])
+        self.assertEqual(custom.valid["y"].to_list(), [3, -1])
+        later = prepare_table(data, formula="x - mean").refit(other, data)
+        self.assertEqual(later.valid["y"].to_list(), [-30, -30, 0])
+
+    def test_formula_rejects_invalid_and_non_finite_results(self):
+        data = pl.DataFrame({"x": [2, 2]})
+        for formula in (
+            "",
+            1,
+            "x +",
+            "x + missing",
+            "x.mean()",
+            "x[0]",
+            "abs(x)",
+            "x ** 2",
+            "x / std",
+            "x / (max - min)",
+            "x * 1e309",
+            "x * 1e308",
+            "x" * 257,
+        ):
+            with self.subTest(formula=formula), self.assertRaises(GmlError) as caught:
+                prepare_table(data, formula=formula)
+            self.assertEqual(caught.exception.field, "formula")
+        with self.assertRaisesRegex(GmlError, "数值列"):
+            prepare_table(pl.DataFrame({"组": ["甲", "乙"]}), formula="x - mean")
+        result = prepare_table(data, formula="(x - mean) / (std + 1e-8)")
+        self.assertEqual(result.train["x"].to_list(), [0, 0])
+
     def test_wide_table_with_few_rows_is_allowed(self):
         data = pl.DataFrame({str(i): [1, 2] for i in range(2050)})
         self.assertEqual(prepare_table(data).train.shape, data.shape)

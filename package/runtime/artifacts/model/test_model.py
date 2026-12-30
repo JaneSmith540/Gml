@@ -63,6 +63,15 @@ class ModelArtifactTests(unittest.TestCase):
             "原始数据-", json.dumps(metadata, ensure_ascii=False, allow_nan=False)
         )
 
+    def test_saved_formula_uses_training_statistics(self):
+        prepared = prepare_table(
+            self.data, target="标签", exclude="备注", formula="x - median"
+        )
+        write_model(self.folder, prepared.rules)
+        saved = joblib.load(self.folder / "preprocessor.joblib")
+        self.check_compact(saved, prepared)
+        self.assertEqual(saved.transform(self.new)["价格"].to_list(), [-10, 0])
+
     def test_model_keeps_current_fold_without_the_raw_rows_or_cached_predictions(self):
         cut = split_table(self.data, method="kfold", folds=3, fold=2, target="标签")
         rules = prepare_table(cut.first, cut.second, exclude="备注")
