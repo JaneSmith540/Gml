@@ -63,6 +63,42 @@ class WorkflowTests(CanvasCase):
         self.assertEqual(run(saved, target="fit.predictions").height, 45)
         self.assertIn("accuracy", run(saved, target="report").metrics)
 
+    def test_scaling_method_roundtrip(self):
+        page = self.page
+        self.node("prep").click()
+        method = page.get_by_role("combobox", name="标准化方法", exact=True)
+        expect(method.locator("option")).to_have_text(["Z-score", "Min-Max（0 至 1）", "无"])
+        expect(method).to_have_value("zscore")
+        expect(page.get_by_role("checkbox", name="标准化数值")).to_have_count(0)
+        expect(page.get_by_role("checkbox", name="缩放数值到 0 至 1")).to_have_count(0)
+
+        self.click("JSON")
+        graph = decode(self.draft.input_value())
+        graph["nodes"]["prep"]["params"] = {
+            "numeric": "mean", "standardize": True, "minmax": True,
+        }
+        self.draft.fill(json.dumps(graph))
+        self.click("应用到画布")
+        self.node("prep").click()
+        expect(method).to_have_value("minmax")
+
+        for choice, standardize, minmax in (
+            ("none", False, False),
+            ("zscore", True, False),
+            ("minmax", False, True),
+        ):
+            with self.subTest(choice=choice):
+                method.select_option(choice)
+                self.click("JSON")
+                params = decode(self.draft.input_value())["nodes"]["prep"]["params"]
+                self.assertEqual(
+                    params,
+                    {"numeric": "mean", "standardize": standardize, "minmax": minmax},
+                )
+                self.click("应用到画布")
+                self.node("prep").click()
+                expect(method).to_have_value(choice)
+
     def test_local(self):
         self.page.get_by_label("工作流起点").select_option("local")
         self.node("source").click()

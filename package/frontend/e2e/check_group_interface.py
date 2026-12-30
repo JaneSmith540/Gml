@@ -85,6 +85,18 @@ class InterfaceTests(CanvasCase):
         self.click("应用")
         expect(self.node("group").get_by_title("分类模型", exact=True)).to_be_visible()
 
+    def test_published_scaling_method(self):
+        page = self.page
+        dialog = wrap(self)
+        self.click("参数")
+        dialog.get_by_label("公开 处理特征 · 标准化方法", exact=True).check()
+        self.click("应用")
+        method = page.get_by_role("combobox", name="标准化方法", exact=True)
+        method.select_option("minmax")
+        self.click("进入子画布")
+        self.node("prep").click()
+        expect(method).to_have_value("minmax")
+
     def test_published_fields_follow_selected_model_and_copy(self):
         page = self.page
         expose_depth(self, wrap(self))

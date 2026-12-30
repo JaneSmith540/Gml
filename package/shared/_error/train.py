@@ -24,10 +24,10 @@ from .prepare import (
 # 只开放已明确输入条件的模型。算法目录和运行错误共用同一份说明。
 FEATURE_REQUIREMENTS = dict.fromkeys(
     ("MultinomialNB", "ComplementNB"),
-    "处理后的特征必须非负。「标准化数值」可能产生负数。",
+    "处理后的特征必须非负。Z-score 可能产生负数。若原值非负，请在「处理特征」中将「标准化方法」设为「无」。",
 )
 FEATURE_REQUIREMENTS["CategoricalNB"] = (
-    "处理后的特征必须是非负整数。请在「处理特征」中关闭「标准化数值」。"
+    "处理后的特征必须是非负整数。请在「处理特征」中将「标准化方法」设为「无」。"
 )
 _RADIUS = {"RadiusNeighborsRegressor", "RadiusNeighborsClassifier"}
 _RADIUS_HINT = "每个预测样本的半径范围内都要有训练样本。请调大半径 radius。"
@@ -215,8 +215,7 @@ def check_features(provider, model, x):
     if name in FEATURE_REQUIREMENTS and x.min() < 0:
         raise GmlError(
             "NEGATIVE_FEATURES",
-            f"「{name}」{FEATURE_REQUIREMENTS[name]}"
-            "请检查原始数据和「处理特征」中的缩放设置。",
+            f"「{name}」{FEATURE_REQUIREMENTS[name]}",
             port="data",
         )
     if name == "CategoricalNB":

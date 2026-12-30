@@ -119,13 +119,34 @@ function Parameter({ id, dataset, field, value, save, picker, task, define }: Fi
   </div>
 }
 
+// 工作流用两个布尔值表示三种方法。沿用组合已公开的参数名，让内外两处共用同一个下拉框。
+function prepareFields(graph: Workflow, id: string, piece: Piece) {
+  const fields = { ...piece.params }
+  const useMinmax = Object.values(graph.groups ?? {}).some(group => group.interface?.params?.[id + '.minmax'])
+  delete fields[useMinmax ? 'standardize' : 'minmax']
+  fields[useMinmax ? 'minmax' : 'standardize'] = {
+    kind: 'choice', label: '标准化方法', default: 'zscore',
+    options: ['zscore', 'minmax', 'none'],
+    optionLabels: { zscore: 'Z-score', minmax: 'Min-Max（0 至 1）', none: '无' },
+    help: 'Z-score 按均值和标准差转换。Min-Max 将第一张表的数值缩放到 0 至 1，第二张表的值可能超出这个范围。选「无」保留填补后的数值。',
+  }
+  return fields
+}
+
+function scalingMethod(params: Block['params']) {
+  // 与执行器一致，两项都开启时优先使用 Min-Max。
+  if (params?.minmax === true) return 'minmax'
+  return params?.standardize === false ? 'none' : 'zscore'
+}
+
 // 公开参数和内部表单共用当前划分方式、所选算法和上游特征的判断。
 function parameterContext(graph: Workflow, id: string, piece: Piece, publicOnly: boolean) {
   const block = graph.nodes[id]
   const context = modelContext(block, piece)
   const method = block.params?.method ?? piece.params.method?.default
   const { upstream, inherited } = targetContext(graph, id)
-  const entries = Object.entries(piece.params).filter(([name, field]) => {
+  const fields = block.type === 'table.Prepare@1' ? prepareFields(graph, id, piece) : piece.params
+  const entries = Object.entries(fields).filter(([name, field]) => {
     if (block.type === 'table.Split@1') {
       if (name === 'test_size') return method === 'holdout'
       if (name === 'folds' || name === 'fold') return method !== 'holdout'
@@ -162,7 +183,14 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
   // 与训练和预览一致。额外参数中的 max_depth 可以是 null，表示不限深度。
   const jsonDepth = editable && typeof options === 'object' && 'max_depth' in options
   const structured = Object.keys(settings).length && typeof options === 'object' && !Array.isArray(options)
+  function isScaling(name: string) {
+    return block.type === 'table.Prepare@1' && (name === 'standardize' || name === 'minmax')
+  }
   function save(name: string, value: unknown) {
+    if (isScaling(name)) {
+      change({ params: { ...block.params, standardize: value === 'zscore', minmax: value === 'minmax' } })
+      return
+    }
     const params = train && (name === 'task' || name === 'modalities')
       ? trainingParams(block, piece, name, value) : { ...block.params, [name]: value }
     // 修改树深时只移除同名覆盖，保留其余模型参数。公开参数和内部表单共用这次编辑。
@@ -260,7 +288,7 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
       <label title={field.help}>{field.label}</label>
       <ColumnPicker label={field.label} mode={mode} source={columns} value={block.params?.[name]} save={value => save(name, value)} />
     </div>
-    const value = name === 'algorithm' ? algorithm :
+    const value = isScaling(name) ? scalingMethod(block.params) : name === 'algorithm' ? algorithm :
       name === 'max_depth' && jsonDepth ? options.max_depth : block.params?.[name] ?? field.default
     const control = <Parameter key={key} id={inputId} dataset={dataset}
       field={name === 'max_depth' && jsonDepth && value === null ? { ...field, placeholder: '不限' } : field}
