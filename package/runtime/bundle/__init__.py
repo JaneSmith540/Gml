@@ -46,7 +46,7 @@ def _sources():
         "nodes/mirror": "__init__ definition execute",
         "shared": (
             "__init__ estimators expressions folds forecasting model_options prediction preprocessing rows submission "
-            "table_preview tasks training validation"
+            "scaling table_preview tasks training validation"
         ),
         "shared/ml": "__init__ metrics modalities registry specs tasks",
         "shared/ml/providers": "__init__ sklearn sklearn_composite sklearn_fields time_series",

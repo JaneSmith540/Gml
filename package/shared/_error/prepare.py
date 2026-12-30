@@ -29,6 +29,15 @@ def check_options(numeric, categorical, standardize, minmax):
             )
 
 
+def check_formula_columns(formula, numbers):
+    if formula is not None and not numbers:
+        raise GmlError(
+            "NO_NUMERIC_FEATURES",
+            "没有可应用标准化公式的数值列。请保留至少一列数值特征，或将「标准化方法」设为「无」。",
+            field="formula",
+        )
+
+
 def valid_labels(labels):
     return (
         isinstance(labels, (tuple, list))

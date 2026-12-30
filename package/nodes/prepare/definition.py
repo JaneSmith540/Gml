@@ -50,6 +50,12 @@ SPEC = {
             "default": False,
             "help": "开启时替代标准化。第二张表的值可能超出此范围。",
         },
+        "formula": {
+            "kind": "text",
+            "label": "标准化公式",
+            "default": None,
+            "help": "x 是填补后的数值。每列可用 mean、std、min、max、median，支持加减乘除和括号。",
+        },
     },
     "cache": True,
 }

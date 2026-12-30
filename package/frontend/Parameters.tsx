@@ -119,21 +119,23 @@ function Parameter({ id, dataset, field, value, save, picker, task, define }: Fi
   </div>
 }
 
-// 工作流用两个布尔值表示三种方法。沿用组合已公开的参数名，让内外两处共用同一个下拉框。
+// 标准化公式优先于两个开关。沿用组合已公开的参数名，让内外两处共用同一个下拉框。
 function prepareFields(graph: Workflow, id: string, piece: Piece) {
   const fields = { ...piece.params }
   const useMinmax = Object.values(graph.groups ?? {}).some(group => group.interface?.params?.[id + '.minmax'])
   delete fields[useMinmax ? 'standardize' : 'minmax']
   fields[useMinmax ? 'minmax' : 'standardize'] = {
     kind: 'choice', label: '标准化方法', default: 'zscore',
-    options: ['zscore', 'minmax', 'none'],
-    optionLabels: { zscore: 'Z-score', minmax: 'Min-Max（0 至 1）', none: '无' },
+    options: ['zscore', 'minmax', 'none', 'custom'],
+    optionLabels: { zscore: 'Z-score', minmax: 'Min-Max（0 至 1）', none: '无', custom: '自定义' },
     help: 'Z-score 按均值和标准差转换。Min-Max 将第一张表的数值缩放到 0 至 1，第二张表的值可能超出这个范围。选「无」保留填补后的数值。',
   }
+  if (graph.nodes[id].params?.formula == null) delete fields.formula
   return fields
 }
 
 function scalingMethod(params: Block['params']) {
+  if (params?.formula != null) return 'custom'
   // 与执行器一致，两项都开启时优先使用 Min-Max。
   if (params?.minmax === true) return 'minmax'
   return params?.standardize === false ? 'none' : 'zscore'
@@ -188,7 +190,12 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
   }
   function save(name: string, value: unknown) {
     if (isScaling(name)) {
-      change({ params: { ...block.params, standardize: value === 'zscore', minmax: value === 'minmax' } })
+      const params: Record<string, unknown> = {
+        ...block.params, standardize: value === 'zscore', minmax: value === 'minmax',
+      }
+      if (value === 'custom') params.formula = '(x - mean) / std'
+      else delete params.formula
+      change({ params })
       return
     }
     const params = train && (name === 'task' || name === 'modalities')
@@ -295,6 +302,10 @@ export function Parameters({ id, graph, workspace, busy, piece, change, select, 
       value={value} task={task} define={define}
       picker={mode === 'pairs' && columns ? { mode, source: columns } : undefined}
       save={value => save(name, value)} />
+    if (block.type === 'table.Prepare@1' && name === 'formula') return <div key={key} className="scaling-formula">
+      {control}
+      <small>{field.help}</small>
+    </div>
     if (!published && train && name === 'algorithm') return <div key={key}>
       {control}
       {warning && <small role="alert">{warning}

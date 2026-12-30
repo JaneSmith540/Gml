@@ -213,6 +213,7 @@ def _fit(frame, names, target, settings):
     for key in names:
         group = numbers if frame[key].dtype.is_numeric() else categories
         group.append(key)
+    checks.check_formula_columns(settings["formula"], numbers)
     scaler = encoder = None
     with checks.transforming("data"):
         if numbers:
@@ -224,7 +225,11 @@ def _fit(frame, names, target, settings):
                     keep_empty_features=True,
                 )
             ]
-            if settings["minmax"]:
+            if settings["formula"] is not None:
+                from .scaling import FormulaScaler
+
+                steps.append(FormulaScaler(settings["formula"]))
+            elif settings["minmax"]:
                 steps.append(MinMaxScaler())
             elif settings["standardize"]:
                 steps.append(StandardScaler())
@@ -383,6 +388,7 @@ def prepare(
     categorical="most_frequent",
     standardize=True,
     minmax=False,
+    formula=None,
 ) -> Prepared:
     """只用第一张表拟合。再次接入处理后的特征时，在原有步骤后追加一步。"""
     checks.check_options(numeric, categorical, standardize, minmax)
@@ -396,6 +402,7 @@ def prepare(
         categorical=categorical,
         standardize=standardize,
         minmax=minmax,
+        formula=formula,
     )
     step = _fit(frame, names, target, settings)
     steps = previous.steps + (step,) if previous else (step,)

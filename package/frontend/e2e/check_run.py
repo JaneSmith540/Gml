@@ -91,6 +91,21 @@ class RunTests(ServiceCase):
         expect(page.get_by_role("alert")).to_be_visible()
         expect(self.result).not_to_be_visible()
 
+    def test_correct_scaling_formula_and_train(self):
+        page = self.page
+        self.node("prep").click()
+        page.get_by_label("标准化方法", exact=True).select_option("custom")
+        formula = page.get_by_label("标准化公式", exact=True)
+        formula.fill("x / 0")
+        formula.blur()
+        self.click("运行至此")
+        expect(page.get_by_role("alert")).to_contain_text("除零", timeout=60_000)
+        formula.fill("2 * (x - min) / (max - min) - 1")
+        formula.blur()
+        self.node("report").click()
+        self.click("运行至此")
+        expect(self.result.get_by_text("准确率", exact=True)).to_be_visible(timeout=60_000)
+
     def test_sklearn(self):
         self.click("运行至此")
         expect(self.result).to_contain_text("1–25 / 150 行", timeout=60_000)

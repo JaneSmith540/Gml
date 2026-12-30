@@ -67,7 +67,9 @@ class WorkflowTests(CanvasCase):
         page = self.page
         self.node("prep").click()
         method = page.get_by_role("combobox", name="标准化方法", exact=True)
-        expect(method.locator("option")).to_have_text(["Z-score", "Min-Max（0 至 1）", "无"])
+        expect(method.locator("option")).to_have_text(
+            ["Z-score", "Min-Max（0 至 1）", "无", "自定义"]
+        )
         expect(method).to_have_value("zscore")
         expect(page.get_by_role("checkbox", name="标准化数值")).to_have_count(0)
         expect(page.get_by_role("checkbox", name="缩放数值到 0 至 1")).to_have_count(0)
@@ -82,6 +84,21 @@ class WorkflowTests(CanvasCase):
         self.node("prep").click()
         expect(method).to_have_value("minmax")
 
+        method.select_option("custom")
+        formula = page.get_by_label("标准化公式", exact=True)
+        expect(formula).to_have_value("(x - mean) / std")
+        formula.fill("(x - min) / (max - min)")
+        formula.blur()
+        self.click("JSON")
+        graph = decode(self.draft.input_value())
+        self.assertEqual(
+            graph["nodes"]["prep"]["params"]["formula"], "(x - min) / (max - min)"
+        )
+        self.click("应用到画布")
+        self.node("prep").click()
+        expect(method).to_have_value("custom")
+        expect(formula).to_have_value("(x - min) / (max - min)")
+
         for choice, standardize, minmax in (
             ("none", False, False),
             ("zscore", True, False),
@@ -89,6 +106,7 @@ class WorkflowTests(CanvasCase):
         ):
             with self.subTest(choice=choice):
                 method.select_option(choice)
+                expect(formula).to_have_count(0)
                 self.click("JSON")
                 params = decode(self.draft.input_value())["nodes"]["prep"]["params"]
                 self.assertEqual(
