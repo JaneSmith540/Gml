@@ -118,6 +118,8 @@ class _Handler(BaseHTTPRequestHandler):
                 "/api/columns",
                 "/api/column-hints",
                 "/api/page",
+                "/api/object-preview",
+                "/api/column-stats",
                 "/api/save",
                 "/api/download",
                 "/api/bundle",

@@ -13,6 +13,8 @@ def check_request(action, request):
         "column-hints": {"graph", "workspace", "target"},
         "columns": {"graph", "workspace", "target"},
         "page": {"runId", "offset", "workspace", "target", "fold"},
+        "object-preview": {"workspace", "kind", "id"},
+        "column-stats": {"workspace", "runId", "target", "table", "fold", "columns"},
         "save": {"runId", "workspace", "target", "kind", "table", "fold"},
         "download": {"runId", "workspace", "target", "table", "fold"},
         "objects": {"workspace"},

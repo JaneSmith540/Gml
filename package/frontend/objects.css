@@ -1,5 +1,12 @@
 .toolbar button[aria-pressed=true] { color: var(--accent); background: var(--accent-soft) }
 .object-shelf { width: min(354px, 92%); display: flex; flex-direction: column; overflow: hidden }
+.board:has(.gml-result) .object-shelf { max-height: calc(100% - var(--result-height) - 94px) }
+.board:has(.gml-result.expanded) .object-shelf { visibility: hidden }
+@media (max-height: 760px) {
+  .board:has(.gml-result) .object-shelf { overflow-y: auto }
+  .board:has(.gml-result) .object-shelf footer { display: none }
+  .board:has(.gml-result) .object-shelf .object-list { flex-shrink: 0 }
+}
 .object-shelf .row > svg { color: var(--accent) }
 .object-tabs { display: flex; gap: 4px; background: var(--base); border-radius: 10px; padding: 4px; margin: 12px 14px 0 }
 .object-tabs button { flex: 1; background: transparent; border: none; font-size: 13px; color: var(--muted); padding: 6px 0 }

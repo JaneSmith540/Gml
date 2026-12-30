@@ -67,6 +67,7 @@ type State = { signature: string; result?: RunResult; error?: string }
 export function useRuntime(workspace: Start, graph: Workflow) {
   const [busy, setBusy] = useState(false)
   const [state, setState] = useState<State>()
+  const latest = useRef<State | undefined>(undefined)
   const [objects, setObjects] = useState<ObjectEntry[]>([])
   const [objectError, setObjectError] = useState('')
   const revision = useRef(0)
@@ -125,7 +126,7 @@ export function useRuntime(workspace: Start, graph: Workflow) {
     }
   }
 
-  async function request(action: 'run' | 'run-all' | 'page' | 'reset', payload: object) {
+  async function request(action: 'run' | 'run-all' | 'page' | 'reset' | 'object-preview', payload: object) {
     if (busy) return
     setBusy(true)
     try {
@@ -135,7 +136,9 @@ export function useRuntime(workspace: Start, graph: Workflow) {
         setObjects(result.objects)
         setObjectError('')
       }
-      setState(action === 'reset' ? undefined : { signature, result })
+      const next = action === 'reset' ? undefined : { signature, result }
+      if (!result?.objectId) latest.current = next
+      setState(next)
     } catch (e) {
       setState({ signature, error: (e as Error).message })
     } finally {
@@ -145,6 +148,13 @@ export function useRuntime(workspace: Start, graph: Workflow) {
 
   return {
     enabled: Boolean(token), objects, objectError, refresh, renameObject,
+    inspectObject: (item: ObjectEntry) => request('object-preview', { workspace, kind: item.kind, id: item.id }),
+    inspectPiece: (target: string) => {
+      const last = latest.current
+      if (last?.signature !== signature || !last.result?.targets.includes(target)) return
+      if (last.result.target === target) setState(last)
+      else void request('page', { workspace, runId: last.result.runId, target, offset: 0 })
+    },
     save,
     busy, result: current?.result, error: current?.error,
     close: () => setState(undefined),

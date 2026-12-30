@@ -7,6 +7,7 @@ import './objects.css'
 
 type Props = {
   objects: ObjectEntry[]
+  inspect: (item: ObjectEntry) => void
   busy: boolean
   enabled: boolean
   error?: string
@@ -19,7 +20,7 @@ function summary(entry: ObjectEntry) {
   return entry.kind === 'model' ? entry.algorithm : entry.rows + ' 行 × ' + entry.columns + ' 列'
 }
 
-export function ObjectShelf({ objects, busy, enabled, error, rename, add, close }: Props) {
+export function ObjectShelf({ objects, inspect, busy, enabled, error, rename, add, close }: Props) {
   const [kind, choose] = useState<ObjectEntry['kind']>('data')
   const [query, search] = useState('')
   const [selected, select] = useState<string>()
@@ -62,7 +63,10 @@ export function ObjectShelf({ objects, busy, enabled, error, rename, add, close 
           event.dataTransfer.setData('application/gml-piece', type)
           event.dataTransfer.effectAllowed = 'copy'
         }}
-        onClick={() => select(id)} onDoubleClick={() => family ? begin(id) : add(type)}
+        onClick={() => {
+          select(id)
+          if (!family && !busy) inspect(item)
+        }} onDoubleClick={() => family ? begin(id) : add(type)}
         onKeyDown={event => {
           if (event.key === 'F2') {
             event.preventDefault()
@@ -120,7 +124,7 @@ export function ObjectShelf({ objects, busy, enabled, error, rename, add, close 
           </div>
         })}
     </div>
-    <footer>拖出版本添加镜像 · 选中后按 F2 改名<br />
+    <footer>单击版本预览 · 拖出添加镜像 · F2 改名<br />
       {projectName ? <>对象保存在项目「{projectName}」中。</> : '重启内核会保留对象，停止工作台服务会清空。'}
     </footer>
   </aside>

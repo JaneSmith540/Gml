@@ -8,6 +8,46 @@ from check_run import ServiceCase
 
 
 class ObjectShelfTests(ServiceCase):
+    def test_inspect_objects_and_return_to_run_without_execution(self):
+        page = self.page
+        calls = []
+        page.on("request", lambda request: calls.append(request.url.split("/")[-1]))
+        self.node("fit").click()
+        choose(page, "RandomForestClassifier")
+        self.run_and_close()
+        self.node("fit").click()
+        expect(self.result.get_by_text("模型概览", exact=True)).to_be_visible()
+        self.click("训练参数")
+        self.result.get_by_placeholder("搜索参数").fill("n_estimators")
+        expect(self.result.locator("tbody tr")).to_have_count(1)
+        self.click("特征")
+        expect(self.result.locator(".feature-weight")).to_have_count(4)
+        self.click("评估结果")
+        expect(self.result).to_contain_text("准确率")
+        self.click("对象栏")
+        self.click("数据切片二 · v1")
+        expect(self.result).to_contain_text("1–25 / 30 行")
+        self.click("下一页")
+        expect(self.result).to_contain_text("26–30 / 30 行")
+        self.click("列统计")
+        self.result.get_by_label("搜索列名").fill("width")
+        expect(self.result.locator(".histogram")).to_have_count(2)
+        self.click("最大化结果")
+        expect(self.result.get_by_role("table", name="列统计")).to_be_visible()
+        self.click("还原结果")
+        self.click("模型对象")
+        self.click("随机森林分类 · v1")
+        expect(self.result).to_contain_text("随机森林分类 · v1")
+        self.click("评估结果")
+        expect(self.result).to_contain_text("准确率")
+        self.click("关闭对象栏")
+        self.node("prep").click()
+        self.click("处理前后")
+        expect(self.result.locator(".before-value").first).to_be_visible()
+        self.assertEqual(calls.count("run-all"), 1)
+        self.assertNotIn("run", calls)
+        self.assertEqual(calls.count("object-preview"), 2)
+
     def run_and_close(self):
         self.click("全部运行")
         expect(self.result).to_be_visible(timeout=60_000)

@@ -6,10 +6,67 @@ import unittest
 
 import polars as pl
 
-from .table_preview import preview
+from .table_preview import column_stats, preview
 
 
 class TablePreviewTests(unittest.TestCase):
+    def test_large_table_stats_keep_only_requested_rows_and_columns(self):
+        frame = pl.DataFrame(
+            {
+                "编号": range(100000),
+                "价格": [1.0] * 99997 + [5.0, None, float("nan")],
+                "城市": ["甲"] * 99999 + ["乙"],
+            }
+        )
+        first = preview(frame)
+        self.assertEqual(len(first["rows"]), 25)
+        self.assertEqual(
+            [i["position"] for i in first["missing"]["items"]], [99999, 100000]
+        )
+        self.assertEqual(preview(frame, 99975)["rows"][-1][0], 99999)
+        price, city = column_stats(frame, ["价格", "城市"])
+        self.assertEqual((price["unique"], price["missing"]), (2, 2))
+        self.assertEqual(sum(price["bins"]), 99998)
+        self.assertEqual(city["top"], [["甲", 99999], ["乙", 1]])
+        json.dumps([first, price, city], allow_nan=False)
+
+    def test_missing_cells_are_paged_by_column_across_the_whole_table(self):
+        frame = pl.DataFrame(
+            {
+                "数学": [
+                    None if i == 983 else float("nan") if i == 997 else 80.0
+                    for i in range(1, 1001)
+                ],
+                "备注": ["nan"] * 982 + [None] + [""] * 17,
+                "上限": [float("inf")] * 1000,
+            }
+        )
+        page = preview(frame, limit=2)
+        self.assertEqual(page["stats"][-1]["value"], 3)
+        self.assertEqual([p["nulls"] for p in page["profiles"]], [2, 1, 0])
+        self.assertEqual(page["missing"]["total"], 3)
+        self.assertEqual(
+            page["missing"]["items"],
+            [
+                {"column": "数学", "position": 983, "kind": "空值"},
+                {"column": "数学", "position": 997, "kind": "NaN"},
+            ],
+        )
+        self.assertEqual(
+            preview(frame, 2, 2)["missing"]["items"],
+            [{"column": "备注", "position": 983, "kind": "空值"}],
+        )
+        self.assertEqual(preview(frame, 975)["missing"]["items"], [])
+        self.assertNotIn("missing", preview(frame.head(25)))
+
+    def test_more_missing_cells_than_rows(self):
+        frame = pl.DataFrame({"*": [None] * 16, "列": [None] * 16})
+        page = preview(frame, 25)
+        self.assertEqual(page["total"], 16)
+        self.assertEqual(page["missing"]["total"], 32)
+        self.assertEqual(len(page["missing"]["items"]), 7)
+        self.assertEqual(page["missing"]["items"][0]["position"], 10)
+
     def test_page_preserves_order_and_whole_table_counts(self):
         frame = pl.DataFrame({"编号": ["01", "02", "03"], "分数": [None, 4, 7]})
         page = preview(frame, 1, 1)

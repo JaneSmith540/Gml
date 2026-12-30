@@ -191,6 +191,7 @@ class ObjectStore:
         self._path = Path(directory) / "objects.sqlite"
         self._known = WeakValueDictionary()
         self._cache = WeakValueDictionary()
+        self._evaluations = WeakKeyDictionary()
         self._fold_ids = WeakKeyDictionary()
         self._folds = WeakValueDictionary()
         with objects.storage():
@@ -228,8 +229,9 @@ class ObjectStore:
 
     def _load(self, kind, payload):
         if kind == "model":
-            value, _params = pickle.loads(payload)
+            value, params = pickle.loads(payload)
             artifacts.require_loaded(isinstance(value, Fitted), "模型")
+            self._evaluations[value] = params.get("_evaluations", [])
             return value
         state, fold = pickle.loads(payload)
         result = _restore(state)
@@ -243,7 +245,10 @@ class ObjectStore:
             result.fold_source = source
         return result
 
-    def record(self, graph, values):
+    def evaluations(self, value):
+        return self._evaluations.get(value, []) if isinstance(value, Fitted) else []
+
+    def record(self, graph, values, evaluations=None):
         """只在成功运行后登记新对象。列名查询算出的缓存可在首次正式运行时登记。"""
         pending = {}
         with self._open() as db, artifacts.saving():
@@ -268,6 +273,9 @@ class ObjectStore:
                 if kind == "model" and (definition := values[source].definition):
                     # 记录本次训练使用的配置，断开连线后才生效的设置留在工作流中。
                     params = {**params, **definition.to_params()}
+                if kind == "model" and evaluations and source in evaluations:
+                    # 仅保留该版本生成时已有的整体指标，不保存预测表和训练上下文。
+                    params = {**params, "_evaluations": evaluations[source]}
                 fields = (uuid4().hex, family, kind, version, json.dumps(info))
                 payload = self._dump(value, params)
                 if self._signing_key is not None:
