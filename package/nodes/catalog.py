@@ -34,6 +34,8 @@ from .profile import definition as profile
 from .profile.execute import profile_table
 from .select import definition as select
 from .select.execute import select_columns
+from .similarity import definition as similarity
+from .similarity.execute import text_similarity
 from .split import definition as split
 from .split.execute import split_table
 from .stack import definition as stack
@@ -52,6 +54,7 @@ def _builtins(directory=None, output_directory=None):
             (profile, profile_table),
             (formula, expression),
             (select, select_columns),
+            (similarity, text_similarity),
             (extract, extract_features),
             (prepare, prepare_table),
             (split, split_table),

@@ -8,12 +8,13 @@ import polars as pl
 
 from package.nodes.file.execute import image_columns
 from package.nodes.select.execute import select_columns
+from package.nodes.similarity import definition as similarity
 from package.shared._error.files import open_table
 from package.shared._error.node import require_target
 from package.shared._error.prepare import valid_labels
 from package.shared._error.split import split_columns
 from package.shared.protocol.workflow import check_graph_size, ref_id, validate_graph
-from package.shared.rows import DataSlice
+from package.shared.rows import DataSlice, changed_columns
 
 
 @lru_cache(maxsize=6)
@@ -78,6 +79,7 @@ def infer_columns(graph, target, directory):
             "table.Split@1",
             "table.FirstRows@1",
             "table.SelectColumns@1",
+            similarity.TYPE,
         ):
             return None
         parent = node.get("inputs", {}).get("data")
@@ -92,6 +94,13 @@ def infer_columns(graph, target, directory):
             return data
         if kind == "table.SelectColumns@1":
             return select_columns(data, columns=params.get("columns"))
+        if kind == similarity.TYPE:
+            if any(name in data for name in similarity.OUTPUT_COLUMNS):
+                return None
+            extra = [
+                pl.Series(name, dtype=pl.Null) for name in similarity.OUTPUT_COLUMNS
+            ]
+            return changed_columns(data, data.hstack(extra))
         label = params.get("target", "")
         if kind == "table.Split@1" and output in ("first", "second"):
             names = split_columns(data, label, params.get("exclude", ""))

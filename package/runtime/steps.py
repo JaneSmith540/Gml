@@ -15,6 +15,7 @@ from package.nodes.predict.execute import predict_table as predict_table
 from package.nodes.prepare.execute import prepare_table as prepare_table
 from package.nodes.profile.execute import profile_table as profile_table
 from package.nodes.select.execute import select_columns as select_columns
+from package.nodes.similarity.execute import text_similarity as text_similarity
 from package.nodes.split.execute import split_table as split_table
 from package.nodes.stack.execute import stack_tables as stack_tables
 from package.nodes.train.execute import fit_table as fit_table
@@ -85,6 +86,7 @@ NAMES = {
     "table.Profile@1": "profile_table",
     "table.Expression@1": "expression",
     "table.SelectColumns@1": "select_columns",
+    "table.TextSimilarity@1": "text_similarity",
     "table.Split@1": "split_table",
     "table.ExtractFeatures@1": "extract_features",
     "table.Prepare@1": "prepare_table",

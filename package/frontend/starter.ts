@@ -57,6 +57,9 @@ export function caption(block: Block, piece: Piece) {
     case 'table.Split@1': return value('method') === 'holdout'
       ? '切片二占 ' + Number((Number(value('test_size')) * 100).toFixed(3)) + '%'
       : choice('method') + ' · 第 ' + value('fold') + ' / ' + value('folds') + ' 折'
+    case 'table.TextSimilarity@1': return value('left_column') && value('right_column')
+      ? value('left_column') + ' ↔ ' + value('right_column') + ' · 匹配阈值 ' + value('threshold')
+      : '请选择两列文本'
     case 'table.ExtractFeatures@1': return [value('image_column'), value('text_column')].filter(Boolean).join(' + ') || '请选择图片列或文本列'
     case 'table.Prepare@1': return '数字填补 · ' + choice('numeric')
     case 'model.Define@1': return piece.label + ' · ' + value('algorithm')

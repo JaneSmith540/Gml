@@ -78,6 +78,9 @@ class TaskCatalogTests(unittest.TestCase):
         self.assertEqual(tasks["multimodal", "extraction"]["piece"], "提取特征")
         self.assertEqual(search_catalog()["taskPieces"]["extraction"], "提取特征")
         self.assertNotIn("extraction", task_field(training=True)["options"])
+        self.assertEqual(tasks["multimodal", "text_similarity"]["piece"], "文本相似度")
+        self.assertNotIn("piece", tasks["multimodal", "matching"])
+        self.assertNotIn("text_similarity", task_field(training=True)["options"])
         self.assertNotIn(("multimodal", "regression"), tasks)
         self.assertNotIn(("tabular", "classification"), tasks)
         self.assertEqual(
