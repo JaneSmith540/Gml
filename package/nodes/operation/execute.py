@@ -7,6 +7,7 @@ from package.shared._error.node import importing_sklearn
 from package.shared._error.parameters import check_integer
 from package.shared.rows import changed_columns
 
+from .composition import compose
 from .estimators import construct
 from .features import features
 from .registry import OPERATIONS
@@ -149,6 +150,8 @@ def sklearn_operation(data, *, method="KMeans", target="", exclude="", kwargs=No
             return transform(data, target, names, method, params)
         x = data.select(names).to_numpy().astype(float)
         checks.input_table(np.isfinite(x).all(), "请先填补空值并移除无穷值。")
+        if spec["task"] == "composition":
+            return compose(data, target, names, method, params, x)
         if spec["task"] in {"reduction", "selection"}:
             return features(data, target, names, method, spec, params, x)
         return _analyze(data, target, names, method, spec["task"], params, x)

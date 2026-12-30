@@ -1,11 +1,13 @@
 """逐个运行已登记的算法，检查输入边界、输出含义和行号。"""
 
+from functools import wraps
 from importlib.util import find_spec
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
 import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
 
 import polars as pl
 
@@ -18,6 +20,7 @@ from package.shared._error import GmlError
 from package.shared.rows import take_rows
 
 from .definition import TYPE
+from .estimators import _classes
 from .registry import OPERATIONS, TASKS
 
 
@@ -64,13 +67,32 @@ class OperationTests(unittest.TestCase):
         Image.new("RGB", (24, 16), (255, 128, 0)).save(contents, format="PNG")
         return pl.DataFrame({"图片": [contents.getvalue()] * 2, "target": [0, 1]})
 
+    def _run_declared_class(self, execute, data, method):
+        # 记录实际构造的实例。保留原签名和所有 sklearn 调用，避免只验证菜单和表形状。
+        from sklearn.utils.validation import check_is_fitted
+
+        estimator = _classes()[method]
+        instances = []
+
+        @wraps(estimator)
+        def record(**params):
+            instance = estimator(**params)
+            instances.append(instance)
+            return instance
+
+        with patch.dict(_classes(), {method: record}):
+            result = execute(data, method=method)
+        self.assertEqual(len(instances), 1)
+        check_is_fitted(instances[0])
+        return result
+
     def test_declared_methods_run_on_real_data(self):
         spec, execute = bind(TYPE)
         self.assertIs(ml.sklearn_operation, execute)
         self.assertEqual(ml.NAMES[TYPE], "sklearn_operation")
         self.assertEqual(set(TASKS), {op["task"] for op in OPERATIONS.values()})
         self.assertEqual(spec["params"]["method"]["options"], list(OPERATIONS))
-        for method, op in OPERATIONS.items():
+        for method in OPERATIONS:
             with self.subTest(method=method):
                 data = self.data
                 if method in {"Isomap", "SpectralEmbedding"}:
@@ -95,7 +117,7 @@ class OperationTests(unittest.TestCase):
                     )
                 if method == "PatchExtractor":
                     data = self._images()
-                result = execute(data, method=method)
+                result = self._run_declared_class(execute, data, method)
                 self.assertIsInstance(result, pl.DataFrame)
                 self.assertTrue(result.height and result.width)
 
@@ -125,6 +147,55 @@ class OperationTests(unittest.TestCase):
             with ZipFile(Path(folder) / output["file"]) as archive:
                 self.assertIn("package/nodes/operation/registry.py", archive.namelist())
                 self.assertIn(b"scikit-learn", archive.read("requirements.txt"))
+
+    def test_composition_respects_column_names(self):
+        params = {
+            "transformers": [
+                {"method": "StandardScaler", "columns": ["b"]},
+                {
+                    "method": "MinMaxScaler",
+                    "columns": ["a"],
+                    "kwargs": {"feature_range": [1, 2]},
+                },
+            ]
+        }
+        output = ml.sklearn_operation(
+            self.data, method="ColumnTransformer", kwargs=params
+        )
+        self.assertEqual(output.columns, ["step1__b", "step2__a", "target"])
+        self.assertAlmostEqual(output["step1__b"].mean(), 0)
+        self.assertAlmostEqual(output["step2__a"].min(), 1)
+        params["transformers"][0]["columns"] = ["target"]
+        with self.assertRaisesRegex(GmlError, "不能包含目标列"):
+            ml.sklearn_operation(self.data, method="ColumnTransformer", kwargs=params)
+        for config in (
+            {"steps": ["StandardScaler", "sklearn.decomposition.PCA"]},
+            {"steps": [{"method": "StandardScaler", "kwargs": {"memory": "cache"}}]},
+            {"memory": "cache"},
+        ):
+            with self.subTest(config=config), self.assertRaises(GmlError):
+                ml.sklearn_operation(self.data, method="Pipeline", kwargs=config)
+
+    def test_search_and_limits(self):
+        search = ml.sklearn_operation(
+            self.data,
+            method="GridSearchCV",
+            kwargs={
+                "estimator": "Ridge",
+                "param_grid": {"alpha": [0.5, 10]},
+            },
+        )
+        self.assertEqual(search["排名"].to_list(), [1, 2])
+        self.assertIn("alpha", search["参数"][0])
+        self.assertGreater(search["平均分"][0], search["平均分"][1])
+        for config in (
+            {"param_grid": {"C": list(range(257))}},
+            {"param_grid": {"n_jobs": [-1]}},
+            {"pre_dispatch": "2*n_jobs"},
+            {"estimator": "os.system"},
+        ):
+            with self.subTest(config=config), self.assertRaises(GmlError):
+                ml.sklearn_operation(self.data, method="GridSearchCV", kwargs=config)
 
     def test_image_rows_and_text_boundaries(self):
         result = ml.sklearn_operation(self._images(), method="PatchExtractor")
