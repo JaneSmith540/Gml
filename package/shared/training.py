@@ -124,7 +124,9 @@ def _checked_spec(
     name, task, y, *, requested_task, modalities, provider=None, refit=False
 ):
     # 首次训练核对手选任务。重训时各折可能缺少某类，按该折实际类别检查模型能力。
-    target_task = checks.check_classes(y, task, None if refit else requested_task)
+    target_task = checks.check_classes(
+        y, task, None if refit else requested_task, name=name
+    )
     spec = models_for(modalities).get(name)
     checks.check_algorithm(name, spec, task, target_task, provider=provider)
     # 一个模型可用于多种任务，只在本次训练中切换执行方式。

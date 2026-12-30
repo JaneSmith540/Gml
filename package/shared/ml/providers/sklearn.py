@@ -12,6 +12,13 @@ from .sklearn_fields import parameter_fields
 
 LINEAR_ITERATIONS = 1000
 
+# 单目标最多提取一个典型成分。保序回归在训练范围外使用最近端点的值。
+_DEFAULTS = {
+    "CCA": {"n_components": 1},
+    "PLSCanonical": {"n_components": 1},
+    "IsotonicRegression": {"out_of_bounds": "clip"},
+}
+
 
 @dataclass
 class _QuantileRegressors:
@@ -39,10 +46,15 @@ class SklearnExecution:
 
     def fields(self, spec):
         fields = parameter_fields(spec.cls)
-        return {key: value for key, value in fields.items() if key in spec.parameters}
+        defaults = _DEFAULTS.get(spec.cls.__name__, {})
+        return {
+            key: {**value, "default": defaults.get(key, value["default"])}
+            for key, value in fields.items()
+            if key in spec.parameters
+        }
 
     def create(self, spec, *, algorithm, seed, max_depth, kwargs):
-        options = {}
+        options = _DEFAULTS.get(spec.cls.__name__, {}).copy()
         if "random_state" in spec.parameters:
             options["random_state"] = seed
         if "max_depth" in spec.parameters:
@@ -72,7 +84,11 @@ class SklearnExecution:
         checks.check_features("sklearn", model, features)
         checks.check_target_range(model, y)
         checks.check_dimensions(model, x, y)
-        return model.fit(features, y.to_numpy())
+        targets = y.to_numpy()
+        if type(model).__name__ == "RadiusNeighborsRegressor":
+            # sklearn 用目标列的类型预留 NaN，整数列也要转换为浮点数。
+            targets = targets.astype(float, copy=False)
+        return model.fit(features, targets)
 
     def refit(self, model, x, y):
         with importing_sklearn():
@@ -151,12 +167,6 @@ _SKIP = {
     "ClassifierChain",
     "RegressorChain",
     "SelfTrainingClassifier",  # 需要基模型
-    "LabelPropagation",
-    "LabelSpreading",  # 将 -1 视为未标注样本
-    "CCA",
-    "PLSCanonical",  # 默认成分数超过单目标允许的上限
-    "RadiusNeighborsClassifier",
-    "RadiusNeighborsRegressor",  # 邻域可能为空
     "PassiveAggressiveClassifier",
     "PassiveAggressiveRegressor",  # 1.8 已弃用
 }
@@ -169,6 +179,8 @@ _GROUPS = {
     "dummy": "基准模型",
     "ensemble": "集成学习",
     "gaussian_process": "高斯过程",
+    "isotonic": "保序回归",
+    "semi_supervised": "半监督学习",
     "kernel_ridge": "核方法",
     "linear_model": "线性模型",
     "naive_bayes": "朴素贝叶斯",
@@ -186,6 +198,8 @@ _NAMES = {
     "BayesianRidge": ("贝叶斯岭回归", []),
     "BernoulliNB": ("伯努利朴素贝叶斯", ["bnb"]),
     "Calibrated": ("概率校准", []),
+    "CCA": ("典型相关分析", []),
+    "CategoricalNB": ("类别朴素贝叶斯", ["分类朴素贝叶斯"]),
     "ComplementNB": ("补集朴素贝叶斯", ["cnb"]),
     "DecisionTree": ("决策树", ["dt"]),
     "Dummy": ("基准", []),
@@ -198,8 +212,11 @@ _NAMES = {
     "GradientBoosting": ("梯度提升树", ["gbdt", "gbm"]),
     "HistGradientBoosting": ("直方图梯度提升树", ["gbdt", "hgb"]),
     "Huber": ("胡贝尔", []),
+    "IsotonicRegression": ("保序回归", ["单调回归"]),
     "KernelRidge": ("核岭回归", ["krr"]),
     "KNeighbors": ("K 近邻", ["knn", "k最近邻"]),
+    "LabelPropagation": ("标签传播", []),
+    "LabelSpreading": ("标签扩散", []),
     "Lars": ("最小角回归", []),
     "Lasso": ("套索回归", []),
     "LassoLars": ("最小角套索回归", []),
@@ -216,10 +233,12 @@ _NAMES = {
     "NuSVR": ("ν 支持向量回归", ["svm"]),
     "OrthogonalMatchingPursuit": ("正交匹配追踪", ["omp"]),
     "Perceptron": ("感知机", []),
+    "PLSCanonical": ("典型偏最小二乘回归", ["pls"]),
     "PLSRegression": ("偏最小二乘回归", ["pls"]),
     "Poisson": ("泊松", []),
     "QuadraticDiscriminantAnalysis": ("二次判别分析", ["qda"]),
     "Quantile": ("分位数", []),
+    "RadiusNeighbors": ("半径近邻", ["半径邻居"]),
     "RandomForest": ("随机森林", ["rf"]),
     "RANSAC": ("随机采样一致性", []),
     "Ridge": ("岭回归", []),
@@ -262,7 +281,7 @@ def estimators() -> dict[str, ModelSpec]:
         tags = get_tags(cls())
         # 特征或目标有取值限制时，必须已有对应的运行检查。
         if (
-            tags.input_tags.two_d_array
+            (tags.input_tags.two_d_array or name == "IsotonicRegression")
             and tags.target_tags.single_output
             and (
                 not tags.input_tags.positive_only or name in checks.FEATURE_REQUIREMENTS
@@ -300,7 +319,9 @@ def estimators() -> dict[str, ModelSpec]:
                 aliases=tuple(aliases),
                 group=_GROUPS.get(cls.__module__.split(".")[1], "其他"),
                 provider="sklearn",
-                learning_mode="supervised",
+                learning_mode="semi_supervised"
+                if name in checks.SEMI_SUPERVISED
+                else "supervised",
                 modalities=("tabular",),
                 tasks=tasks,
                 requirement=checks.FEATURE_REQUIREMENTS.get(name)

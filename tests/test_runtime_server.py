@@ -7,9 +7,26 @@ import re
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
+from unittest.mock import Mock
 from urllib.parse import quote
 
 from package.runtime.server import create_server
+from package.shared._error.http import responding
+
+
+class ResponseTests(unittest.TestCase):
+    def test_closed_browser_does_not_trigger_a_second_response(self):
+        send = Mock()
+        with responding(send):
+            raise ConnectionAbortedError()
+        send.assert_not_called()
+
+        # 客户端断开和本机文件读写失败需要分别处理。
+        with responding(send):
+            raise OSError()
+        status, response = send.call_args.args
+        self.assertEqual(status, 500)
+        self.assertEqual(response["error"]["code"], "IO_FAILED")
 
 
 class ServerCase(unittest.TestCase):

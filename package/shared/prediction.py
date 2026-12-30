@@ -3,6 +3,7 @@
 import polars as pl
 
 from ._error import prediction as checks
+from ._error.train import labeled_rows
 from .ml.tasks import (
     MULTI_TARGET_TASKS,
     actual_label_column,
@@ -97,5 +98,8 @@ def validation_rows(model) -> pl.DataFrame:
     result = predict_rows(other, model)
     if target in other.columns:
         result.insert_column(1, other[target].alias("实际值"))
+        labeled = labeled_rows(type(model.model).__name__, other[target])
+        if labeled is not None:
+            result = result.filter(labeled)
     result.task = model.task
     return result

@@ -80,7 +80,7 @@ def responding(send):
             "KERNEL_TIMEOUT": 504,
         }
         send(status.get(exc.code, 400), {"error": exc.to_dict()})
-    except (BrokenPipeError, ConnectionResetError):
+    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
         return
     except OSError:
         send(

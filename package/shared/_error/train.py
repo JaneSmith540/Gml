@@ -26,11 +26,25 @@ FEATURE_REQUIREMENTS = dict.fromkeys(
     ("MultinomialNB", "ComplementNB"),
     "处理后的特征必须非负。「标准化数值」可能产生负数。",
 )
+FEATURE_REQUIREMENTS["CategoricalNB"] = (
+    "处理后的特征必须是非负整数。请在「处理特征」中关闭「标准化数值」。"
+)
+_RADIUS = {"RadiusNeighborsRegressor", "RadiusNeighborsClassifier"}
+_RADIUS_HINT = "每个预测样本的半径范围内都要有训练样本。请调大半径 radius。"
+_CANONICAL = {"CCA", "PLSCanonical"}
+_CANONICAL_HINT = "成分数 n_components 不能超过训练行数、特征数和目标列数。"
 DIMENSION_REQUIREMENTS = {
+    **dict.fromkeys(_RADIUS, _RADIUS_HINT),
+    **dict.fromkeys(_CANONICAL, _CANONICAL_HINT),
+    "IsotonicRegression": "处理后只能有一列特征。",
     "OrthogonalMatchingPursuit": "用于多目标回归时，处理后至少需要两列特征。",
     "PLSRegression": "成分数 n_components 不能超过训练行数和处理后的特征数。",
 }
+SEMI_SUPERVISED = {"LabelPropagation", "LabelSpreading"}
 TARGET_REQUIREMENTS = {
+    **dict.fromkeys(
+        SEMI_SUPERVISED, "用数字 -1 表示未标注行。已标注的行至少要有两个类别。"
+    ),
     "GammaRegressor": "目标列中的值必须都大于 0。",
     "PoissonRegressor": "目标列中的值必须非负，且至少有一个正数。",
 }
@@ -146,9 +160,21 @@ def check_labels(prepared, task):
     return prepared.data[prepared.target]
 
 
-def check_classes(y, task, requested_task=None):
+def labeled_rows(name, y):
+    """半监督分类保留未标注行供模型拟合，只在统计类别和验证时排除这些行。"""
+    if name in SEMI_SUPERVISED and y.dtype.is_numeric():
+        return y != -1
+    return None
+
+
+def check_classes(y, task, requested_task=None, *, name=None):
     if task != "classification":
         return task
+    labeled = labeled_rows(name, y)
+    if labeled is not None:
+        y = y.filter(labeled)
+        if y.n_unique() < 2:
+            raise GmlError("ONLY_ONE_CLASS", TARGET_REQUIREMENTS[name], field="target")
     count = y.n_unique()
     if (requested_task == "binary" and count != 2) or (
         requested_task == "multiclass" and count < 3
@@ -172,13 +198,34 @@ def check_classes(y, task, requested_task=None):
 def check_features(provider, model, x):
     # 同一模型可以用不同的名称登记，输入限制取决于模型本身。
     name = type(model).__name__
-    if provider == "sklearn" and name in FEATURE_REQUIREMENTS and x.min() < 0:
+    if provider != "sklearn":
+        return
+    if name in FEATURE_REQUIREMENTS and x.min() < 0:
         raise GmlError(
             "NEGATIVE_FEATURES",
             f"「{name}」{FEATURE_REQUIREMENTS[name]}"
             "请检查原始数据和「处理特征」中的缩放设置。",
             port="data",
         )
+    if name == "CategoricalNB":
+        if (x % 1 != 0).any():
+            raise GmlError(
+                "NON_INTEGER_FEATURES", FEATURE_REQUIREMENTS[name], port="data"
+            )
+        if hasattr(model, "n_categories_") and (x >= model.n_categories_).any():
+            raise GmlError(
+                "UNKNOWN_CATEGORY",
+                "类别编号超出训练范围。请核对编码或在训练时设置 min_categories。",
+                port="data",
+            )
+    if name in _RADIUS and hasattr(model, "n_samples_fit_"):
+        # 分类器可自行指定离群类别。回归器在空邻域会静默输出 NaN。
+        if getattr(model, "outlier_label", None) is None:
+            neighbors = model.radius_neighbors(x, return_distance=False)
+            if any(len(row) == 0 for row in neighbors):
+                raise GmlError(
+                    "EMPTY_NEIGHBORHOOD", _RADIUS_HINT, field="kwargs.radius"
+                )
 
 
 def check_dimensions(model, x, y):
@@ -194,8 +241,14 @@ def check_dimensions(model, x, y):
             f"「{name}」{DIMENSION_REQUIREMENTS[name]}请保留更多特征或更换算法。",
             port="data",
         )
-    if name == "PLSRegression" and isinstance(model.n_components, int):
+    if name == "IsotonicRegression" and x.width != 1:
+        raise GmlError(
+            "FEATURE_COUNT_MISMATCH", DIMENSION_REQUIREMENTS[name], port="data"
+        )
+    if name in {*_CANONICAL, "PLSRegression"} and isinstance(model.n_components, int):
         limit = min(x.height, x.width)
+        if name in _CANONICAL:
+            limit = min(limit, y.width if isinstance(y, pl.DataFrame) else 1)
         if model.n_components > limit:
             raise GmlError(
                 "TOO_MANY_COMPONENTS",

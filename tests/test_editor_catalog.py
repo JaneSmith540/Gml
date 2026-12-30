@@ -88,7 +88,7 @@ class EditorCatalogTests(unittest.TestCase):
         )
         self.assertEqual(field["optionLabels"]["Ridge"], "岭回归")
         self.assertFalse(models["Ridge"]["maxDepth"])
-        for name in ("MultiTaskLasso", "CategoricalNB", "VotingClassifier"):
+        for name in ("PassiveAggressiveClassifier", "PassiveAggressiveRegressor"):
             self.assertNotIn(name, models)
 
     @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
@@ -102,7 +102,10 @@ class EditorCatalogTests(unittest.TestCase):
         )
         self.assertEqual(field["linearIterations"], 1000)
         for name, spec in estimators().items():
-            defaults = spec.cls().get_params(deep=False)
+            model = spec.execution.create(
+                spec, algorithm=name, seed=42, max_depth=6, kwargs={}
+            )
+            defaults = model.get_params(deep=False)
             fields = models[name]["fields"]
             with self.subTest(model=name):
                 self.assertTrue(fields)

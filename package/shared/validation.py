@@ -1,7 +1,10 @@
 """按已接入的数据选择验证方式，按需生成逐行预测。"""
 
+from dataclasses import replace
+
 import polars as pl
 
+from ._error.train import labeled_rows
 from ._error.validation import building_plan, checking_fold
 from .folds import FoldSource, make_folds
 from .ml.tasks import MULTI_TARGET_TASKS
@@ -27,14 +30,27 @@ def _single_table(model):
     labels = data[model.prepared.target] if model.task == "classification" else None
     previous = getattr(data, "fold_source", None)
     method = previous.plan.method if previous is not None else "kfold"
+    labeled = None
+    if labels is not None and method == "kfold":
+        labeled = labeled_rows(type(model.model).__name__, labels)
+        if labeled is not None:
+            labels = labels.filter(labeled)
     with building_plan():
         plan = make_folds(
-            data.height,
+            len(labels) if labels is not None else data.height,
             method=method,
             folds=model.oof_folds,
             seed=model.seed,
             stratify=labels.to_numpy() if labels is not None else None,
         )
+    if labeled is not None:
+        # 未标注行不作为单独的类别参与分层，折号 0 让每一折都能用它们训练。
+        import numpy as np
+
+        membership = np.zeros(data.height, dtype=plan.membership.dtype)
+        membership[labeled.to_numpy()] = plan.membership
+        membership.setflags(write=False)
+        plan = replace(plan, membership=membership)
     # 全表模型未留出验证行，所有折都必须重新拟合。
     return FoldSource(data, plan, current=0)
 
