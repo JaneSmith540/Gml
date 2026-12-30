@@ -1,0 +1,30 @@
+.overview-bar, .overview-notice { display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  padding: 5px 12px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 12px }
+.overview-bar span { margin-right: auto; color: var(--muted) }
+.overview-bar select { width: auto; font-size: 12px; padding: 3px 6px }
+.overview-bar label { display: flex; align-items: center; gap: 5px; cursor: pointer }
+.overview-bar input[type=checkbox] { width: 15px; height: 15px; flex: none; accent-color: var(--accent); margin: 0; cursor: pointer }
+.overview-bar > label { white-space: nowrap; color: var(--secondary) }
+.gml-result .overview-bar button { color: var(--accent); padding: 4px; font-size: 12px; gap: 4px }
+.overview-bar button svg, .overview-notice svg { width: 15px; height: 15px }
+.overview-notice { color: var(--accent); justify-content: space-between }
+.overview-dialog { color: var(--ink); background: var(--panel); padding: 0; width: min(500px, 94vw);
+  border: 1px solid var(--rim); border-radius: 14px; box-shadow: 0 16px 50px #0007; margin: auto; font-size: 13px }
+.overview-dialog::backdrop { background: #0008 }
+.overview-dialog header, .overview-dialog footer { padding: 12px 18px; display: flex; justify-content: space-between; align-items: center }
+.overview-dialog header { font-size: 15px; font-weight: 600; border-bottom: 1px solid var(--line) }
+.overview-dialog footer { border-top: 1px solid var(--line) }
+.overview-dialog footer button:last-child { color: var(--on-accent); background: var(--accent); padding: 7px 14px; border-radius: 8px }
+.overview-options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(145px, 40%); gap: 16px; padding: 14px 18px }
+.overview-options h3 { font-size: 13px; color: var(--secondary); margin: 0 0 10px }
+.overview-options label { padding: 5px; gap: 8px; line-height: 18px; overflow-wrap: anywhere }
+.overview-options label:hover { background: var(--surface); border-radius: 6px }
+.overview-options section + section { border-left: 1px solid var(--line); padding-left: 14px }
+.overview-options section + section label:last-child { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 10px }
+.overview-options label:has(:checked) { color: var(--ink) }
+.gml-result .overview-options input[type=search] { width: 100% }
+.overview-list { max-height: 226px; overflow: auto; overscroll-behavior: contain }
+@container (max-width: 600px) {
+  .overview-bar { gap: 4px; padding-inline: 6px }
+  .overview-bar select { max-width: 110px }
+}

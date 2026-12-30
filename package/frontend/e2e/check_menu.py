@@ -32,10 +32,10 @@ class MenuTests(ServiceCase):
         expect(self.node("split")).to_have_count(0)
         page.keyboard.press("Control+z")
         expect(page.locator(".piece.active")).to_have_count(2)
-        self.node("profile").click(button="right")
+        self.node("report").click(button="right")
         self.item("创建副本").click()
-        expect(self.node("profile2")).to_have_count(1)
-        expect(page.locator(".piece")).to_have_count(7)
+        expect(self.node("report2")).to_have_count(1)
+        expect(page.locator(".piece")).to_have_count(6)
 
     def test_menu_clipboard_and_blank_canvas(self):
         page = self.page
@@ -65,7 +65,7 @@ class MenuTests(ServiceCase):
     def test_disconnect_from_edge_menu(self):
         page = self.page
         paths = page.locator(".react-flow__edge-interaction")
-        expect(paths).to_have_count(6)
+        expect(paths).to_have_count(5)
         # 水平线的包围框高度为零，沿 SVG 路径定位可点击的中点。
         point = paths.first.evaluate("""path => {
           const mid = path.getPointAtLength(path.getTotalLength() / 2)
@@ -74,9 +74,9 @@ class MenuTests(ServiceCase):
         }""")
         page.mouse.click(point["x"], point["y"], button="right")
         self.item("断开连线").click()
-        expect(paths).to_have_count(5)
+        expect(paths).to_have_count(4)
         page.keyboard.press("Control+z")
-        expect(paths).to_have_count(6)
+        expect(paths).to_have_count(5)
 
     def test_cut_keeps_selection_when_clipboard_denied(self):
         page = self.page

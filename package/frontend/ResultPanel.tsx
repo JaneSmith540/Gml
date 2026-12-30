@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { BrainCircuit, ChartNoAxesColumn, ChevronLeft, ChevronRight, History, Maximize2, Minimize2, Table2, X } from 'lucide-react'
 import { ModelComparison, type Comparison } from './ModelComparison'
 import { ResultActions } from './ResultActions'
-import { ModelPreview, ColumnStats, type ModelInfo } from './ObjectPreview'
+import { ModelPreview, type ModelInfo } from './ObjectPreview'
+import { ColumnStats, defaultOverview } from './ColumnStats'
 import type { Start } from './starter'
 import type { ArtifactKind, SaveChoice } from './runtime'
 import type { Workflow } from './workflow'
@@ -134,6 +135,7 @@ export function ResultPanel({ workspace, name, picker, graph, result, busy, onSa
   const [selected, select] = useState('')
   const [view, setView] = useState<'rows' | 'stats' | 'changes'>('rows')
   const [query, search] = useState('')
+  const [overview, configure] = useState(defaultOverview)
   const [details, showDetails] = useState<boolean>()
   const [focus, locate] = useState<Location>()
   const lastMissingPage = useRef(0)
@@ -141,6 +143,7 @@ export function ResultPanel({ workspace, name, picker, graph, result, busy, onSa
   const table = tables.find(t => t.key === selected) ?? tables[0]
   const indices = table?.columns.flatMap((name, i) => name.toLowerCase().includes(query.trim().toLowerCase()) ? [i] : []) ?? []
   const missing = details ? table?.missing : undefined
+  const profiling = table && !missing && view === 'stats'
   const total = missing?.total ?? table?.total ?? 0
   const count = missing?.items.length ?? table?.rows.length ?? 0
   useEffect(() => {
@@ -149,6 +152,7 @@ export function ResultPanel({ workspace, name, picker, graph, result, busy, onSa
   }, [target])
   useEffect(() => {
     showDetails(false)
+    configure(defaultOverview)
     setView('rows')
     search('')
     locate(undefined)
@@ -209,7 +213,7 @@ export function ResultPanel({ workspace, name, picker, graph, result, busy, onSa
       <Names label="本次执行" names={executed} />
       <Names label="复用结果" names={reused} />
     </div> : <>
-      {(table || result.artifactKind) && <ResultActions key={JSON.stringify([target, table?.key, fold])}
+      {!profiling && (table || result.artifactKind) && <ResultActions key={JSON.stringify([target, table?.key, fold])}
         kind={result.artifactKind} table={table} fold={fold} busy={busy} onSave={onSave} />}
       {table && <div className="result-pages">
         {folds && folds > 1 && <select aria-label="预览折" title="仅切换预览，不修改划分参数"
@@ -227,7 +231,7 @@ export function ResultPanel({ workspace, name, picker, graph, result, busy, onSa
           <button disabled={busy} aria-pressed={!missing && view === 'rows'} onClick={() => {
             setView('rows')
             if (missing) changePage(0, false)
-          }}>数据表</button>
+          }}>{table.key === 'folds' ? table.label : '数据表'}</button>
           <button disabled={busy} aria-pressed={!missing && view === 'stats'} onClick={() => {
             setView('stats')
             if (missing) changePage(0, false)
@@ -260,6 +264,8 @@ export function ResultPanel({ workspace, name, picker, graph, result, busy, onSa
         </>}
       </div>}
       {preview.model ? <ModelPreview key={target} model={preview.model} columns={columns ?? []} stats={stats} /> :
+      profiling ? <ColumnStats key={JSON.stringify([target, table.key, fold])} result={result} table={table}
+        settings={overview} configure={configure} workspace={workspace} indices={indices} busy={busy} onSave={onSave} /> :
       <div className="result-scroll" ref={scroll} key={`${target}.${table?.key}`}>
         {stats.length > 0 && <dl>{stats.map(({ label, value }) =>
           <div key={label}><dt>{table?.key === 'folds' && fold ? '整体' : ''}{label}</dt><dd title={valueText(value)}>
@@ -267,8 +273,7 @@ export function ResultPanel({ workspace, name, picker, graph, result, busy, onSa
           </dd></div>)}</dl>}
         {columns && <Names label="特征列" names={columns} />}
         {missing ? <MissingTable page={missing} busy={busy} locate={jump} /> :
-          table && (!indices.length ? <p>没有匹配的列</p> : view === 'stats' ?
-            <ColumnStats key={query + ':' + fold} result={result} table={table} workspace={workspace} indices={indices} /> :
+          table && (!indices.length ? <p>没有匹配的列</p> :
             <PreviewTable table={table} indices={indices} offset={offset} focus={focus} compare={view === 'changes'} />)}
       </div>}
     </>}

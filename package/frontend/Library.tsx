@@ -40,10 +40,11 @@ export function Library({ catalog, definitions, add, remove, close }: {
   const matches = Object.entries(definitions ?? {}).filter(([, entry]) =>
     ('我的组合 ' + entry.name).toLowerCase().includes(text))
   // 组合拼图只记录画布层级，不注册为内核中的计算步骤。
+  // 旧工作流仍可加载列概览，新画布从结果栏查看和保存。
   const entries = Object.entries({
     group: { label: '组合拼图', category: '画布', description: '双击进入子画布（画中画），添加并封装拼图。' },
     ...catalog,
-  }).filter(([type, piece]) => !mirrorKind(type) &&
+  }).filter(([type, piece]) => !mirrorKind(type) && type !== 'table.Profile@1' &&
     [type, piece.label, piece.category, piece.description,
       ...Object.values(catalog[type]?.params.method?.optionLabels ?? {})].join(' ').toLowerCase().includes(text))
   return <aside className="library" aria-label="拼图库">

@@ -120,6 +120,7 @@ class _Handler(BaseHTTPRequestHandler):
                 "/api/page",
                 "/api/object-preview",
                 "/api/column-stats",
+                "/api/profile-object",
                 "/api/save",
                 "/api/download",
                 "/api/bundle",

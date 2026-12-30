@@ -22,10 +22,12 @@ def unavailable_fold() -> NoReturn:
 
 
 def check_columns(frame, names, limit):
+    available = set(frame.columns)
     if (
         not isinstance(names, list)
         or not 1 <= len(names) <= limit
-        or any(not isinstance(name, str) or name not in frame for name in names)
+        or any(not isinstance(name, str) or name not in available for name in names)
+        or len(set(names)) != len(names)
     ):
         raise GmlError(
             "INVALID_PREVIEW_COLUMNS",

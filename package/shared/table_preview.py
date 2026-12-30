@@ -6,6 +6,8 @@ import polars as pl
 import polars.selectors as cs
 
 from ._error.parameters import check_integer
+from ._error.profile import check_metrics
+from .profile import EXTRA, METRICS, summarize
 
 
 def summary(frame: pl.DataFrame) -> str:
@@ -34,19 +36,24 @@ def _counts(frame):
     return {name: n + nans.get(name, 0) for name, n in nulls.items()}
 
 
-def column_stats(frame, names):
+def column_stats(frame, names, fields=None, distribution=True):
     """只在用户查看列统计时计算当前页的分布，缺失值不计入唯一值。"""
+    if fields is None:
+        fields = list(METRICS)
+    check_metrics(fields, METRICS | EXTRA)
     result = []
     for name in names:
-        column = frame[name].drop_nulls()
+        column, metrics = summarize(frame[name], fields)
         dtype = column.dtype
-        if dtype.is_float():
-            column = column.drop_nans()
-        info = {"name": name, "missing": frame.height - len(column)}
+        info = {
+            "name": name,
+            "missing": metrics["空值数"],
+            "unique": metrics.get("唯一值数"),
+            "metrics": {k: display_value(v) for k, v in metrics.items()},
+        }
         result.append(info)
-        if dtype.is_nested() or dtype == pl.Object:
+        if not distribution or dtype.is_nested() or dtype == pl.Object:
             continue
-        info["unique"] = column.n_unique()
         if not len(column) or dtype == pl.Binary:
             continue
         if dtype.is_numeric():
@@ -55,11 +62,6 @@ def column_stats(frame, names):
             if not len(numeric):
                 continue
             low, high = numeric.min(), numeric.max()
-            info.update(
-                min=display_value(column.min()) if dtype.is_integer() else low,
-                max=display_value(column.max()) if dtype.is_integer() else high,
-                mean=display_value(numeric.mean()),
-            )
             bins = [len(numeric)]
             if low != high:
                 # 按最大绝对值缩放，避免两个有限端点相减溢出。

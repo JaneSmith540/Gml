@@ -12,11 +12,10 @@ export type Start = 'sklearn' | 'local' | 'empty'
 
 export function starter(start: Start): Workflow {
   if (start === 'empty') return { schemaVersion: 1, nodes: {} }
-  const profile = { type: 'table.Profile@1', inputs: { data: 'source' } }
   if (start === 'local') return {
     schemaVersion: 1,
-    nodes: { source: { type: 'dataset.File@1' }, profile },
-    layout: { source: { x: 0, y: 0 }, profile: { x: columnStep, y: 0 } },
+    nodes: { source: { type: 'dataset.File@1' } },
+    layout: { source: { x: 0, y: 0 } },
   }
   return {
     schemaVersion: 1,
@@ -26,12 +25,10 @@ export function starter(start: Start): Workflow {
       prep: { type: 'table.Prepare@1', inputs: { data: 'split.first', other: 'split.second' } },
       fit: { type: 'table.Fit@1', inputs: { data: 'prep.prepared' } },
       report: { type: 'table.Evaluate@1', inputs: { data: 'fit.predictions' } },
-      profile,
     },
     layout: {
       source: { x: 0, y: 0 }, split: { x: columnStep, y: 0 }, prep: { x: 2 * columnStep, y: 0 },
       fit: { x: 3 * columnStep, y: 0 }, report: { x: 4 * columnStep, y: 0 },
-      profile: { x: columnStep, y: rowStep },
     },
   }
 }

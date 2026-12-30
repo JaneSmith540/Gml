@@ -30,7 +30,7 @@ export function ObjectShelf({ objects, inspect, busy, enabled, error, rename, ad
   const categories = kind === 'data' ? ['数据表'] : ['内置模型', '自定义模型']
   const model = kind === 'model'
   function begin(id: string) {
-    if (busy) return
+    // 单击版本会异步读取预览。允许紧接着按 F2，等读取完成再提交改名。
     select(id)
     warn('')
     edit(id)
@@ -50,7 +50,7 @@ export function ObjectShelf({ objects, inspect, busy, enabled, error, rename, ad
         warn('')
       } catch (e) { warn((e as Error).message) }
     }}>
-      <input autoFocus aria-label="对象名称" name="name" defaultValue={name} maxLength={40}
+      <input autoFocus readOnly={busy} aria-label="对象名称" name="name" defaultValue={name} maxLength={40}
         onFocus={event => event.target.select()} />
       <button aria-label="保存名称" disabled={busy}><Check /></button>
       <button aria-label="取消改名" type="button" onClick={() => { edit(undefined); warn('') }}><X /></button>

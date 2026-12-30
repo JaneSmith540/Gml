@@ -68,7 +68,7 @@ class CanvasTests(CanvasCase):
         self.click("撤销")
         expect(added).to_have_count(0)
         self.click("重做")
-        expect(self.page.locator(".react-flow__edge")).to_have_count(6)
+        expect(self.page.locator(".react-flow__edge")).to_have_count(5)
 
     def test_algorithm_search_and_task_change(self):
         page = self.page
@@ -211,7 +211,7 @@ class CanvasTests(CanvasCase):
     def test_round_pieces(self):
         expect(self.node("report")).to_be_in_viewport(ratio=0.9)
         pieces = self.page.locator(".piece .piece-head")
-        expect(pieces).to_have_count(6)
+        expect(pieces).to_have_count(5)
         for head in pieces.all():
             # 训练模型增加了验证数据入口，第三个插口多占一行。
             key = head.evaluate("e => e.closest('.react-flow__node').dataset.id")
@@ -239,14 +239,20 @@ class CanvasTests(CanvasCase):
         page.mouse.up()
         expect(head).to_be_visible()
         self.assertLess(head.bounding_box()["y"], rect["y"] - 20)
+        self.click("添加拼图")
+        self.click("取前几行")
         self.node("split").locator(".source").first.drag_to(
-            self.node("profile").locator(".target")
+            self.node("firstrows").locator(".target")
         )
-        self.node("profile").click()
-        entry = page.get_by_label("数据表", exact=True)
+        self.node("firstrows").click()
+        entry = page.get_by_label("原始表格", exact=True)
+        if not entry.is_visible():
+            page.locator(".incoming > summary").click()
         expect(entry).to_have_value("split.first")
         page.reload()
-        self.node("profile").click()
+        self.node("firstrows").click()
+        if not entry.is_visible():
+            page.locator(".incoming > summary").click()
         expect(entry).to_have_value("split.first")
 
     def test_history_and_start_points(self):

@@ -59,11 +59,12 @@ print(page["tables"][0]["rows"])
 | `run` | `workspace`、`graph`、`target` | 运行到指定拼图或出口，返回 `runId`、执行记录和第一页预览 |
 | `run-all` | `workspace`、`graph` | 一次运行所有分支，返回可查看的 `targets` 和最后一块拼图的预览 |
 | `save` | `workspace`、`runId`、`target`、`kind` | `data` 需要 `table`，可传入 `fold`。模型、预处理器和评估使用结果返回的 `artifactKind`，不传表格和折号 |
-| `download` | `workspace`、`runId`、`target`、`table`、可选的 `fold` | 返回当前表格的 UTF-8 CSV，发送后清理临时文件 |
+| `download` | `workspace`、`runId`、`target`、`table`、可选的 `fold`、`columns` 和 `metrics` | 默认下载整张表。传入 `columns` 时按给定顺序导出列概览，可用 `metrics` 指定指标。发送 UTF-8 CSV 后清理临时文件 |
 | `columns` | `workspace`、`graph`、`target` | 运行到指定表格或特征出口，只返回列名和特征的目标列。保留当前运行的分页结果 |
 | `object-preview` | `workspace`、`kind`、`id` | 按对象类型和版本读取已保存的数据或模型，返回独立的 `runId` 和第一页预览 |
 | `page` | `workspace`、`runId`、`offset`、可选的 `target` 和 `fold` | 读取最近一次运行或当前预览的对象，每页最多 25 行。折号从 1 开始 |
-| `column-stats` | `workspace`、`runId`、`target`、`table`、`columns`、可选的 `fold` | 只统计所选表的指定列，每次 1 至 25 列。数值分布使用最多 10 个等宽区间 |
+| `column-stats` | `workspace`、`runId`、`target`、`table`、`columns`、可选的 `fold`、`metrics` 和 `distribution` | 每次统计 1 至 25 列。`distribution` 默认为 `true`，数值分布最多分为 10 个等宽区间 |
+| `profile-object` | `workspace`、`runId`、`target`、`table`、`columns`、可选的 `fold` 和 `metrics` | 将所选列的概览保存为数据对象，返回版本 `id` 和更新后的 `objects`。保存和下载都可以跨页选列 |
 | `objects` | `workspace` | 返回当前起点的对象目录，不启动计算进程 |
 | `rename-object` | `workspace`、`id`、`name` | 传 `family` 改整组名称，传对象 `id` 改单个版本的名称 |
 | `reset` | 空对象 | 停止进程，清空运行缓存和分页结果，保留对象栏。下次运行时启动进程 |

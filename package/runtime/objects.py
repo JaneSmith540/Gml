@@ -248,6 +248,44 @@ class ObjectStore:
     def evaluations(self, value):
         return self._evaluations.get(value, []) if isinstance(value, Fitted) else []
 
+    def _insert(self, db, series, name, info, value, params):
+        origin = json.dumps(series)
+        db.execute(
+            "INSERT OR IGNORE INTO families VALUES (?, ?, ?)",
+            (uuid4().hex, origin, name),
+        )
+        family, version = db.execute(
+            """SELECT f.id, COALESCE(MAX(o.version), 0) + 1
+               FROM families f LEFT JOIN objects o ON o.family = f.id
+               WHERE f.origin = ?""",
+            (origin,),
+        ).fetchone()
+        kind = "model" if isinstance(value, Fitted) else "data"
+        fields = (uuid4().hex, family, kind, version, json.dumps(info))
+        payload = self._dump(value, params)
+        if self._signing_key is not None:
+            header = _header(kind, info)
+            tag = _signature(self._signing_key, fields, header, payload)
+            payload = b"".join((tag, header, payload))
+        db.execute(
+            "INSERT INTO objects VALUES (?, ?, ?, ?, NULL, ?, ?)",
+            (*fields, payload),
+        )
+        return fields[0]
+
+    def record_profile(self, target, table, frame):
+        """只在用户明确保存概览时登记整张统计表，沿用数据对象的版本和存储规则。"""
+        info = {
+            "source": ref_id(target),
+            "output": target,
+            "rows": frame.height,
+            "columns": frame.width,
+        }
+        with self._open() as db, artifacts.saving():
+            return self._insert(
+                db, ("profile", target, table), "列概览", info, frame, {}
+            )
+
     def record(self, graph, values, evaluations=None):
         """只在成功运行后登记新对象。列名查询算出的缓存可在首次正式运行时登记。"""
         pending = {}
@@ -256,17 +294,6 @@ class ObjectStore:
                 key = (series, info["output"])
                 if self._known.get(key) is value:
                     continue
-                origin = json.dumps(series)
-                db.execute(
-                    "INSERT OR IGNORE INTO families VALUES (?, ?, ?)",
-                    (uuid4().hex, origin, name),
-                )
-                family, version = db.execute(
-                    """SELECT f.id, COALESCE(MAX(o.version), 0) + 1
-                       FROM families f LEFT JOIN objects o ON o.family = f.id
-                       WHERE f.origin = ?""",
-                    (origin,),
-                ).fetchone()
                 kind = "model" if isinstance(value, Fitted) else "data"
                 source = ref_id(info["output"])
                 params = active_params(graph["nodes"][source])
@@ -276,16 +303,7 @@ class ObjectStore:
                 if kind == "model" and evaluations and source in evaluations:
                     # 仅保留该版本生成时已有的整体指标，不保存预测表和训练上下文。
                     params = {**params, "_evaluations": evaluations[source]}
-                fields = (uuid4().hex, family, kind, version, json.dumps(info))
-                payload = self._dump(value, params)
-                if self._signing_key is not None:
-                    header = _header(kind, info)
-                    tag = _signature(self._signing_key, fields, header, payload)
-                    payload = b"".join((tag, header, payload))
-                db.execute(
-                    "INSERT INTO objects VALUES (?, ?, ?, ?, NULL, ?, ?)",
-                    (*fields, payload),
-                )
+                self._insert(db, series, name, info, value, params)
                 pending[key] = value
         # 事务失败时不发布任何 ID。弱引用避免对象栏长期占用执行缓存中的内存。
         self._known.update(pending)

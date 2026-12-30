@@ -212,6 +212,48 @@ class KernelTests(unittest.TestCase):
             self.assertEqual(bool(details["evaluations"]), item["source"] == "fit")
             self.assertEqual(result["executed"], [])
 
+    def test_overview_object_covers_all_selected_columns_without_reloading_source(self):
+        names = [f"价格{i}" for i in range(30)]
+        self.directory.joinpath("宽表.csv").write_text(
+            ",".join(names) + "\n" + ",".join(map(str, range(30))) + "\n",
+            encoding="utf-8",
+        )
+        self.graph["nodes"]["data"]["params"] = {"file": "宽表.csv"}
+        run = self.execute()
+        self.directory.joinpath("宽表.csv").unlink()
+        request = {
+            "workspace": "local",
+            "runId": run["runId"],
+            "target": "data",
+            "table": "table",
+            "columns": names[::-1],
+            "metrics": ["平均值", "唯一值数"],
+        }
+        for patch in (
+            {"columns": []},
+            {"columns": ["价格1"] * 2},
+            {"metrics": []},
+            {"metrics": ["未知"]},
+            {"metrics": ["类型", "类型"]},
+        ):
+            with self.assertRaises(GmlError):
+                self.kernel.request("profile-object", {**request, **patch})
+        saved = self.kernel.request("profile-object", request)
+        self.assertEqual(len(saved["objects"]), len(run["objects"]) + 1)
+        self.kernel.request("reset", {})
+        obj = self.kernel.request(
+            "object-preview",
+            {
+                "workspace": "local",
+                "id": saved["id"],
+                "kind": "data",
+            },
+        )
+        table = obj["preview"]["tables"][0]
+        self.assertEqual(table["total"], 30)
+        self.assertEqual(table["columns"], ["列名", "平均值", "唯一值数"])
+        self.assertEqual(table["rows"][0], ["价格29", 29, 1])
+
     def test_read_next_page_does_not_write_twice(self):
         item = self.execute("export")
         self.assertTrue((self.directory / "data.csv").exists())

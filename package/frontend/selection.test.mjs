@@ -59,12 +59,12 @@ test('无显式布局时按原索引复制，加入数字 ID 不移动原有拼�
 
 test('重复粘贴避开多输入卡片和先前的副本，保持组内间距', () => {
   const original = graph({ merge: { type: 'table.Merge@1', inputCount: 10 } })
-  const fragment = starter('local')
+  const fragment = graph({ source: file, head: { type: 'table.FirstRows@1', inputs: { data: 'source' } } })
   const first = pastePieces(original, fragment)
   assert.ok(first.graph.layout.source.y >= 284)
   const second = pastePieces(first.graph, fragment)
   assert.ok(second.graph.layout.source2.y >= first.graph.layout.source.y + 76)
-  assert.equal(second.graph.layout.source2.y, second.graph.layout.profile2.y)
+  assert.equal(second.graph.layout.source2.y, second.graph.layout.head2.y)
 })
 
 test('到达下边界时向上避让，纵向无空间时横向避让', () => {

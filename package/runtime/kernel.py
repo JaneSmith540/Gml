@@ -14,6 +14,7 @@ from package.shared._error import kernel as checks
 from package.shared._error.parameters import check_integer
 from package.shared._error.preview import check_columns
 from package.shared.table_preview import column_stats
+from package.shared.profile import overview
 
 from .comparison import compare_reports, model_evaluations
 from .download import write_download
@@ -111,14 +112,34 @@ class _Workspace:
             )
             checks.require_result(current["values"], target)
             value = current["values"][target]
-            if action in ("download", "column-stats"):
+            if action in ("download", "column-stats", "profile-object"):
                 frame = result_table(
                     value, table=request.get("table"), fold=request.get("fold")
                 )
                 if action == "column-stats":
                     names = request.get("columns")
                     check_columns(frame, names, PAGE_SIZE)
-                    return {"columns": column_stats(frame, names)}
+                    return {
+                        "columns": column_stats(
+                            frame,
+                            names,
+                            request.get("metrics"),
+                            request.get("distribution", True),
+                        )
+                    }
+                if (
+                    action == "profile-object"
+                    or "columns" in request
+                    or "metrics" in request
+                ):
+                    names = request.get("columns")
+                    check_columns(frame, names, frame.width)
+                    frame = overview(frame, names, request.get("metrics"))
+                    if action == "profile-object":
+                        key = self.objects.record_profile(
+                            target, request["table"], frame
+                        )
+                        return {"id": key, "objects": self.objects.list()}
                 return write_download(frame, transfer)
             if action == "save":
                 return save_result(

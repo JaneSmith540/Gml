@@ -35,7 +35,7 @@ print(preview(table, limit=2)["rows"])
 
 ## 查看列概览
 
-将原表接到 `table.Profile@1` 的 `data` 入口。每个字段占一行，可以继续选列或查看某一页。
+运行后，在数据预览中点击「列统计」，再点击「自定义概览」选择列和指标。每个数据列占一行。可以[下载概览或存入对象栏](canvas.md#自定义列概览)，用镜像把概览表接到其他拼图。旧工作流中的 `table.Profile@1` 及其下游连线仍可运行。
 
 ```python
 import polars as pl

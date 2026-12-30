@@ -126,8 +126,8 @@ class WorkflowTests(CanvasCase):
         saved = self.export()
         with TemporaryDirectory() as folder:
             (Path(folder) / "样本.csv").write_text("分数\n10\n30\n", encoding="utf-8")
-            profile = run(saved, target="profile", directory=folder)
-            self.assertEqual(profile.select("列名", "平均值").rows(), [("分数", 20.0)])
+            self.assertEqual(list(saved["nodes"]), ["source"])
+            self.assertEqual(run(saved, target="source", directory=folder).rows(), [(10,), (30,)])
 
 
 if __name__ == "__main__":
