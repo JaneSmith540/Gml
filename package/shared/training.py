@@ -7,7 +7,7 @@ from ._error import prediction, train as checks
 from ._error.model_options import check_definition, using_definition
 from ._error.node import importing_sklearn
 from .ml.providers.time_series import ForecastRequest
-from .ml.registry import ALIASES, TASK_DEFAULTS, models_for
+from .ml.registry import ALIASES, models_for, resolve_training_input
 from .ml.tasks import MULTI_TARGET_TASKS, TRAINING_TASKS
 from .model_options import ModelDefinition
 from .validation import predictions
@@ -85,6 +85,7 @@ class TrainingResult:
     oof_folds: int = 5
     definition: ModelDefinition | None = None
     requested_task: str = "auto"
+    modalities: tuple[str, ...] = ("tabular",)
 
     @cached_property
     def fitted(self) -> Fitted:
@@ -110,6 +111,7 @@ class TrainingResult:
             self.task,
             y,
             requested_task=self.requested_task,
+            modalities=self.modalities,
             provider=self.provider,
             refit=True,
         )
@@ -118,13 +120,11 @@ class TrainingResult:
         return replace(self, prepared=prepared, model=model)
 
 
-def _checked_spec(name, task, y, *, requested_task, provider=None, refit=False):
+def _checked_spec(
+    name, task, y, *, requested_task, modalities, provider=None, refit=False
+):
     # 首次训练核对手选任务。重训时各折可能缺少某类，按该折实际类别检查模型能力。
     target_task = checks.check_classes(y, task, None if refit else requested_task)
-    modalities = ("tabular",)
-    if requested_task in TASK_DEFAULTS:
-        modalities = TASK_DEFAULTS[requested_task]["modalities"]
-        target_task = requested_task
     spec = models_for(modalities).get(name)
     checks.check_algorithm(name, spec, task, target_task, provider=provider)
     # 一个模型可用于多种任务，只在本次训练中切换执行方式。
@@ -138,6 +138,7 @@ def train(
     other=None,
     target="",
     task="auto",
+    modalities=None,
     algorithm=None,
     text_column="",
     image_column="",
@@ -156,19 +157,27 @@ def train(
         check_definition(definition)
         algorithm, kwargs = definition.algorithm, definition.kwargs
         seed, max_depth = definition.seed, definition.max_depth
-    preset = TASK_DEFAULTS.get(task) if isinstance(task, str) else None
-    if algorithm is None:
-        algorithm = preset["algorithm"] if preset else "linear"
     kwargs = {} if kwargs is None else kwargs
-    checks.check_options(algorithm, seed, max_depth, task, target, kwargs)
+    checks.check_options(
+        "linear" if algorithm is None else algorithm,
+        seed,
+        max_depth,
+        task,
+        target,
+        kwargs,
+    )
+    requested_task = task
+    task, modalities, default = resolve_training_input(task, modalities)
+    if algorithm is None:
+        algorithm = default
+    raw = modalities != ("tabular",)
     if isinstance(data, Prepared):
-        checks.check_prepared(data, target, "" if preset else exclude, other)
-        if preset:
+        checks.check_prepared(data, target, "" if raw else exclude, other)
+        if raw:
             if other is None:
                 other = data.other
             data, target = data.data, data.target
-    modalities = frozenset(preset["modalities"]) if preset else frozenset()
-    if modalities == {"image", "text"}:
+    if modalities == ("image", "text"):
         prepared = prepare_image_text(
             data,
             other,
@@ -176,9 +185,9 @@ def train(
             image_column=image_column,
             text_column=text_column,
         )
-    elif modalities == {"text"}:
+    elif modalities == ("text",):
         prepared = prepare_text(data, other, target=target, text_column=text_column)
-    elif modalities == {"image"}:
+    elif modalities == ("image",):
         prepared = prepare_images(data, other, target=target, image_column=image_column)
     elif task == "forecasting":
         target = target or getattr(data, "target", "") or "target"
@@ -195,7 +204,6 @@ def train(
     else:
         prepared = prepare(data, other, target=target, exclude=exclude)
     x, y = _training_arrays(prepared, task)
-    requested_task = task
     task = TRAINING_TASKS.get(task, task)
     if task not in MULTI_TARGET_TASKS and task != "forecasting":
         if task == "auto" and getattr(prepared.data, "target", "") == prepared.target:
@@ -204,7 +212,9 @@ def train(
     # 快捷名称只在首次训练时解析一次。逐折训练始终使用同一个注册项。
     with using_definition(definition):
         model_id = checks.resolve_algorithm(algorithm, task, ALIASES)
-        spec = _checked_spec(model_id, task, y, requested_task=requested_task)
+        spec = _checked_spec(
+            model_id, task, y, requested_task=requested_task, modalities=modalities
+        )
         with checks.fitting(model_id):
             model = spec.execution.create(
                 spec, algorithm=algorithm, seed=seed, max_depth=max_depth, kwargs=kwargs
@@ -220,4 +230,5 @@ def train(
         oof_folds=oof_folds,
         definition=definition,
         requested_task=requested_task,
+        modalities=modalities,
     )

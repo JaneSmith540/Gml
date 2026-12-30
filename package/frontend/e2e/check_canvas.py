@@ -36,6 +36,16 @@ class CanvasCase(unittest.TestCase):
     def click(self, label):
         self.page.get_by_role("button", name=label, exact=True).click()
 
+    def choose_task(self, label, subtype=None):
+        self.page.get_by_label("预测任务", exact=True).click()
+        if label == "自动判断":
+            self.click(label)
+            return
+        self.click(label)
+        if subtype:
+            self.click(subtype)
+        self.click("选用" + label)
+
     def node(self, key):
         return self.page.locator(f'.react-flow__node[data-id="{key}"]')
 
@@ -63,13 +73,12 @@ class CanvasTests(CanvasCase):
     def test_algorithm_search_and_task_change(self):
         page = self.page
         self.node("fit").click()
-        task = page.get_by_label("预测任务", exact=True)
         algorithm = page.get_by_label("算法", exact=True)
         dialog = page.get_by_role("dialog", name="选择算法")
         search = dialog.get_by_label("搜索算法", exact=True)
         forest = dialog.get_by_role("option", name="RandomForestClassifier")
         depth = page.get_by_label("树的最大深度")
-        task.select_option("classification")
+        self.choose_task("分类")
         algorithm.click()
         expect(search).to_be_focused()
         self.click("集成学习")
@@ -84,7 +93,7 @@ class CanvasTests(CanvasCase):
         expect(dialog).to_be_hidden()
         page.locator(".extra > summary").click()
         expect(depth).to_be_visible()
-        task.select_option("regression")
+        self.choose_task("回归")
         expect(algorithm).to_contain_text("随机森林分类")
         expect(page.get_by_text("当前算法仅适用于分类任务", exact=False)).to_be_visible()
         algorithm.click()
@@ -133,7 +142,7 @@ class CanvasTests(CanvasCase):
         search.fill("knn 分类")
         search.press("Enter")
         expect(page.get_by_label("算法", exact=True)).to_contain_text("K 近邻分类")
-        expect(page.get_by_label("预测任务", exact=True)).to_have_value("auto")
+        expect(page.get_by_label("预测任务", exact=True)).to_have_text("自动判断")
 
     def test_algorithm_filters_follow_model_capabilities(self):
         page = self.page
@@ -142,12 +151,14 @@ class CanvasTests(CanvasCase):
         dialog = page.get_by_role("dialog", name="选择算法")
         inputs = dialog.get_by_label("数据模态")
         expect(inputs).to_have_value("tabular")
-        expect(inputs.get_by_role("option", name="图像（请切换任务）")).to_be_disabled()
+        expect(
+            inputs.get_by_role("option", name="图像（在训练面板切换）")
+        ).to_be_disabled()
         search = dialog.get_by_label("搜索算法")
         choices = dialog.get_by_role("listbox").get_by_role("option")
         search.fill("图像")
         expect(dialog.get_by_role("status")).to_contain_text(
-            "选用「图像分类」或「图像回归」"
+            "将「输入模态」设为「图像」"
         )
         search.fill("表格 scikit-learn rf")
         expect(choices).to_have_count(2)
@@ -165,7 +176,7 @@ class CanvasTests(CanvasCase):
         expect(choices).to_have_count(1)
         search.press("Enter")
         expect(page.get_by_label("算法", exact=True)).to_contain_text("随机森林分类")
-        expect(page.get_by_label("预测任务", exact=True)).to_have_value("auto")
+        expect(page.get_by_label("预测任务", exact=True)).to_have_text("自动判断")
 
     def test_inspector_groups_and_actions(self):
         page = self.page

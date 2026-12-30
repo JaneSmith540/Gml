@@ -99,11 +99,11 @@ export function Inspector({ mirror, duplicate, select, workspace, catalog, graph
           </div>)}
       </details>}
       {mirror ?? (Object.keys(piece.params).length > 0 && <div className="controls">
-        {block.type === 'table.Fit@1' && typeof block.inputs?.definition === 'string' &&
-          <ModelSource id={block.inputs.definition.split('.')[0]} graph={graph} catalog={catalog}
-            task={String(block.params?.task ?? 'auto')} select={select} />}
         <Parameters select={select} id={id} graph={graph} piece={piece} change={change}
-          workspace={run ? workspace : undefined} busy={busy} />
+          workspace={run ? workspace : undefined} busy={busy}
+          modelSource={block.type === 'table.Fit@1' && typeof block.inputs?.definition === 'string' &&
+            <ModelSource id={block.inputs.definition.split('.')[0]} graph={graph} catalog={catalog}
+              training={block} select={select} />} />
       </div>)}
       <details className="fold outgoing">
         <summary><ArrowUpFromLine />输出<span>{outputs.map(([, label]) => label).join('、')}</span><ChevronRight /></summary>

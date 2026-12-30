@@ -29,7 +29,7 @@ class ForecastingTests(ServiceCase):
             page.get_by_role("complementary").get_by_text("store-sales.csv", exact=True)
         ).to_be_visible()
         self.node("backtest").click()
-        expect(page.get_by_label("预测任务", exact=True)).to_have_value("forecasting")
+        expect(page.get_by_label("预测任务", exact=True)).to_have_text("时间序列预测")
         expect(page.get_by_label("时间列", exact=True)).to_have_value(
             "日期", timeout=30_000
         )

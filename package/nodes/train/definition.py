@@ -19,6 +19,13 @@ SPEC = {
     "defaultOutput": "fitted",
     "outputLabels": {"fitted": "训练好的模型", "predictions": "预测表"},
     "params": {
+        "task": task_field(training=True),
+        "modalities": {
+            "kind": "modalities",
+            "label": "输入模态",
+            "default": None,
+            "help": "按模型实际读取的列选择一种或多种输入。",
+        },
         "target": {
             "kind": "column",
             "label": "目标列",
@@ -30,7 +37,6 @@ SPEC = {
             "default": "",
             "help": "输入原表时填写。已接入处理后的特征时，在「处理特征」中选列。",
         },
-        "task": task_field(training=True),
         "text_column": {
             "kind": "column",
             "label": "文本列",

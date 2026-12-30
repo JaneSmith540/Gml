@@ -59,6 +59,15 @@ class ImageTextClassificationTests(unittest.TestCase):
                 with self.subTest(missing=name), self.assertRaises(GmlError):
                     infer_table(features.drop(name), model)
 
+    def test_multiclass_accepts_both_input_orders_and_preserves_them_in_folds(self):
+        expected = train(self.data, oof_folds=2, **self.params)
+        params = {**self.params, "task": "multiclass"}
+        for inputs in (["image", "text"], ["text", "image"]):
+            with self.subTest(inputs=inputs):
+                result = train(self.data, oof_folds=2, modalities=inputs, **params)
+                self.assertEqual(result.modalities, ("image", "text"))
+                self.assertTrue(result.predictions.equals(expected.predictions))
+
     def test_folds_keep_image_text_pairs_in_order(self):
         rows = train(self.data, oof_folds=2, **self.params).predictions
         self.assertEqual(rows["原行号"].to_list(), list(range(1, len(self.data) + 1)))

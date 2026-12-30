@@ -1,4 +1,4 @@
-import { modelAlgorithm } from './modelFields.ts'
+import { modelSelection } from './modelFields.ts'
 import type { Block, Piece, Workflow } from './workflow.ts'
 
 export const cardWidth = 148
@@ -49,7 +49,7 @@ export function title(block: Block, piece: Piece) {
 }
 
 export function caption(block: Block, piece: Piece) {
-  const value = (key: string) => key === 'algorithm' ? modelAlgorithm(block, piece) : block.params?.[key] ?? piece.params[key]?.default
+  const value = (key: string) => block.params?.[key] ?? piece.params[key]?.default
   const choice = (key: string) => piece.params[key]?.optionLabels?.[String(value(key))] ?? String(value(key))
   switch (block.type) {
     case 'dataset.Sklearn@1': return String(value('dataset')) + '()'
@@ -63,8 +63,13 @@ export function caption(block: Block, piece: Piece) {
     case 'table.ExtractFeatures@1': return [value('image_column'), value('text_column')].filter(Boolean).join(' + ') || '请选择图片列或文本列'
     case 'table.Prepare@1': return '数字填补 · ' + choice('numeric')
     case 'model.Define@1': return piece.label + ' · ' + value('algorithm')
-    case 'table.Fit@1': return (block.inputs?.definition ? '模型来自 ' + block.inputs.definition : choice('algorithm'))
-      + ' · ' + choice('task')
+    case 'table.Fit@1': {
+      const { field, algorithm, task, modalities } = modelSelection(block, piece)
+      const model = block.inputs?.definition ? '模型来自 ' + block.inputs.definition : field?.optionLabels?.[algorithm] ?? algorithm
+      const input = modalities.includes('tabular') || task === 'forecasting' ? '' :
+        modalities.map(key => field?.searchCatalog?.modalities[key] ?? key).join(' + ')
+      return model + ' · ' + input + (piece.params.task?.optionLabels?.[task] ?? task)
+    }
     case 'table.Evaluate@1': return '预测任务 · ' + choice('task')
     case 'table.Profile@1': return '缺失值、不同取值与统计量'
     default: return piece.category

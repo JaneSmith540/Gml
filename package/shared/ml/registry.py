@@ -2,11 +2,18 @@
 
 from importlib.util import find_spec
 
-from .._error.tasks import check_unique_model
+from .._error.tasks import check_modalities, check_unique_model
 from .modalities import MODALITIES
 from .providers import sklearn, time_series
 from .specs import ModelSpec
-from .tasks import EXECUTION_LABELS, LEARNING_MODES, TASKS, TASK_PIECES
+from .tasks import (
+    EXECUTION_LABELS,
+    LEARNING_MODES,
+    TASKS,
+    TASK_PIECES,
+    LEGACY_TASKS,
+    TRAINING_TASKS,
+)
 
 # 保留已有工作流中随任务选择模型的三个名称。
 LINEAR_ITERATIONS = sklearn.LINEAR_ITERATIONS
@@ -28,28 +35,52 @@ ALIASES = {
     "multioutput": _REGRESSORS.copy(),
 }
 
-# 这些任务直接读取原始列。画布和训练共用默认算法和输入模态。
-TASK_DEFAULTS = {
-    "forecasting": {"modalities": ("time_series",), "algorithm": "NaiveForecaster"},
-    "text_classification": {
-        "modalities": ("text",),
-        "algorithm": "TfidfLogisticRegression",
+
+def _raw_defaults(classifier, regressor):
+    return {
+        "classification": classifier,
+        "binary": classifier,
+        "multiclass": classifier,
+        "regression": regressor,
+    }
+
+
+# 每一组输入都需要独立的读取方式。面板和运行时共用支持的组合及默认算法。
+INPUT_DEFAULTS = {
+    ("tabular",): {
+        key: "linear" for key in ("auto", *TRAINING_TASKS) if key != "forecasting"
     },
-    "text_regression": {"modalities": ("text",), "algorithm": "TfidfRidge"},
-    "image_classification": {
-        "modalities": ("image",),
-        "algorithm": "PixelLogisticRegression",
-    },
-    "image_regression": {"modalities": ("image",), "algorithm": "PixelRidge"},
-    "image_text_classification": {
-        "modalities": ("image", "text"),
-        "algorithm": "PixelTfidfLogisticRegression",
-    },
-    "image_text_regression": {
-        "modalities": ("image", "text"),
-        "algorithm": "PixelTfidfRidge",
-    },
+    ("text",): _raw_defaults("TfidfLogisticRegression", "TfidfRidge"),
+    ("image",): _raw_defaults("PixelLogisticRegression", "PixelRidge"),
+    ("image", "text"): _raw_defaults("PixelTfidfLogisticRegression", "PixelTfidfRidge"),
+    ("time_series",): {"forecasting": "NaiveForecaster"},
 }
+
+# 只有旧版任务名才隐含文本、图片等输入。时间序列预测默认读取时间序列。
+TASK_DEFAULTS = {
+    task: {"modalities": inputs, "algorithm": defaults[spec.execution]}
+    for inputs, defaults in INPUT_DEFAULTS.items()
+    for task, spec in LEGACY_TASKS.items()
+    if task == "_".join((*inputs, spec.execution))
+}
+TASK_DEFAULTS["forecasting"] = {
+    "modalities": ("time_series",),
+    "algorithm": INPUT_DEFAULTS[("time_series",)]["forecasting"],
+}
+
+
+def resolve_training_input(task, modalities):
+    required = TASK_DEFAULTS.get(task, {}).get("modalities")
+    if task in LEGACY_TASKS:
+        task = LEGACY_TASKS[task].execution
+    if modalities is None:
+        modalities = required or ("tabular",)
+    supported = [
+        inputs for inputs, defaults in INPUT_DEFAULTS.items() if task in defaults
+    ]
+    inputs = check_modalities(modalities, supported, required)
+    return task, inputs, INPUT_DEFAULTS[inputs][task]
+
 
 # 仅登记受信任的发现函数，加载本模块时不会导入第三方模型库。
 PROVIDERS = {
@@ -62,19 +93,18 @@ def models_for(
     modalities: tuple[str, ...], *, task: str | None = None
 ) -> dict[str, ModelSpec]:
     """输入必须满足完整组合。task 可用工作流任务名或更具体的搜索任务名。"""
+    if task in LEGACY_TASKS:
+        if set(modalities) != set(TASK_DEFAULTS[task]["modalities"]):
+            return {}
+        task = LEGACY_TASKS[task].execution
     return _matching({frozenset(modalities)}, task)
 
 
-_SKLEARN_INPUTS = {
-    frozenset({"tabular"}),
-    frozenset({"text"}),
-    frozenset({"image"}),
-    frozenset({"image", "text"}),
-}
+_SKLEARN_INPUTS = {frozenset(key) for key in INPUT_DEFAULTS if key != ("time_series",)}
 
 
 def training_models(*, include_tabular=True):
-    """定义模型和搜索可跨场景浏览，实际拟合仍要求模态完全一致。"""
+    """定义模型和搜索可跨模态浏览，实际拟合仍要求模态完全一致。"""
     inputs = {frozenset({"time_series"})}
     if include_tabular:
         inputs.update(_SKLEARN_INPUTS)
@@ -101,6 +131,10 @@ def _matching(inputs, task):
 def search_catalog():
     """只导出筛选所需的名称。可用的任务和模态由各模型的声明决定。"""
     return {
+        "inputs": [
+            {"modalities": list(inputs), "defaults": defaults.copy()}
+            for inputs, defaults in INPUT_DEFAULTS.items()
+        ],
         "taskDefaults": {
             task: {**spec, "modalities": list(spec["modalities"])}
             for task, spec in TASK_DEFAULTS.items()
@@ -111,7 +145,9 @@ def search_catalog():
         "providers": {key: label for key, (label, _) in PROVIDERS.items()},
         "tasks": {
             **EXECUTION_LABELS,
-            **{key: task.label for key, task in TASKS.items()},
+            **{key: task.label for key, task in (TASKS | LEGACY_TASKS).items()},
         },
-        "execution": {key: task.execution for key, task in TASKS.items()},
+        "execution": {
+            key: task.execution for key, task in (TASKS | LEGACY_TASKS).items()
+        },
     }
