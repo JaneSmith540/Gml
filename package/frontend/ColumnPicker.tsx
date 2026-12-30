@@ -49,13 +49,17 @@ export function useColumns(graph: Workflow, id: string, workspace: Start | undef
   if (!eligible) return {}
   if (typeof target !== 'string') return { trigger: <small>接入数据表后可选列，也可以直接填写列名。</small> }
   if (exporting) return { trigger: <small>读取列名不会执行导出。请连接导出前的表或手填列名。</small> }
-  if (current?.data) return {
-    columns: current.data,
+  if (current?.data === undefined) return { pending: true }
+  const columns = current.data ?? undefined
+  // 串联「处理特征」时，表头只能确定目标列。编码后的特征名要从上游运行结果读取。
+  const needsFeatures = block.type === 'table.Prepare@1' && columns?.target !== undefined && !columns.columns.length
+  if (columns && !needsFeatures) return {
+    columns,
     trigger: file && <button title="刷新列名" aria-label="刷新列名" disabled={busy}
       onClick={() => void read(true)}><RefreshCw /></button>,
   }
-  if (current?.data !== null) return { pending: true }
   return {
+    columns,
     trigger: <div className="column-reader">
       <button onClick={() => void read(false)} disabled={busy}>
         <Columns3 />{file ? '读取文件列名' : '运行上游，读取列名'}
@@ -173,9 +177,9 @@ function pairsOf(value: unknown, names: string[]): Pair[] | undefined {
     pair.length === 2 && pair.every(name => typeof name === 'string'))) return pairs
 }
 
-type Props = ColumnInput & { label?: string; value: unknown; save: (value: unknown) => void }
+type Props = ColumnInput & { label?: string; value: unknown; save: (value: unknown) => void; exclude?: boolean }
 
-export function ColumnPicker({ mode, source, label, value, save }: Props) {
+export function ColumnPicker({ mode, source, label, value, save, exclude }: Props) {
   const [query, search] = useState('')
   const [limit, show] = useState(50)
   const rename = mode === 'pairs'
@@ -225,10 +229,15 @@ export function ColumnPicker({ mode, source, label, value, save }: Props) {
       {filtered.slice(0, limit).map(({ name, output, i }) => {
         const active = selected.has(name)
         const unsupported = mode === 'multiple' && (name.trim() !== name || /[,，]/.test(name))
+        const title = unsupported ? '请先改名，去掉逗号和首尾空格。' : name
+        if (exclude) return <label key={name} className="column-option">
+          <input type="checkbox" checked={active} disabled={unsupported} onChange={() => toggle(name, i)} />
+          <span title={title}>{name}</span>
+        </label>
         const last = rename && active && pairs.length === 1
         return <div key={i} className="column-option">
           <button aria-pressed={active} disabled={unsupported || last}
-            title={unsupported ? '请先改名，去掉逗号和首尾空格。' : last ? '请至少保留一列。' : name}
+            title={last ? '请至少保留一列。' : title}
             onClick={() => toggle(name, i)}>
             <Check aria-hidden="true" /><span>{name}</span>
           </button>
@@ -250,8 +259,9 @@ export function ColumnPicker({ mode, source, label, value, save }: Props) {
     </div>
   </div>
   if (rename) return list
+  const summary = exclude && selected.size > 1 ? `已选 ${selected.size} 列 · ${text}` : text
   return <details className="column-multi">
-    <summary aria-label={label} title={text}>{text || '选择列…'}</summary>
+    <summary aria-label={label} title={text}>{summary || (exclude ? '选择列（可多选）' : '选择列…')}</summary>
     {list}
   </details>
 }
