@@ -217,11 +217,11 @@ class LocalKernel:
 
     def request(self, action, payload, *, transfer=None):
         checks.check_request(action, payload)
-        # 刷新后自动读列名和对象可能先占用连接。允许一次运行短暂等待读取完成，
-        # 同时拒绝第二条操作指令，避免重复训练或导出。
+        # 先拒绝并发操作指令，避免重复训练或导出。后台读取只占用连接。
+        # 列名提示可以跳过，用户操作和对象栏刷新则短暂等待连接释放。
         background = action in ("column-hints", "objects")
         command = nullcontext() if background else checks.exclusive(self._commands)
-        timeout = 0.25 if action in ("run", "run-all") else 0
+        timeout = 0 if action == "column-hints" else 0.25
         with command, checks.exclusive(self._lock, timeout=timeout):
             if action == "column-hints" and (
                 self._process is None or not self._process.is_alive()
