@@ -55,9 +55,9 @@ class SklearnProviderTests(unittest.TestCase):
         self.assertIn("n_components", models["PLSRegression"].requirement)
         for name, spec in models.items():
             with self.subTest(algorithm=name):
-                self.assertTrue(get_tags(spec.cls()).target_tags.multi_output)
                 kwargs = {"radius": 10} if name == "RadiusNeighborsRegressor" else {}
                 run = train(prep, task="multioutput", algorithm=name, kwargs=kwargs)
+                self.assertTrue(get_tags(run.model).target_tags.multi_output)
                 self.assertEqual(run.predictions.shape, (1, 7))
                 table = infer_table(frame.tail(4).drop(*prep.target), run.fitted)
                 self.assertEqual(table.shape, (4, 4))

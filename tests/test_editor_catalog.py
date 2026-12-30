@@ -106,6 +106,12 @@ class EditorCatalogTests(unittest.TestCase):
                 spec, algorithm=name, seed=42, max_depth=6, kwargs={}
             )
             defaults = model.get_params(deep=False)
+            if "second_model" in spec.parameters:
+                defaults.update(
+                    {key: type(base).__name__ for key, base in model.estimators}
+                )
+            elif "base_model" in spec.parameters:
+                defaults["base_model"] = type(model.estimator).__name__
             fields = models[name]["fields"]
             with self.subTest(model=name):
                 self.assertTrue(fields)

@@ -45,7 +45,7 @@ def _sources():
             "table_preview tasks training validation"
         ),
         "shared/ml": "__init__ metrics modalities registry specs tasks",
-        "shared/ml/providers": "__init__ sklearn sklearn_fields time_series",
+        "shared/ml/providers": "__init__ sklearn sklearn_composite sklearn_fields time_series",
         "shared/protocol": "__init__ data model ports workflow",
         "shared/_error": (
             "__init__ base bundle custom data_contract definitions evaluate export expression "
