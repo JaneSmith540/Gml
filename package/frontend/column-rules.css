@@ -1,0 +1,19 @@
+.rule-title { font-size: 13px; font-weight: 600; margin: 5px 0 9px }
+.column-rules { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 9px;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px }
+.column-rules .rule-title { margin-bottom: -5px }
+.column-rules small { color: var(--muted); line-height: 1.5 }
+.column-rules [role=alert] { color: #ffb399 }
+.column-rules :is(select, input) { min-width: 0; min-height: 34px; font-size: 13px; padding: 5px 8px;
+  border-radius: 8px; text-overflow: ellipsis }
+.column-rules .rule-add:enabled { color: var(--accent); border-color: var(--accent-line) }
+.rule-manual { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px }
+.column-rule { padding: 8px 11px 11px; border-radius: 10px; background: var(--surface);
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px }
+.rule-heading { display: flex; align-items: center; gap: 6px; justify-content: space-between }
+.rule-heading strong { font-size: 13px; font-weight: 600; overflow-wrap: anywhere }
+.rule-heading button { border: 0; background: none; padding: 4px; color: var(--muted) }
+.rule-heading button:hover { background: var(--rim); color: var(--ink) }
+.column-rule label { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center;
+  font-size: 13px; color: var(--secondary) }
+.column-rule input { font-family: Consolas, monospace }

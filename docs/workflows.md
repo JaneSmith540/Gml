@@ -270,13 +270,51 @@ print(features.rules.transform(pl.DataFrame({"留言": ["丙"]})).row(0))
 
 给「处理特征」接一张表，即可填补缺失值、编码类别并缩放数值。做验证时，把 `cut.first` 接到 `data`，`cut.second` 接到 `other`。填补值、类别列表和缩放范围都从第一张表学习。第二张表不参与拟合。
 
-在「标准化方法」中选择一种数值处理方式。四种方式都会填补缺失值，类别编码也不受影响。
+「默认设置」决定各列的处理方式。数值列默认用中位数填补，类别列默认用最常见的类别填补。填补后再按「标准化方法」处理数值列。类别列只做填补和独热编码。
+
+### 只处理指定的列
+
+例如，只想给「价格」填补缺失值并缩放到 0 至 1，保留「库存」的原值和空值，可以按以下步骤设置。
+
+1. 在「默认设置」中，将「数值列填补」设为「不填补」，将「标准化方法」设为「无」。
+2. 在「按列设置」中选「价格」，将「缺失值」设为「中位数」，将「标准化」设为「Min-Max（0 至 1）」。
+3. 若还想把「城市」中的空值单独编码，选「城市」，将「缺失值」设为「单独作为一类」。
+
+每列的两项设置互相独立。选择「默认」会跟随默认设置。点击列名旁的 × 可以移除这一列的设置。目标列和忽略的列不能单独设置。只读到 CSV 表头时，填补选项按数值列和类别列分组。运行后，界面只显示适合该列的选项。
+
+```python
+import polars as pl
+from package.nodes.prepare.execute import prepare_table
+
+data = pl.DataFrame({
+    "价格": [10, 20, None],
+    "库存": [4, None, None],
+    "城市": ["甲", "乙", None],
+})
+features = prepare_table(
+    data,
+    numeric="keep",
+    standardize=False,
+    column_rules={
+        "价格": {"fill": "median", "scaling": "minmax"},
+        "城市": {"fill": "constant"},
+    },
+)
+print(features.train["价格"].to_list())  # [0.0, 1.0, 0.5]
+print(features.train["库存"].to_list())  # [4.0, None, None]
+```
+
+数值列的 `fill` 可选 `median`、`mean`、`zero`、`keep`，类别列可选 `most_frequent`、`constant`。数值列的 `scaling` 可选 `zscore`、`minmax`、`none`。要为一列写公式，请用 `{"formula": "x - mean"}`，不要同时填写 `scaling`。省略的选项沿用默认设置。
+
+选择「不填补」时，标准化会跳过空值，结果中仍保留空值。如果训练表中整列都缺失，无法计算均值等统计量，请先填补或将标准化设为「无」。部分模型不接受空值，请在训练前为相应列选择填补方式。
+
+### 标准化方法
 
 | 标准化方法 | 对每个数值列的处理 | Python 参数 |
 |---|---|---|
 | Z-score（默认） | 减去均值，再除以标准差。常量列变为 0 | 使用默认值 |
 | Min-Max（0 至 1） | 按第一张表的最小值和最大值缩放，第二张表的值可能超出这个范围 | `minmax=True` |
-| 无 | 保留填补后的数值 | `standardize=False` |
+| 无 | 不改变数值，填补方式仍然生效 | `standardize=False` |
 | 自定义 | 将「标准化公式」应用到每个数值列 | `formula="(x - mean) / std"` |
 
 选择「自定义」后，在「标准化公式」中填写一行算式。例如，`2 * (x - min) / (max - min) - 1` 将第一张表的非常量列缩放到 −1 至 1。

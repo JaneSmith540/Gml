@@ -144,6 +144,94 @@ class PrepareTests(unittest.TestCase):
         data = pl.DataFrame({str(i): [1, 2] for i in range(2050)})
         self.assertEqual(prepare_table(data).train.shape, data.shape)
 
+    def test_column_rules_preserve_order_and_only_fit_training_rows(self):
+        data = pl.DataFrame(
+            {
+                "金额": [1, 1, 7, None],
+                "地区": ["甲", "乙", "乙", None],
+                "数量": [10, 20, 30, None],
+                "折扣": [0, 1, 2, None],
+                "门店": ["南", "南", "北", None],
+                "重量": [0, 0, 9, None],
+            }
+        )
+        rules = {
+            "重量": {"fill": "mean"},
+            "金额": {"fill": "mean", "scaling": "minmax"},
+            "折扣": {"fill": "zero", "formula": "x - mean"},
+            "地区": {"fill": "constant"},
+        }
+        other = data.tail(1).with_columns(pl.lit(13).alias("金额"))
+        result = prepare_table(data, other, standardize=False, column_rules=rules)
+        self.assertEqual(result.train.columns[:4], ["金额", "数量", "折扣", "重量"])
+        self.assertAlmostEqual(result.train["金额"][-1], 1 / 3)
+        self.assertAlmostEqual(result.valid["金额"][0], 2)
+        self.assertEqual(result.valid.row(0)[1:4], (20, -0.75, 3))
+        self.assertEqual(result.valid["地区=（缺失）"][0], 1)
+        self.assertEqual(result.valid["门店=南"][0], 1)
+        assert_frame_equal(result.rules.transform(other), result.valid)
+        rules["重量"]["fill"] = "zero"
+        refit = result.refit(data.tail(3), other)
+        self.assertAlmostEqual(refit.valid["金额"][0], 2)
+        self.assertEqual(refit.valid.row(0)[1:4], (25, -1, 4.5))
+
+    def test_only_transform_one_column(self):
+        data = pl.DataFrame({"x": [2, None, 4], "y": [10, None, 30]})
+        result = prepare_table(
+            data,
+            standardize=False,
+            numeric="keep",
+            column_rules={"x": {"fill": "zero", "scaling": "zscore"}},
+        )
+        expected = prepare_table(data[["x"]], numeric="zero")
+        assert_frame_equal(result.train[["x"]], expected.train)
+        self.assertIsNone(result.train["y"][1])
+        self.assertEqual(result.train["y"][2], 30)
+        custom = prepare_table(
+            data,
+            formula="x - min",
+            column_rules={"x": {"scaling": "none", "fill": "keep"}},
+        )
+        self.assertIsNone(custom.train["x"][1])
+        self.assertEqual(custom.train["x"][0], 2)
+        self.assertEqual(custom.train["y"].to_list(), [0, 10, 20])
+        kept = prepare_table(
+            data, numeric="keep", column_rules={"x": {"formula": "x - mean"}}
+        )
+        self.assertEqual(kept.train["x"].to_list(), [-1, None, 1])
+
+    def test_unfilled_empty_column_requires_no_scaling(self):
+        data = pl.DataFrame({"金额": [None, float("nan")]})
+        with self.assertRaisesRegex(GmlError, "金额"):
+            prepare_table(data, numeric="keep")
+        other = pl.DataFrame({"金额": [5]})
+        kept = prepare_table(data, other, numeric="keep", standardize=False)
+        self.assertEqual(kept.train["金额"].null_count(), 2)
+        self.assertEqual(kept.valid["金额"][0], 5)
+
+    def test_invalid_column_rules(self):
+        data = pl.DataFrame({"编号": [0], "x": [1], "城市": ["甲"], "target": [2]})
+        for rules in (
+            [],
+            {"不存在": {}},
+            {"编号": {}},
+            {"target": {}},
+            {"城市": {"scaling": "zscore"}},
+            {"城市": {"fill": "median"}},
+            {"x": {"fill": "constant"}},
+            {"x": None},
+            {"x": {"method": "mean"}},
+            {"x": {"scaling": "bad"}},
+            {"x": {"scaling": "none", "formula": "x"}},
+            {"x": {"formula": "x / 0"}},
+            {"x": {"formula": "abs(x)"}},
+        ):
+            with self.subTest(rules=rules), self.assertRaises(GmlError) as caught:
+                prepare_table(data, exclude="编号", column_rules=rules)
+            self.assertEqual(caught.exception.field, "column_rules")
+            if rules:
+                self.assertIn(next(iter(rules)), str(caught.exception))
+
     def test_missing_features_identify_the_input(self):
         with self.assertRaisesRegex(GmlError, "日期") as caught:
             prepare_table(pl.DataFrame({"日期": ["昨天"]}), pl.DataFrame({"x": [1]}))

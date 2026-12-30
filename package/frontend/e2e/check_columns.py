@@ -76,6 +76,80 @@ class ColumnTests(ServiceCase):
         expect(page.get_by_text("读取列名不会执行导出", exact=False)).to_be_visible()
         self.assertEqual(targets, expected)
 
+    def test_column_rules_follow_defaults_and_survive_reload(self):
+        page = self.page
+        self.node("prep").click()
+        first, second = "sepal length (cm)", "petal width (cm)"
+        add = page.get_by_label("添加列设置", exact=True)
+        expect(add).to_be_enabled(timeout=15000)
+        expect(add.locator("option[value='target']")).to_have_count(0)
+        add.select_option(first)
+        expect(add.locator(f"option[value='{first}']")).to_have_count(0)
+        fill = page.get_by_label(f"{first} 的缺失值")
+        expect(fill.locator("option")).to_have_text(
+            ["默认 · 中位数", "中位数", "平均数", "填 0", "不填补"]
+        )
+        page.get_by_label("数值列填补").select_option("keep")
+        expect(fill.locator("option:checked")).to_have_text("默认 · 不填补")
+        fill.select_option("mean")
+        page.get_by_label("标准化方法", exact=True).select_option("none")
+        scale = page.get_by_label(f"{first} 的标准化", exact=True)
+        scale.select_option("custom")
+        formula = page.get_by_label(f"{first} 的标准化公式")
+        formula.fill("x - min")
+        formula.blur()
+        add.select_option(second)
+        page.get_by_label(f"{second} 的标准化", exact=True).select_option("minmax")
+        page.reload()
+        self.node("prep").click()
+        expect(formula).to_have_value("x - min")
+        expect(fill).to_have_value("mean")
+        self.click(f"移除「{second}」的设置")
+        self.click("运行至此")
+        expect(self.result).to_contain_text("4 个特征", timeout=60000)
+        self.click("JSON")
+        graph = json.loads(page.get_by_label("工作流 JSON 草稿").input_value())
+        self.assertEqual(
+            graph["nodes"]["prep"]["params"]["column_rules"],
+            {first: {"fill": "mean", "formula": "x - min"}},
+        )
+
+    def test_column_rules_for_local_table(self):
+        (self.root / "样本.csv").write_text(
+            "价格,库存,城市\n10,4,甲\n20,,乙\n,,\n", encoding="utf-8"
+        )
+        page = self.page
+        self.click("JSON")
+        draft = page.get_by_label("工作流 JSON 草稿")
+        graph = {
+            "schemaVersion": 1,
+            "nodes": {
+                "source": {"type": "dataset.File@1", "params": {"file": "样本.csv"}},
+                "prep": {"type": "table.Prepare@1", "inputs": {"data": "source"}},
+            },
+        }
+        draft.fill(json.dumps(graph))
+        draft.press("Control+Enter")
+        self.node("prep").click()
+        page.get_by_label("数值列填补").select_option("keep")
+        page.get_by_label("标准化方法", exact=True).select_option("none")
+        add = page.get_by_label("添加列设置", exact=True)
+        add.select_option("价格")
+        page.get_by_label("价格 的缺失值").select_option("median")
+        page.get_by_label("价格 的标准化", exact=True).select_option("minmax")
+        add.select_option("城市")
+        page.get_by_label("城市 的缺失值").select_option("constant")
+        expect(page.get_by_label("城市 的标准化")).to_have_count(0)
+        self.click("运行至此")
+        expect(self.result).to_contain_text("城市=（缺失）", timeout=60000)
+        expect(self.result.get_by_role("cell", name="0.5", exact=True)).to_be_visible()
+        expect(self.result.get_by_role("columnheader", name="库存")).to_contain_text(
+            "2 个空值"
+        )
+        expect(page.get_by_label("城市 的缺失值").locator("option")).to_have_text(
+            ["默认 · 最常见的类别", "最常见的类别", "单独作为一类"]
+        )
+
     def test_ignore_multiple_columns_after_reload(self):
         page = self.page
         self.node("prep").click()

@@ -85,7 +85,12 @@ class WorkflowSession:
     @staticmethod
     def _column_info(value):
         if isinstance(value, pl.DataFrame):
-            result = {"columns": value.columns}
+            result = {
+                "columns": value.columns,
+                "numericColumns": [
+                    c for c, dtype in value.schema.items() if dtype.is_numeric()
+                ],
+            }
             if levels := getattr(value, "quantiles", ()):
                 result["quantileColumns"] = [quantile_column(q) for q in levels]
             if labels := getattr(value, "labels", ()):
@@ -97,6 +102,9 @@ class WorkflowSession:
         if isinstance(value, Prepared):
             return {
                 "columns": value.train.columns,
+                "numericColumns": [
+                    c for c, dtype in value.train.schema.items() if dtype.is_numeric()
+                ],
                 "target": value.target,
                 "rawColumns": value.data.columns,
             }
