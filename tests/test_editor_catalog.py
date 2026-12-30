@@ -41,6 +41,9 @@ class EditorCatalogTests(unittest.TestCase):
             catalog = editor_catalog()
         read.assert_not_called()
         self.assertNotIn("dataset.Sklearn@1", catalog)
+        self.assertNotIn("table.SklearnOperation@1", catalog)
+        families = catalog["table.Fit@1"]["params"]["task"]["families"]
+        self.assertFalse(any(item.get("piece") == "算法处理" for item in families))
         models = catalog["table.Fit@1"]["params"]["algorithm"]["estimators"]
         self.assertEqual(
             set(models),

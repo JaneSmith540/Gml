@@ -66,3 +66,15 @@
   .panel-title { padding-inline: 10px }
   .panel-title button { padding: 5px }
 }
+
+.operation-search [role=group] {
+  grid-column: 1 / -1; display: grid; gap: 4px; max-height: 188px; overflow: auto;
+}
+.operation-search button {
+  text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: 13px;
+}
+.operation-search button small { display: block }
+.operation-info {
+  display: grid; gap: 4px; padding: 10px; border-radius: 8px; background: var(--accent-soft);
+  font-size: 13px; overflow-wrap: anywhere; line-height: 1.5;
+}

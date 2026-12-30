@@ -26,6 +26,8 @@ from .merge import definition as merge
 from .merge.execute import merge_columns
 from .mirror.definition import MIRROR_KINDS, SPECS
 from .mirror.execute import read_object
+from .operation import definition as operation
+from .operation.execute import sklearn_operation
 from .predict import definition as predict
 from .predict.execute import predict_table
 from .prepare import definition as prepare
@@ -52,6 +54,7 @@ def _builtins(directory=None, output_directory=None):
             (export, partial(export_table, output_directory=output_directory)),
             (sample, first_rows),
             (profile, profile_table),
+            (operation, sklearn_operation),
             (formula, expression),
             (select, select_columns),
             (similarity, text_similarity),
@@ -72,11 +75,37 @@ def _builtins(directory=None, output_directory=None):
     return builtins
 
 
+def _connect_operations(params):
+    """只在安装了算法处理拼图时提供入口，不修改全局的任务声明。"""
+    field = operation.SPEC["params"]["method"]
+    piece = operation.SPEC["label"]
+    catalog = params["algorithm"]["searchCatalog"]
+    links = catalog["taskPieces"]
+    groups = field["tasks"]
+    # 近邻搜索提供检索任务的一种实现。其他同名任务可直接关联。
+    for task in groups:
+        links["retrieval" if task == "neighbors" else task] = piece
+    for name in (*groups.values(), *field["options"]):
+        links[name.lower()] = piece
+    families = params["task"]["families"]
+    params["task"] = {
+        **params["task"],
+        "families": [
+            {**item, "piece": piece} if links.get(item["id"]) == piece else item
+            for item in families
+        ],
+    }
+
+
 def specifications():
     """只列出已安装的拼图。读取声明不运行数据源。"""
     has_sklearn = find_spec("sklearn") is not None
     fit = train.with_estimators(include_tabular=has_sklearn)
+    if has_sklearn:
+        _connect_operations(fit["params"])
     for key, (spec, _) in _builtins().items():
+        if key == operation.TYPE and not has_sklearn:
+            continue
         if key == train.TYPE:
             spec = fit
         elif key == define.TYPE:

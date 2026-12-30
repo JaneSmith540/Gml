@@ -169,7 +169,10 @@ class CanvasTests(CanvasCase):
         self.click("回归")
         expect(choices).to_contain_text("RandomForestRegressor")
         self.click("全部")
-        search.fill("聚类")
+        for keyword in ("聚类", "KMeans"):
+            search.fill(keyword)
+            expect(dialog.get_by_role("status")).to_contain_text("选择「算法处理」")
+        search.fill("目标检测")
         expect(dialog.get_by_role("status")).to_contain_text("暂未支持")
         self.click("重置筛选")
         search.fill("表格 sklearn 多分类 rf")

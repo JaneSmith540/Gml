@@ -21,6 +21,7 @@ from package.shared.protocol.workflow import validate_graph
 ROOT = Path(__file__).resolve().parents[3]
 SKLEARN = {
     "dataset.Sklearn@1",
+    "table.SklearnOperation@1",
     "table.Split@1",
     "table.ExtractFeatures@1",
     "table.Prepare@1",
@@ -39,6 +40,7 @@ def _sources():
         "runtime/engine": "__init__ run session",
         "nodes": "__init__ catalog",
         "nodes/extract": "__init__ definition execute",
+        "nodes/operation": "__init__ definition execute preview registry",
         "nodes/mirror": "__init__ definition execute",
         "shared": (
             "__init__ estimators expressions folds forecasting model_options prediction preprocessing rows submission "
@@ -49,7 +51,7 @@ def _sources():
         "shared/protocol": "__init__ data model ports workflow",
         "shared/_error": (
             "__init__ base bundle custom data_contract definitions evaluate export expression "
-            "files folds forecasting json merge mirror model_contract model_options node parameters prediction prepare "
+            "files folds forecasting json merge mirror model_contract model_options node operation parameters prediction prepare "
             "preview profile select similarity sklearn sklearn_table split stack submission tasks "
             "train validation workflow"
         ),
