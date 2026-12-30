@@ -227,6 +227,8 @@ _NAMES = {
     "LinearSVR": ("线性支持向量回归", ["svm"]),
     "LogisticRegression": ("逻辑回归", ["lr", "logit"]),
     "MLP": ("多层感知机", ["mlp"]),
+    "MultiTaskElasticNet": ("多任务弹性网络回归", ["多目标弹性网络"]),
+    "MultiTaskLasso": ("多任务套索回归", ["多目标套索"]),
     "MultinomialNB": ("多项式朴素贝叶斯", ["mnb"]),
     "NearestCentroid": ("最近质心分类", []),
     "NuSVC": ("ν 支持向量分类", ["svm"]),
@@ -282,7 +284,7 @@ def estimators() -> dict[str, ModelSpec]:
         # 特征或目标有取值限制时，必须已有对应的运行检查。
         if (
             (tags.input_tags.two_d_array or name == "IsotonicRegression")
-            and tags.target_tags.single_output
+            and (tags.target_tags.single_output or tags.target_tags.multi_output)
             and (
                 not tags.input_tags.positive_only or name in checks.FEATURE_REQUIREMENTS
             )
@@ -293,6 +295,8 @@ def estimators() -> dict[str, ModelSpec]:
             and callable(getattr(cls, "predict", None))
         ):
             task = kinds[tags.estimator_type]
+            if not tags.target_tags.single_output:
+                task = "multioutput" if task == "regression" else "multilabel"
             tasks = (task,)
             if task == "classification":
                 multiclass = tags.classifier_tags and tags.classifier_tags.multi_class
@@ -306,7 +310,7 @@ def estimators() -> dict[str, ModelSpec]:
                     tasks += ("multilabel",)
             elif name == "QuantileRegressor":
                 tasks = ("regression", "quantile")
-            elif tags.target_tags.multi_output:
+            elif task == "regression" and tags.target_tags.multi_output:
                 # 同一回归器可直接拟合多列数值目标，仍保留原有单目标入口。
                 tasks = ("regression", "multioutput")
             label, aliases = _label(name)
