@@ -10,7 +10,7 @@ from .base import GmlError
 
 
 NUMERIC_FILLS = ("median", "mean", "zero", "keep")
-CATEGORY_FILLS = ("most_frequent", "constant")
+CATEGORY_FILLS = ("most_frequent", "constant", "keep")
 
 
 def check_options(numeric, categorical, standardize, minmax):
@@ -23,7 +23,7 @@ def check_options(numeric, categorical, standardize, minmax):
     if categorical not in CATEGORY_FILLS:
         raise GmlError(
             "INVALID_CATEGORY_FILL",
-            "缺失类别请填入最常见类别，或单独作为一类。",
+            "类别列可以填入最常见的类别、单独作为一类，或选择「无」保留缺失值。",
             field="categorical",
         )
     for name, value, label in (
@@ -56,7 +56,9 @@ def column_rules(rules, numbers, categories):
                 rule.keys() - {"fill"}
                 or rule.get("fill", "constant") not in CATEGORY_FILLS
             ):
-                invalid(f"「{name}」是类别列，只能填入最常见的类别或单独作为一类。")
+                invalid(
+                    f"「{name}」是类别列，请选择「最常见的类别」「单独作为一类」或「无」。"
+                )
             continue
         if "fill" in rule and rule["fill"] not in NUMERIC_FILLS:
             invalid(f"「{name}」是数值列，请选择数值填补方式。")
