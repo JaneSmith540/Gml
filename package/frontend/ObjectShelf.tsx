@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { projectName } from './runtime'
-import { Boxes, BrainCircuit, Check, Database, GripVertical, LocateFixed, Pencil, Plus, Search, X } from 'lucide-react'
+import { Boxes, BrainCircuit, Check, Database, Eye, LocateFixed, Pencil, Plus, Search, X } from 'lucide-react'
 import { mirrorEntry, mirrorKind, objectFamilies, objectLabel, objectVersion, type ObjectEntry } from './objectRefs'
 import type { Block, Workflow } from './workflow'
 import './objects.css'
@@ -58,7 +58,7 @@ export function ObjectShelf({ objects, inspect, busy, enabled, error, rename, ad
     </form>
     return <div key={id} className={'object-row ' + (family ? 'family' : 'version')}>
       <button aria-label={label} aria-pressed={id === selected}
-        title={family ? name + ' · 按 F2 改名' : label + ' · ' + item.output + ' · 拖到画布'}
+        title={family ? name + ' · 按 F2 改名' : label + ' · ' + item.output + ' · 单击预览，拖到画布添加镜像'}
         draggable={!family} onDragStart={event => {
           event.dataTransfer.setData('application/gml-piece', type)
           event.dataTransfer.effectAllowed = 'copy'
@@ -73,7 +73,7 @@ export function ObjectShelf({ objects, inspect, busy, enabled, error, rename, ad
             begin(id)
           }
         }}>
-        {family ? model ? <BrainCircuit /> : <Database /> : <GripVertical />}
+        {family ? model ? <BrainCircuit /> : <Database /> : <Eye />}
         <span>{family ? item.name : objectVersion(item)}</span>
         <small>{family ? item.source : summary(item)}</small>
       </button>

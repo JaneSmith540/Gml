@@ -89,6 +89,10 @@ class ObjectShelfTests(ServiceCase):
         self.assertTrue(reset.value.ok)
         page.reload()
         expect(mirror).to_contain_text("基准模型", timeout=15_000)
+        with page.expect_response("**/api/object-preview"):
+            self.click("预览 随机森林分类 · v1 · 基准模型")
+        expect(self.result.get_by_text("模型概览", exact=True)).to_be_visible()
+        self.click("关闭结果")
         self.node("infer").click()
         self.click("运行至此")
         expect(self.result).to_contain_text("30 行", timeout=60_000)

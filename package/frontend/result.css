@@ -50,6 +50,7 @@
   border-bottom: 1px solid var(--line);
 }
 .result-bar > svg { color: var(--accent); flex: none }
+.preview-kind { color: var(--secondary); white-space: nowrap; font-size: 12px; margin-right: 4px }
 .result-bar code, .result-bar strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .result-bar code { color: var(--accent); max-width: 35%; margin: 0 6px }
 .result-bar strong { margin-right: auto; font-weight: 500 }

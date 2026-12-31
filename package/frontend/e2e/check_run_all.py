@@ -6,6 +6,41 @@ from check_run import ServiceCase
 
 
 class RunAllTests(ServiceCase):
+    def test_piece_preview_runs_only_when_needed(self):
+        calls = []
+        self.page.on("request", lambda request: calls.append(request.url.split("/")[-1]))
+        self.click("运行并预览 鸢尾花")
+        expect(self.result).to_contain_text("150 行 × 5 列", timeout=60_000)
+        expect(self.result.get_by_text("数据预览", exact=True)).to_be_visible()
+        self.click("列统计")
+        self.click("自定义概览")
+        self.click("取消设置")
+        self.click("关闭结果")
+        self.click("预览 鸢尾花")
+        expect(self.result).to_contain_text("150 行 × 5 列")
+        self.click("运行记录")
+        self.click("预览 鸢尾花")
+        expect(self.result.get_by_role("table", name="数据表")).to_be_visible()
+        self.click("运行并预览 训练模型")
+        expect(self.result.get_by_text("模型预览", exact=True)).to_be_visible(timeout=60_000)
+        self.click("预览 鸢尾花")
+        expect(self.result).to_contain_text("150 行 × 5 列")
+        self.click("预览 训练模型")
+        expect(self.result.get_by_text("模型概览", exact=True)).to_be_visible()
+        self.assertEqual(calls.count("run"), 2)
+        self.assertNotIn("run-all", calls)
+
+    def test_preview_does_not_execute_exports_upstream(self):
+        calls = []
+        self.page.on("request", lambda request: calls.append(request.url.split("/")[-1]))
+        self.click("添加拼图")
+        self.page.get_by_role("button", name="导出文件").first.click()
+        self.click("添加拼图")
+        self.click("取前几行")
+        self.click("预览 取前几行")
+        expect(self.page.get_by_role("alert")).to_contain_text("预览不会写入文件")
+        self.assertNotIn("run", calls)
+
     def test_review_branches(self):
         calls = []
         self.page.on(
