@@ -63,7 +63,7 @@ def _sources():
             yield (Path("package") / group / f"{name}.py").as_posix()
     for node in (
         "custom define evaluate export expression file first_rows infer merge predict prepare "
-        "profile select similarity sklearn split stack train"
+        "select similarity sklearn split stack train"
     ).split():
         for module in ("__init__", "definition", "execute", "preview"):
             yield f"package/nodes/{node}/{module}.py"

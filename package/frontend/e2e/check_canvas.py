@@ -51,6 +51,23 @@ class CanvasCase(unittest.TestCase):
 
 
 class CanvasTests(CanvasCase):
+    def test_reopen_iris_draft_removes_profile_and_keeps_edits(self):
+        self.page.evaluate("""() => {
+            const key = 'gml.canvas.sklearn'
+            const graph = JSON.parse(localStorage.getItem(key))
+            graph.nodes.source.name = '我的鸢尾花'
+            graph.nodes.profile = {type: 'table.Profile@1', inputs: {data: 'source'}}
+            graph.layout.profile = {x: 180, y: 120}
+            localStorage.setItem(key, JSON.stringify(graph))
+        }""")
+        self.page.reload()
+        expect(self.node("source")).to_contain_text("我的鸢尾花")
+        expect(self.node("profile")).to_have_count(0)
+        expect(self.page.locator(".react-flow__edge")).to_have_count(5)
+        saved = self.page.evaluate("JSON.parse(localStorage.getItem('gml.canvas.sklearn'))")
+        self.assertNotIn("profile", saved["nodes"])
+        self.assertNotIn("profile", saved["layout"])
+
     def test_add_evaluation_after_training(self):
         self.node("report").click()
         self.page.keyboard.press("Delete")

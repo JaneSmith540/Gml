@@ -268,8 +268,7 @@ function checkUniqueKeys(text: string) {
   }
 }
 
-/** 与 Python 协议保持相同的草稿结构。拼图参数的业务条件由执行器检查。 */
-export function readDraft(text: string, catalog: Catalog): Workflow {
+export function decodeDraft(text: string): unknown {
   let graph: unknown
   try {
     graph = JSON.parse(text.replace(/^\uFEFF/, ''), (_, value) => {
@@ -283,6 +282,11 @@ export function readDraft(text: string, catalog: Catalog): Workflow {
   if (new TextEncoder().encode(JSON.stringify(graph)).length > 256 * 1024) {
     throw Error('工作流超过 256 KB，请拆分后再导入。')
   }
+  return graph
+}
+
+/** 与 Python 协议保持相同的草稿结构。拼图参数的业务条件由执行器检查。 */
+export function validateDraft(graph: unknown, catalog: Catalog): Workflow {
   const draft = validateBody(graph, catalog)
   if ('definitions' in draft) validateDefinitions(draft.definitions, catalog)
   return draft

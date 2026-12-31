@@ -14,7 +14,6 @@ from package.nodes.mirror.execute import read_object
 from package.nodes.operation.execute import sklearn_operation as sklearn_operation
 from package.nodes.predict.execute import predict_table as predict_table
 from package.nodes.prepare.execute import prepare_table as prepare_table
-from package.nodes.profile.execute import profile_table as profile_table
 from package.nodes.select.execute import select_columns as select_columns
 from package.nodes.similarity.execute import text_similarity as text_similarity
 from package.nodes.split.execute import split_table as split_table
@@ -85,7 +84,6 @@ NAMES = {
     "dataset.Sklearn@1": "sklearn_dataset",
     "table.FirstRows@1": "first_rows",
     "table.SklearnOperation@1": "sklearn_operation",
-    "table.Profile@1": "profile_table",
     "table.Expression@1": "expression",
     "table.SelectColumns@1": "select_columns",
     "table.TextSimilarity@1": "text_similarity",

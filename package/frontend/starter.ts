@@ -74,7 +74,6 @@ export function caption(block: Block, piece: Piece) {
       return model + ' · ' + input + (piece.params.task?.optionLabels?.[task] ?? task)
     }
     case 'table.Evaluate@1': return '预测任务 · ' + choice('task')
-    case 'table.Profile@1': return '缺失值、不同取值与统计量'
     default: return piece.category
   }
 }

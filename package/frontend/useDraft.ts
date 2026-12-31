@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 import { projectName, send } from './runtime'
 import { starter, type Start } from './starter'
-import { parseWorkflow, type Catalog, type Workflow } from './workflow'
+import { restoreDraft, type Catalog, type Workflow } from './workflow'
 
 const key = (start: Start) => 'gml.canvas.' + start
-export type Draft = { graph: Workflow; writable: boolean; revision?: number }
+export type Draft = { graph: Workflow; writable: boolean; revision?: number; changed?: boolean }
 
 function browserDraft(catalog: Catalog, start: Start): Draft {
   try {
     const saved = localStorage.getItem(key(start))
-    return { graph: saved ? parseWorkflow(saved, catalog) : starter(start), writable: true }
+    return { graph: saved ? restoreDraft(saved, catalog).graph : starter(start), writable: true }
   } catch {
     // 例如暂时缺少某个数据源。先保留无法解析的原稿。
     return { graph: starter(start), writable: false }
@@ -26,8 +26,8 @@ export function useDraft(catalog: Catalog, start: Start) {
     send<{ graph: Workflow | null; revision: number }>('project/load', { workspace: start })
       .then(({ graph, revision }) => {
         if (!active) return
-        const parsed = graph === null ? starter(start) : parseWorkflow(JSON.stringify(graph), catalog)
-        setDraft({ graph: parsed, revision, writable: true })
+        const parsed = graph === null ? { graph: starter(start) } : restoreDraft(JSON.stringify(graph), catalog)
+        setDraft({ ...parsed, revision, writable: true })
       })
       .catch(e => { if (active) setError(e.message) })
     return () => { active = false }
@@ -40,7 +40,7 @@ export function useSaveDraft(start: Start, initial: Draft, graph: Workflow) {
   const [committed, commit] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const pending = Boolean(projectName && (busy || graph !== committed.graph))
+  const pending = Boolean(projectName && (busy || committed.changed || graph !== committed.graph))
 
   useEffect(() => {
     if (projectName || !initial.writable) return

@@ -32,8 +32,6 @@ from .predict import definition as predict
 from .predict.execute import predict_table
 from .prepare import definition as prepare
 from .prepare.execute import prepare_table
-from .profile import definition as profile
-from .profile.execute import profile_table
 from .select import definition as select
 from .select.execute import select_columns
 from .similarity import definition as similarity
@@ -53,7 +51,6 @@ def _builtins(directory=None, output_directory=None):
             (local, partial(read_table, directory=directory)),
             (export, partial(export_table, output_directory=output_directory)),
             (sample, first_rows),
-            (profile, profile_table),
             (operation, sklearn_operation),
             (formula, expression),
             (select, select_columns),

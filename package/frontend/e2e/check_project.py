@@ -1,6 +1,6 @@
 """用全新浏览器重新打开项目，验证镜像和画布不依赖浏览器缓存。"""
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -42,6 +42,27 @@ class ProjectTests(CanvasCase):
 
     def saved(self):
         expect(self.page.locator(".project-status")).to_contain_text("已保存到项目")
+
+    def test_remove_profile_once_when_reopening_project(self):
+        from package.runtime.project import Project
+
+        with closing(Project(self.folder)) as project:
+            project.drafts.save("local", 0, {
+                "schemaVersion": 1,
+                "nodes": {
+                    "source": {"type": "dataset.File@1", "name": "我的源表"},
+                    "stats": {"type": "table.Profile@1", "inputs": {"data": "source"}},
+                },
+            })
+        for _ in range(2):
+            with self.project("local"):
+                expect(self.node("source")).to_contain_text("我的源表")
+                expect(self.node("stats")).to_have_count(0)
+                self.saved()
+        with closing(Project(self.folder)) as project:
+            saved = project.drafts.load("local")
+            self.assertEqual(saved["revision"], 2)
+            self.assertEqual(list(saved["graph"]["nodes"]), ["source"])
 
     def train_classifier(self):
         self.click("全部运行")

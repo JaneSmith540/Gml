@@ -26,7 +26,7 @@ class SessionTests(unittest.TestCase):
                 "params": {"columns": {"pairs": self.pairs}},
             },
             "head": {"type": "table.FirstRows@1", "inputs": {"data": "pick"}},
-            "profile": {"type": "table.Profile@1", "inputs": {"data": "raw"}},
+            "sample": {"type": "table.FirstRows@1", "inputs": {"data": "raw"}},
         }
         self.graph = {"schemaVersion": 1, "nodes": self.nodes}
 
@@ -138,7 +138,7 @@ class SessionTests(unittest.TestCase):
                 self.assertIsNone(infer_columns(self.graph, ref, self.root))
 
     def test_changes_recompute_just_the_affected_branch(self):
-        profile = self.session.run(self.graph, target="profile")
+        sample = self.session.run(self.graph, target="sample")
         first = self.session.run(self.graph, target="head")
         self.assertEqual(self.session.executed, ["pick", "head"])
         self.assertEqual(self.session.reused, ["raw"])
@@ -149,14 +149,14 @@ class SessionTests(unittest.TestCase):
         self.pairs[0][1] = "成绩"
         self.assertEqual(self.session.run(self.graph, target="head").columns, ["成绩"])
         self.assertEqual(self.session.executed, ["pick", "head"])
-        self.assertIs(self.session.run(self.graph, target="profile"), profile)
-        self.assertEqual(self.session.reused, ["raw", "profile"])
+        self.assertIs(self.session.run(self.graph, target="sample"), sample)
+        self.assertEqual(self.session.reused, ["raw", "sample"])
 
     def test_file_change_invalidates_unvisited_descendants(self):
         self.session.run(self.graph, target="head")
         self.source.write_text("分数\n101\n", encoding="utf-8")
-        self.session.run(self.graph, target="profile")
-        self.assertEqual(self.session.executed, ["raw", "profile"])
+        self.session.run(self.graph, target="sample")
+        self.assertEqual(self.session.executed, ["raw", "sample"])
         result = self.session.run(self.graph, target="head")
         self.assertEqual(self.session.executed, ["pick", "head"])
         self.assertEqual(result.rows(), [(101,)])
