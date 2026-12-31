@@ -177,10 +177,12 @@ export function links(graph: Workflow, catalog: Catalog): Link[] {
 }
 
 /** 只在接法唯一时自动接线。自定义拼图的类型仅供参考，多输入的顺序由用户决定。 */
-export function uniqueConnection(from: Piece, to: Piece) {
+export function uniqueConnection(from: Piece, to: Piece, onlyInput?: string) {
   if (from.contract.advisory || to.contract.advisory) return
   let match: { output: string; input: string } | undefined
   for (const input of Object.keys(to.contract.inputs)) {
+    // 验证数据要手动指定，不能把当前选中的表当作验证集。
+    if (onlyInput && input !== onlyInput) continue
     for (const output of Object.keys(from.contract.outputs)) {
       if (!canConnect(from.contract, output, to.contract, input)) continue
       if (match || Object.hasOwn(to.multipleInputs, input)) return

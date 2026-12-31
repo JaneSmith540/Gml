@@ -20,6 +20,8 @@ from .file import definition as local
 from .file.execute import read_table
 from .first_rows import definition as sample
 from .first_rows.execute import first_rows
+from .importance import definition as importance
+from .importance.execute import feature_importance
 from .infer import definition as infer
 from .infer.execute import infer_table
 from .merge import definition as merge
@@ -65,6 +67,7 @@ def _builtins(directory=None, output_directory=None):
             (infer, infer_table),
             (predict, predict_table),
             (evaluate, evaluate_table),
+            (importance, feature_importance),
         )
     }
     for key, kind in MIRROR_KINDS.items():

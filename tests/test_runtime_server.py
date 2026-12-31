@@ -1,6 +1,7 @@
 """用临时工作流验证本机服务的访问边界、分页和内核重置。"""
 
 from http.client import HTTPConnection
+from importlib.util import find_spec
 import json
 from pathlib import Path
 import re
@@ -142,6 +143,53 @@ class RuntimeServerTests(ServerCase):
             )
             self.assertEqual(result["preview"]["tables"][0]["rows"], [[value]])
             self.post("reset", {})
+
+    @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
+    def test_importance_requires_labeled_data_and_does_not_reload_files(self):
+        root = self.static.parent
+        train = root / "训练.csv"
+        train.write_text("x,y\n1,2\n2,4\n3,6\n4,8\n", encoding="utf-8")
+        valid = root / "验证.csv"
+        valid.write_text("x\n5\n6\n7\n", encoding="utf-8")
+        fit = {
+            "type": "table.Fit@1",
+            "inputs": {"data": "train"},
+            "params": {"target": "y", "task": "regression", "algorithm": "tree"},
+        }
+        graph = {
+            "schemaVersion": 1,
+            "nodes": {
+                "train": {"type": "dataset.File@1", "params": {"file": train.name}},
+                "valid": {"type": "dataset.File@1", "params": {"file": valid.name}},
+                "fit": fit,
+            },
+        }
+        run = {"target": "fit", "graph": graph}
+        request = {"target": "fit", "metric": "mae", "seed": 42, "repeats": 3}
+        first = self.post("run", run)
+        self.assertFalse(first["preview"]["model"]["hasValidation"])
+        request["runId"] = first["runId"]
+        error = self.post("importance", request, 400)["error"]
+        self.assertEqual(error["code"], "MISSING_VALIDATION")
+
+        fit["inputs"]["other"] = "valid"
+        unlabeled = self.post("run", run)
+        self.assertFalse(unlabeled["preview"]["model"]["hasValidation"])
+        valid.write_text("x,y\n5,10\n6,12\n7,14\n", encoding="utf-8")
+        second = self.post("run", run)
+        self.assertTrue(second["preview"]["model"]["hasValidation"])
+        train.unlink()
+        valid.unlink()
+        error = self.post("importance", request, 400)["error"]
+        self.assertEqual(error["code"], "RESULT_EXPIRED")
+        request["runId"] = second["runId"]
+        result = self.post("importance", request)
+        self.assertEqual(result["columns"], ["x"])
+        self.assertEqual(result["rows"], 3)
+        self.assertEqual(result["metric"], "mae")
+        self.assertEqual(result["baseline"], 4.0)
+        self.assertEqual(result["values"], [0.0])
+        self.assertEqual(result["std"], [0.0])
 
     def test_run_page_and_reset(self):
         node = {"type": "dataset.File@1", "params": {"file": "data.csv"}}

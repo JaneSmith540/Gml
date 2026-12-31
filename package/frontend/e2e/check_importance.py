@@ -1,0 +1,96 @@
+"""在模型预览里选择计算方法，或在画布上生成可复用的重要性表格。"""
+
+from playwright.sync_api import expect
+
+from check_model_parameters import choose
+from check_run import ServiceCase
+
+
+class ImportanceTests(ServiceCase):
+    def test_switch_method_without_retraining(self):
+        calls = []
+        self.page.on("request", lambda req: calls.append(req.url.split("/")[-1]))
+        self.click("运行并预览 训练模型")
+        expect(self.result).to_contain_text("模型概览", timeout=60_000)
+        self.click("特征")
+        table = self.result.get_by_role("table", name="特征列表")
+        method = self.result.get_by_label("计算方法", exact=True)
+        expect(method.locator("option")).to_have_text(["模型系数", "置换重要性"])
+        expect(table).to_contain_text("平均绝对系数")
+        self.result.get_by_label("类别", exact=True).select_option(index=1)
+        expect(table).to_contain_text("类别系数")
+        expect(table.locator(".negative").first).to_be_attached()
+        method.select_option("permutation")
+        expect(table).to_contain_text("待计算")
+        expect(self.result).to_contain_text("预计预测 21 次")
+        self.assertNotIn("importance", calls)
+        self.click("高级设置")
+        count = self.result.get_by_label("重复次数")
+        count.fill("0")
+        expect(
+            self.result.get_by_role("button", name="计算", exact=True)
+        ).to_be_disabled()
+        count.fill("3")
+        self.click("计算")
+        expect(self.result).to_contain_text("基准准确率", timeout=60_000)
+        expect(table).to_contain_text("±")
+        search = self.result.get_by_placeholder("搜索特征")
+        search.fill("petal")
+        expect(table.locator("tbody tr")).to_have_count(2)
+        method.select_option("coefficient")
+        method.select_option("permutation")
+        expect(table).to_contain_text("±")
+        self.result.get_by_label("评价指标").select_option("f1_macro")
+        expect(table).to_contain_text("待计算")
+        self.assertEqual(calls.count("importance"), 1)
+        self.assertEqual(calls.count("run"), 1)
+
+    def test_saved_tree_needs_an_explicit_validation_table(self):
+        self.node("fit").click()
+        choose(self.page, "RandomForestClassifier")
+        self.click("全部运行")
+        expect(self.result).to_be_visible(timeout=60_000)
+        self.click("对象栏")
+        self.click("模型对象")
+        self.click("随机森林分类 · v1")
+        expect(self.result).to_contain_text("模型概览")
+        self.click("关闭对象栏")
+        self.click("特征")
+        expect(self.result).to_contain_text("不纯度下降占比")
+        self.result.get_by_label("计算方法").select_option("permutation")
+        expect(self.result).to_contain_text("请选择含目标列的验证数据")
+        field = self.result.get_by_label("验证数据", exact=True)
+        source = field.locator("option").filter(has_text="数据切片二 · v1")
+        field.select_option(value=source.get_attribute("value"))
+        self.click("计算")
+        expect(self.result).to_contain_text("30 行", timeout=60_000)
+        expect(self.result.locator(".feature-weight")).to_have_count(4)
+
+    def test_neighbors_keep_input_features_before_permutation(self):
+        self.node("fit").click()
+        choose(self.page, "KNeighborsClassifier")
+        self.click("运行至此")
+        expect(self.result).to_contain_text("模型概览", timeout=60_000)
+        self.click("特征")
+        method = self.result.get_by_label("计算方法", exact=True)
+        expect(method.locator("option")).to_have_text(["仅查看特征", "置换重要性"])
+        expect(self.result.get_by_role("table")).to_contain_text("特征名")
+        method.select_option("permutation")
+        expect(self.result.get_by_role("table")).to_contain_text("原始列名")
+        self.click("计算")
+        expect(self.result).to_contain_text("基准准确率", timeout=60_000)
+
+    def test_importance_piece_outputs_a_table(self):
+        self.click("添加拼图")
+        self.click("计算特征重要性")
+        panel = self.page.get_by_role("complementary", name="拼图详情")
+        panel.get_by_label("训练好的模型", exact=True).select_option("fit.fitted")
+        expect(panel.get_by_label("重复次数")).to_have_count(0)
+        panel.get_by_label("计算方法").select_option("permutation")
+        expect(panel.get_by_label("置换用的验证表", exact=True)).to_have_value("")
+        panel.get_by_label("置换用的验证表", exact=True).select_option("split.second")
+        panel.get_by_label("评价指标").select_option("f1_macro")
+        self.click("运行至此")
+        expect(self.result).to_contain_text("标准差", timeout=60_000)
+        expect(self.result.locator("tbody tr")).to_have_count(4)
+        expect(self.result).to_contain_text("宏平均 F1")

@@ -8,6 +8,7 @@ from package.nodes.evaluate.execute import evaluate_table as evaluate_table
 from package.nodes.expression.execute import expression as expression
 from package.nodes.extract.execute import extract_features as extract_features
 from package.nodes.first_rows.execute import first_rows as first_rows
+from package.nodes.importance.execute import feature_importance as feature_importance
 from package.nodes.infer.execute import infer_table as infer_table
 from package.nodes.merge.execute import merge_columns as merge_columns
 from package.nodes.mirror.execute import read_object
@@ -97,5 +98,6 @@ NAMES = {
     "table.Infer@1": "infer_table",
     "table.Predict@1": "predict_table",
     "table.Evaluate@1": "evaluate_table",
+    "table.FeatureImportance@1": "feature_importance",
     "table.Export@1": "export_table",
 }

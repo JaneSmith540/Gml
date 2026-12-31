@@ -74,6 +74,7 @@ export function caption(block: Block, piece: Piece) {
       return model + ' · ' + input + (piece.params.task?.optionLabels?.[task] ?? task)
     }
     case 'table.Evaluate@1': return '预测任务 · ' + choice('task')
+    case 'table.FeatureImportance@1': return choice('method')
     default: return piece.category
   }
 }

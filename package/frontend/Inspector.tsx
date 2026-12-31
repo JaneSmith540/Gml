@@ -31,6 +31,7 @@ export function Inspector({ mirror, duplicate, select, workspace, catalog, graph
   const block = graph.nodes[id]
   const piece = catalog[block.type]
   const inputs = slots(block, piece)
+  const needsValidation = block.type === 'table.FeatureImportance@1' && block.params?.method === 'permutation'
   const outputs = Object.entries(piece.outputLabels)
   const connections = inputs.map(({ key, index, ...input }) => {
     const wire = view.wires.find(({ link }) => link.target === id && link.input === key && link.index === index)
@@ -39,10 +40,11 @@ export function Inspector({ mirror, duplicate, select, workspace, catalog, graph
     const card = wire && view.cards.get(wire.source)
     const name = card?.name
     const warning = active && source && connectionWarning(source.contract, active.output, piece.contract, key)
-    const required = !piece.optionalInputs.includes(key) && (index === undefined || index < piece.multipleInputs[key])
+    const optional = piece.optionalInputs.includes(key) && !(needsValidation && key === 'data')
+    const required = !optional && (index === undefined || index < piece.multipleInputs[key])
     const missing = !active && required
     const hint = card && name + ' · ' + card.outputs.find(port => port.id === wire?.sourceHandle)?.label
-    return { ...input, key, index, active, name, missing, warning, hint }
+    return { ...input, key, index, active, name, optional, missing, warning, hint }
   })
   const names = [...new Set(connections.map(input => input.name).filter(Boolean))]
   const needsInput = connections.some(input => input.missing || input.warning)
@@ -73,9 +75,9 @@ export function Inspector({ mirror, duplicate, select, workspace, catalog, graph
           <span className={needsInput ? 'missing' : undefined}>{needsInput ? '检查连接' : names.join('、') || '未连接'}</span>
           <ChevronRight />
         </summary>
-        {connections.map(({ key, slot, label, index, active, missing, warning, hint }) =>
+        {connections.map(({ key, slot, label, index, active, optional, missing, warning, hint }) =>
           <div className="field" key={slot}>
-            <label htmlFor={'port-' + slot}>{label}{piece.optionalInputs.includes(key) && '（可选）'}</label>
+            <label htmlFor={'port-' + slot}>{label}{optional && '（可选）'}</label>
             <select id={'port-' + slot} value={active ? active.source + '.' + active.output : ''}
               title={hint}
               onChange={e => {
@@ -94,7 +96,8 @@ export function Inspector({ mirror, duplicate, select, workspace, catalog, graph
                   return <option key={ref} value={ref}>{card.name} · {label} ({owner})</option>
                 }))}
             </select>
-            {missing && <small role="status">请连接上游拼图</small>}
+            {missing && <small role="status">{needsValidation && key === 'data'
+              ? '请接入含目标列的原始验证表，例如「划分数据」的第二张切片。' : '请连接上游拼图'}</small>}
             {warning && <small role="status" className="warning">{warning}</small>}
           </div>)}
       </details>}

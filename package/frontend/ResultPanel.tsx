@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BrainCircuit, ChartNoAxesColumn, ChevronLeft, ChevronRight, History, Maximize2, Minimize2, Table2, X } from 'lucide-react'
 import { ModelComparison, type Comparison } from './ModelComparison'
 import { ResultActions } from './ResultActions'
-import { ModelPreview, type ModelInfo } from './ObjectPreview'
+import { ModelPreview, type ImportanceControls, type ModelInfo } from './ObjectPreview'
 import { ColumnStats, defaultOverview } from './ColumnStats'
 import type { Start } from './starter'
 import type { ArtifactKind, SaveChoice } from './runtime'
@@ -58,6 +58,7 @@ type Props = {
   picker?: React.ReactNode
   result: RunResult
   previewRequest: number
+  importance: ImportanceControls
   busy: boolean
   onSave: (choice: SaveChoice) => Promise<string>
   onPage: (offset: number, fold?: number) => void
@@ -127,7 +128,7 @@ function Names({ label, names }: { label: string; names: string[] }) {
   </section>
 }
 
-export function ResultPanel({ workspace, name, picker, graph, result, previewRequest, busy, onSave, onPage, onClose }: Props) {
+export function ResultPanel({ workspace, name, picker, graph, result, previewRequest, busy, importance, onSave, onPage, onClose }: Props) {
   const { target, executed, reused, offset, limit, preview } = result
   const { summary, stats, tables, columns, folds, allowAllFolds } = preview
   const fold = preview.fold ?? undefined
@@ -193,12 +194,12 @@ export function ResultPanel({ workspace, name, picker, graph, result, previewReq
       {tab === 'preview' && <span className="preview-kind">{preview.model ? '模型预览' : table ? '数据预览' : '运行结果'}</span>}
       {picker ?? <code title={target}>{name}</code>}
       <strong title={summary}>{tab === 'compare' ? '各模型整体指标' : summary}</strong>
-      {result.comparison && <button aria-label="模型对比" aria-pressed={tab === 'compare'}
+      {result.comparison && <button aria-label="模型对比" disabled={busy} aria-pressed={tab === 'compare'}
         title={tab === 'compare' ? '返回结果' : '模型对比'}
         onClick={() => switchTo(tab === 'compare' ? 'preview' : 'compare')}>
         <ChartNoAxesColumn /><span>模型对比</span>
       </button>}
-      {!result.objectId && <button aria-label="运行记录" title={tab === 'log' ? '返回结果' : '查看运行记录'} aria-pressed={tab === 'log'}
+      {!result.objectId && <button aria-label="运行记录" disabled={busy} title={tab === 'log' ? '返回结果' : '查看运行记录'} aria-pressed={tab === 'log'}
         onClick={() => switchTo(tab === 'log' ? 'preview' : 'log')}>
         <History /><span>执行 {executed.length} · 复用 {reused.length}</span>
       </button>}
@@ -263,7 +264,7 @@ export function ResultPanel({ workspace, name, picker, graph, result, previewReq
         </form>}
         </>}
       </div>}
-      {preview.model ? <ModelPreview key={target} model={preview.model} columns={columns ?? []} stats={stats} /> :
+      {preview.model ? <ModelPreview key={target} model={preview.model} columns={columns ?? []} stats={stats} importance={importance} /> :
       profiling ? <ColumnStats key={JSON.stringify([target, table.key, fold])} result={result} table={table}
         settings={overview} configure={configure} workspace={workspace} indices={indices} busy={busy} onSave={onSave} /> :
       <div className="result-scroll" ref={scroll} key={`${target}.${table?.key}`}>

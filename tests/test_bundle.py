@@ -165,6 +165,31 @@ class BundleTests(unittest.TestCase):
         self.assertNotIn("分数", lines[0])
         self.assertEqual(len(lines[0].split(",")), 2)
 
+    @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
+    def test_importance_table_with_held_out_iris_rows(self):
+        self.nodes.clear()
+        self.nodes.update(
+            raw={"type": "dataset.Sklearn@1"},
+            cut={
+                "type": "table.Split@1",
+                "inputs": {"data": "raw"},
+                "params": {"target": "target"},
+            },
+            fit={"type": "table.Fit@1", "inputs": {"data": "cut.first"}},
+            rank={
+                "type": "table.FeatureImportance@1",
+                "inputs": {"model": "fit.fitted", "data": "cut.second"},
+                "params": {"method": "permutation", "repeats": 2},
+            },
+            save=_export("rank", "排名.csv"),
+        )
+        self.unpack()
+        self.run_script()
+        rows = (self.package / "output" / "排名.csv").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(rows), 5)
+        self.assertIn("标准差", rows[0])
+        self.assertIn("置换重要性", rows[1])
+
     def test_text_similarity_round_trip_and_export_without_sklearn(self):
         self.nodes["compare"] = {
             "type": "table.TextSimilarity@1",

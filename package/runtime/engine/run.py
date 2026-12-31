@@ -7,6 +7,7 @@ from functools import cache
 from dask import compute, delayed
 
 from package.nodes.catalog import active_params, bind, resolve_inputs
+from package.nodes.importance.definition import TYPE as IMPORTANCE
 from package.nodes.mirror.definition import MIRROR_KINDS
 from package.shared._error.node import (
     at_node,
@@ -44,6 +45,9 @@ def _prepare(key, nodes, directory, output_directory, object_reader) -> _Step:
             spec.get("multipleInputs"),
         )
         check_parameters(params, spec["params"])
+        if node["type"] == IMPORTANCE and params.get("method", "native") == "native":
+            # 保留画布接线供切换方法时复用。读取权重不应触发验证表的延迟预测。
+            inputs = {"model": inputs["model"]}
         if node["type"] in MIRROR_KINDS:
             # 先核对所有需要的镜像，缺失时不能让另一条分支先写文件或训练。
             value = fn(reader=object_reader, **params)

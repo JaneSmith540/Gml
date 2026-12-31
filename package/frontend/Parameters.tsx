@@ -149,6 +149,7 @@ function parameterContext(graph: Workflow, id: string, piece: Piece, publicOnly:
   const { upstream, inherited } = targetContext(graph, id)
   const fields = block.type === 'table.Prepare@1' ? prepareFields(graph, id, piece) : piece.params
   const entries = Object.entries(fields).filter(([name, field]) => {
+    if (block.type === 'table.FeatureImportance@1' && name !== 'method') return method === 'permutation'
     if (block.type === 'table.Split@1') {
       if (name === 'test_size') return method === 'holdout'
       if (name === 'folds' || name === 'fold') return method !== 'holdout'

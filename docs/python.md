@@ -14,6 +14,8 @@ report = ml.evaluate_table(fit.predictions)
 
 在 Python 解释器里查看 `report.metrics` 可以看到评分。要预测另一份数据，调用 `ml.infer_table(data=other, model=fit.fitted)`，其中 `other` 是含有所需特征列的表格。
 
+用 `ml.feature_importance(fit.fitted)` 读取这棵树的特征重要性。也可以用 `ml.feature_importance(fit.fitted, split.second, method="permutation")` 在验证表上[计算置换重要性](workflows.md#计算特征重要性)。两种方法都返回按重要性降序排列的表格。
+
 ## 读写本地文件
 
 在脚本中调用 `ml.read_table(file="样本.csv")` 从当前工作目录读表。通过环境变量 `GML_DATA_DIR` 可以指定其他目录。名称只填文件名，例如 `样本.csv`。

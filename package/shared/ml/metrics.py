@@ -29,6 +29,12 @@ METRICS = {
 
 _REGRESSION_LABELS = {"rmse": "RMSE", "mae": "MAE", "r2": "R²"}
 
+# 置换时每轮只计算一个指标。每项的第一个指标也是自动选择的默认值。
+PERMUTATION_METRICS = {
+    "classification": ("accuracy", "f1_macro"),
+    "regression": tuple(_REGRESSION_LABELS),
+}
+
 # 第一项用于摘要。报告和分折表沿用原有列顺序。
 TASK_METRICS = {
     "classification": ("accuracy", "precision_macro", "recall_macro", "f1_macro"),

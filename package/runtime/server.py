@@ -119,6 +119,7 @@ class _Handler(BaseHTTPRequestHandler):
                 "/api/column-hints",
                 "/api/page",
                 "/api/object-preview",
+                "/api/importance",
                 "/api/column-stats",
                 "/api/profile-object",
                 "/api/save",
