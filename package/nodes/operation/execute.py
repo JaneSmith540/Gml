@@ -144,9 +144,12 @@ def sklearn_operation(data, *, method="KMeans", target="", exclude="", kwargs=No
     prepare.check_size(len(names), data.height, port="data")
     params = {**spec["defaults"], **checks.options(kwargs)}
     with importing_sklearn(), checks.running(method, spec["inputs"]):
+        # 在 Polars 转换前导入 NumPy，缺少可选依赖时由工作台给出安装提示。
+        import numpy as np
+
         if spec["task"] == "preprocessing":
             return transform(data, target, names, method, params)
-        x = data.select(names).to_numpy().astype(float)
+        x = data.select(names).to_numpy().astype(np.float64)
         checks.check_numeric_input(x, names, method)
         if spec["task"] == "composition":
             return compose(data, target, names, method, params, x)
