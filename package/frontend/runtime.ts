@@ -8,6 +8,20 @@ const token = document.querySelector<HTMLMetaElement>('meta[name="gml-token"]')?
 export const projectName = document.querySelector<HTMLMetaElement>('meta[name="gml-project"]')?.content
 export const canUpload = Boolean(token && document.querySelector('meta[name="gml-upload"]'))
 
+type MissingDetails = {
+  algorithm: string; stage: string; fold?: number; columnCount: number
+  missingColumns: { name: string; count: number }[]; hint: string
+}
+class MissingValues extends Error {
+  nodeId: string
+  details: MissingDetails
+  constructor(message: string, nodeId: string, details: MissingDetails) {
+    super(message)
+    this.nodeId = nodeId
+    this.details = details
+  }
+}
+
 async function post(action: string, data: File | object) {
   const headers = new Headers({ 'X-GML-Token': token ?? '' })
   if (data instanceof File) {
@@ -27,6 +41,9 @@ async function post(action: string, data: File | object) {
   if (!response.ok) {
     const failure = (await response.json().catch(() => null))?.error
     if (!failure?.message) throw Error('本机服务未能完成请求，请检查服务状态后重试。')
+    if (failure.code === 'MISSING_FEATURE_VALUES' && failure.nodeId && failure.details?.missingColumns) {
+      throw new MissingValues(failure.message, failure.nodeId, failure.details)
+    }
     throw Error(failure.nodeId ? '拼图 ' + failure.nodeId + ' · ' + failure.message : failure.message)
   }
   return response
@@ -63,7 +80,7 @@ export async function downloadBundle(graph: Workflow) {
 }
 
 type Directory = { objects: ObjectEntry[] }
-type State = { signature: string; result?: RunResult; error?: string }
+type State = { signature: string; result?: RunResult; error?: string; missing?: MissingValues }
 
 export function useRuntime(workspace: Start, graph: Workflow) {
   const [busy, setBusy] = useState(false)
@@ -154,7 +171,7 @@ export function useRuntime(workspace: Start, graph: Workflow) {
       if (!result?.objectId) setLatest(next)
       setState(next)
     } catch (e) {
-      setState({ signature, error: (e as Error).message })
+      setState({ signature, error: (e as Error).message, missing: e instanceof MissingValues ? e : undefined })
     } finally {
       setBusy(false)
     }
@@ -170,7 +187,7 @@ export function useRuntime(workspace: Start, graph: Workflow) {
       else void request('page', { workspace, runId: lastRun.runId, target, offset: 0 })
     },
     save,
-    busy, result: current?.result, error: current?.error,
+    busy, result: current?.result, error: current?.error, missing: current?.missing,
     close: () => setState(undefined),
     run: (target: string) => request('run', { workspace, graph, target }),
     runAll: () => request('run-all', { workspace, graph }),

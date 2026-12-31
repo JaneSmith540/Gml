@@ -53,7 +53,7 @@ def _sources():
         "shared/protocol": "__init__ data model ports workflow",
         "shared/_error": (
             "__init__ base bundle custom data_contract definitions evaluate export expression "
-            "files folds forecasting json merge mirror model_contract model_options node operation parameters prediction prepare "
+            "files folds forecasting json merge mirror missing model_contract model_options node operation parameters prediction prepare "
             "preview profile select similarity sklearn sklearn_table split stack submission tasks "
             "train validation workflow"
         ),

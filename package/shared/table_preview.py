@@ -28,7 +28,7 @@ def display_value(value):
     return text if len(text) <= 2048 else text[:2047] + "…"
 
 
-def _counts(frame):
+def missing_counts(frame):
     """只把浮点 NaN 和空值计为缺失，保留日期、文本和无穷值的原有含义。"""
     nulls = frame.null_count().row(0, named=True) if frame.width else {}
     floats = frame.select(cs.float().is_nan().sum())
@@ -117,7 +117,7 @@ def preview(
     check_integer("offset", offset, "起始行", 0, 2**31 - 1)
     check_integer("limit", limit, "每页行数", 1, 100)
 
-    counts = _counts(frame)
+    counts = missing_counts(frame)
     page = {
         "summary": summary(frame),
         "total": frame.height,
@@ -144,7 +144,7 @@ def preview(
         ]
     if fills is not None:
         # 只查看实际参与填补的输入列。编码后的列名可能与原列不同。
-        counts = _counts(original[list(fills)])
+        counts = missing_counts(original[list(fills)])
     if any(counts.values()):
         page["missing"] = _missing_page(original, counts, offset, limit, fills)
     return page

@@ -113,9 +113,8 @@ def encode(data, target, names, method, params):
     if method == "PatchExtractor":
         return _patches(data, target, name, model)
     prepare.check_frame(data, names, "data")
-    checks.input_table(
-        all(not data[n].null_count() for n in names), "请先填补待编码列的空值。"
-    )
+    if any(data[n].null_count() for n in names):
+        checks.require_complete(data[names], method, "算法处理")
     if hasattr(model, "n_features"):
         check_integer("kwargs.n_features", model.n_features, "特征数", 1, 10000)
     if method in _LABELS:

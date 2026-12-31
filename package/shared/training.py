@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 
 from ._error import prediction, train as checks
+from ._error.missing import explain_missing
 from ._error.model_options import check_definition, using_definition
 from ._error.node import importing_sklearn
 from .ml.providers.time_series import ForecastRequest
@@ -33,11 +34,25 @@ class Fitted:
     model_id: str | None = None
     provider: str | None = None
 
-    def prediction_features(self, frame):
-        """直接预测和生成预测表都要检查新数据经过转换后的特征。"""
-        features = self.preprocessor.transform(frame).to_numpy()
+    def _checked_features(self, transformed):
+        features = transformed.to_numpy()
         checks.check_features(self.provider, self.model, features)
         return features
+
+    def prediction_features(self, frame):
+        return self._checked_features(self.preprocessor.transform(frame))
+
+    def predict_with_features(self, frame):
+        """直接预测和生成预测表共用转换后的特征，报错时无需再转换一次。"""
+        transformed = self.preprocessor.transform(frame)
+        with explain_missing(
+            self.model_id or type(self.model).__name__,
+            transformed,
+            "预测",
+            prepared=self.preprocessor,
+        ):
+            features = self._checked_features(transformed)
+            return features, self.model.predict(features)
 
     def predict(self, frame):
         prediction.check_inputs(frame, self, "")
@@ -47,7 +62,7 @@ class Fitted:
 
             return np.asarray(self.model.forecast(frame)["预测值"])
         with prediction.predicting():
-            return self.model.predict(self.prediction_features(frame))
+            return self.predict_with_features(frame)[1]
 
 
 @dataclass(eq=False)
@@ -115,7 +130,10 @@ class TrainingResult:
             provider=self.provider,
             refit=True,
         )
-        with checks.fitting(self.model_id):
+        with (
+            checks.fitting(self.model_id),
+            explain_missing(self.model_id, x, "训练", prepared=prepared),
+        ):
             model = spec.execution.refit(self.model, x, y)
         return replace(self, prepared=prepared, model=model)
 
@@ -221,7 +239,8 @@ def train(
             model = spec.execution.create(
                 spec, algorithm=algorithm, seed=seed, max_depth=max_depth, kwargs=kwargs
             )
-            model = spec.execution.fit(model, x, y)
+            with explain_missing(model_id, x, "训练", prepared=prepared):
+                model = spec.execution.fit(model, x, y)
     return TrainingResult(
         prepared,
         model,

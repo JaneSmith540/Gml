@@ -224,6 +224,25 @@ class OperationTests(unittest.TestCase):
         with self.assertRaisesRegex(GmlError, "2000 万"):
             ml.sklearn_operation(large, method="OneHotEncoder")
 
+    def test_missing_columns_are_bounded_and_distinct_from_infinity(self):
+        data = pl.DataFrame({f"列{i}": [1.0, None, float("nan")] for i in range(7)})
+        for method in ("PCA", "MinMaxScaler", "OneHotEncoder"):
+            with self.subTest(method=method), self.assertRaises(GmlError) as caught:
+                ml.sklearn_operation(data, method=method, exclude="列6")
+            self.assertEqual(caught.exception.code, "MISSING_FEATURE_VALUES")
+            details = caught.exception.details
+            self.assertEqual(details["columnCount"], 6)
+            self.assertEqual(len(details["missingColumns"]), 5)
+            self.assertEqual(details["missingColumns"][0], {"name": "列0", "count": 2})
+        self.assertFalse(
+            ml.sklearn_operation(data, method="SimpleImputer").null_count().row(0)[0]
+        )
+        with self.assertRaisesRegex(GmlError, "无穷值") as caught:
+            ml.sklearn_operation(
+                pl.DataFrame({"单价": [float("inf"), 2]}), method="PCA"
+            )
+        self.assertNotEqual(caught.exception.code, "MISSING_FEATURE_VALUES")
+
     def test_numeric_features(self):
         data = pl.DataFrame({"值": [1, None, 3], "target": ["甲", "乙", "甲"]})
         result = ml.sklearn_operation(data, method="SimpleImputer")

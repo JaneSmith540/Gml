@@ -219,7 +219,10 @@ def check_features(provider, model, x):
             port="data",
         )
     if name == "CategoricalNB":
-        if (x % 1 != 0).any():
+        # NaN 交给模型的缺失值校验，避免把空值提示成小数。
+        import numpy as np
+
+        if ((x % 1 != 0) & ~np.isnan(x)).any():
             raise GmlError(
                 "NON_INTEGER_FEATURES", FEATURE_REQUIREMENTS[name], port="data"
             )
