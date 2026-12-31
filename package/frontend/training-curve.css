@@ -1,0 +1,18 @@
+.training-curve {
+  --validation: #91bddd;
+  display: flex; flex-direction: column; height: 100%; min-height: 146px;
+  padding: 6px 12px 2px; gap: 4px; color: var(--secondary); font-size: 12px;
+}
+.training-curve header { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 22px; padding-left: 4px }
+.training-curve header span { display: inline-flex; align-items: center; gap: 6px }
+.training-curve .training-value::before, .training-curve .validation-value::before {
+  content: ''; width: 17px; border-top: 2px solid var(--accent);
+}
+.training-curve .validation-value::before { border-top: 2px dashed var(--validation) }
+.training-value b { color: var(--accent) }
+.validation-value b { color: var(--validation) }
+.training-curve svg {
+  flex: 1; min-height: 102px; width: 100%; display: block; fill: var(--muted);
+  cursor: crosshair; touch-action: pan-y; user-select: none;
+}
+.training-curve svg:focus-visible { outline: 1px solid var(--accent-line); outline-offset: 1px }

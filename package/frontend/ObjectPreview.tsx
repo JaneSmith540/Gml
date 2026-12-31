@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { FeaturePreview, type ImportanceControls } from './FeaturePreview'
+import { TrainingCurve, type CurveData } from './TrainingCurve'
 import './object-preview.css'
 
 export type { ImportanceControls, PermutationResult } from './FeaturePreview'
@@ -9,6 +10,7 @@ type Metric = { label: string; value: unknown }
 export type ModelInfo = {
   task: string
   parameters: { name: string; value: unknown }[]
+  trainingCurve?: CurveData
   importance?: number[]
   importanceIsShare?: boolean
   importanceMethods?: string[]
@@ -45,7 +47,7 @@ export function ModelPreview({ model, columns, stats, importance }: ModelProps) 
   const [method, selectMethod] = useState(options[0])
   const [category, selectCategory] = useState(-1)
   const classes = model.coefficients?.classes ?? []
-  const tabs = ['模型概览', '训练参数', '特征']
+  const tabs = ['模型概览', '训练参数', '训练过程', '特征']
   if (model.evaluations.length) tabs.push('评估结果')
   const filter = (key: string) => key.toLowerCase().includes(query.toLowerCase().trim())
   const params = model.parameters.filter(item => filter(item.name))
@@ -81,6 +83,8 @@ export function ModelPreview({ model, columns, stats, importance }: ModelProps) 
           {columns.length > 16 && <button onClick={() => choose('特征')}>查看全部特征 <ChevronRight /></button>}
         </section>
       </>}
+      {page === '训练过程' && (model.trainingCurve ? <TrainingCurve data={model.trainingCurve} /> :
+        <p>这个模型没有记录逐轮损失。要查看 Epoch 曲线，可选用多层感知机，求解器选择 Adam 或 SGD。</p>)}
       {page === '训练参数' && (params.length ? <table aria-label="训练参数">
         <thead><tr><th>参数名</th><th>训练时的值</th></tr></thead>
         <tbody>{params.map(item => <tr key={item.name}><td>{item.name}</td>
