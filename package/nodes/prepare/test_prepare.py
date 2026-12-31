@@ -114,6 +114,31 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(filled["filled"], 4)
         json.dumps(view, allow_nan=False)
 
+    def test_keep_categories_preserves_missing_values_but_not_unknown_levels(self):
+        data = pl.DataFrame({"城市": ["甲", None, "乙"], "组": ["A", None, "A"]})
+        other = pl.DataFrame({"城市": ["丙", None], "组": [None, "A"]})
+        result = prepare_table(
+            data, other, categorical="keep", column_rules={"组": {"fill": "constant"}}
+        )
+        names = ["城市=甲", "城市=乙"]
+        self.assertEqual(result.train.width, 4)
+        self.assertEqual(result.train[names].row(1), (None, None))
+        self.assertEqual(result.train["组=（缺失）"][1], 1)
+        self.assertEqual(result.valid[names].rows(), [(0, 0), (None, None)])
+        self.assertNotIn("filled", preview(result)["train"]["missing"]["items"][0])
+        self.assertEqual(preview(result)["valid"]["before"]["indices"], [0, 0, 1, 1])
+        assert_frame_equal(result.rules.transform(other), result.valid)
+        refit = result.refit(data.drop_nulls(), other)
+        self.assertEqual(refit.valid[names].row(1), (None, None))
+
+    def test_keep_only_one_category_and_all_missing_column(self):
+        data = pl.DataFrame({"城市": [None, None], "组": ["甲", None]})
+        result = prepare_table(data, column_rules={"城市": {"fill": "keep"}})
+        self.assertEqual(result.train.columns, ["城市", "组=甲"])
+        self.assertEqual(result.train.rows(), [(None, 1), (None, 1)])
+        self.assertEqual(result.input_fills, {"城市": None, "组": "甲"})
+        self.assertEqual(result.transform(data).rows(), result.train.rows())
+
     def test_no_leak_and_unknown_categories(self):
         data = pl.DataFrame(
             {

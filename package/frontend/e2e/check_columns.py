@@ -147,7 +147,23 @@ class ColumnTests(ServiceCase):
             "2 个缺失值"
         )
         expect(page.get_by_label("城市 的缺失值").locator("option")).to_have_text(
-            ["默认 · 最常见的类别", "最常见的类别", "单独作为一类"]
+            ["默认 · 最常见的类别", "最常见的类别", "单独作为一类", "无"]
+        )
+        page.get_by_label("城市 的缺失值").select_option(label="无")
+        self.click("运行至此")
+        expect(self.result.get_by_role("columnheader", name="城市=甲")).to_contain_text(
+            "1 个缺失值"
+        )
+        expect(self.result).not_to_contain_text("城市=（缺失）")
+        page.get_by_label("类别列填补", exact=True).select_option(label="无")
+        page.get_by_label("城市 的缺失值").select_option("")
+        page.reload()
+        self.node("prep").click()
+        expect(page.get_by_label("类别列填补", exact=True)).to_have_value("keep")
+        expect(page.get_by_label("价格 的标准化", exact=True)).to_have_value("minmax")
+        self.click("运行至此")
+        expect(self.result.get_by_role("columnheader", name="城市=乙")).to_contain_text(
+            "1 个缺失值"
         )
 
     def test_ignore_multiple_columns_after_reload(self):

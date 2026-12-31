@@ -43,11 +43,13 @@ SPEC = {
             "kind": "choice",
             "label": "类别列填补",
             "default": "most_frequent",
-            "options": ["most_frequent", "constant"],
+            "options": ["most_frequent", "constant", "keep"],
             "optionLabels": {
                 "most_frequent": "最常见的类别",
                 "constant": "单独作为一类",
+                "keep": "无",
             },
+            "help": "选择「无」会保留缺失值，对应的独热编码列也会留空。",
         },
         "standardize": {"kind": "bool", "label": "标准化数值", "default": True},
         "minmax": {

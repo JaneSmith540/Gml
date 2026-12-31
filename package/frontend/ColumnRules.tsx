@@ -15,8 +15,9 @@ type Props = {
   save: (rules?: Record<string, Rule>) => void
 }
 
-function choices(field: Param) {
-  return field.options?.map(key => <option key={key} value={key}>{field.optionLabels?.[key]}</option>)
+function choices(field: Param, exclude: string[] = []) {
+  return field.options?.filter(key => !exclude.includes(key))
+    .map(key => <option key={key} value={key}>{field.optionLabels?.[key]}</option>)
 }
 
 export function ColumnRules({ label, source, pending, params, fields, scaling, save }: Props) {
@@ -30,6 +31,8 @@ export function ColumnRules({ label, source, pending, params, fields, scaling, s
   ])
   const available = names.filter(name => !excluded.has(name) && !Object.hasOwn(rules, name))
   const numeric = source?.numericColumns && new Set(source.numericColumns)
+  const categoryOnly = (value: string) => fields.categorical.options?.includes(value)
+    && !fields.numeric.options?.includes(value)
   const entries = Object.entries(rules)
   function update(name: string, rule: Rule) {
     save({ ...rules, [name]: rule })
@@ -52,10 +55,9 @@ export function ColumnRules({ label, source, pending, params, fields, scaling, s
       const stale = excluded.has(name) || (names.length > 0 && !names.includes(name))
       const kind = numeric && !stale ? numeric.has(name) ? 'numeric' : 'categorical' : undefined
       const field = kind && fields[kind]
-      const categoryFill = fields.categorical.options?.includes(rule?.fill ?? '')
       const custom = rule?.formula !== undefined
-      const incompatible = kind === 'categorical' ? custom || rule?.scaling || (rule?.fill && !categoryFill)
-        : kind === 'numeric' && categoryFill
+      const incompatible = (kind === 'categorical' && (custom || rule?.scaling))
+        || (field && rule?.fill && !field.options?.includes(rule.fill))
       return <div className="column-rule" key={name}>
         <div className="rule-heading"><strong>{name}</strong>
           <button aria-label={`移除「${name}」的设置`} title="恢复默认设置" onClick={() => remove(name)}><X /></button>
@@ -66,7 +68,7 @@ export function ColumnRules({ label, source, pending, params, fields, scaling, s
             <label>缺失值
               <select aria-label={`${name} 的缺失值`} value={rule.fill ?? ''} onChange={event => {
                 const next = { ...rule }
-                if (fields.categorical.options?.includes(event.target.value)) {
+                if (categoryOnly(event.target.value)) {
                   update(name, { fill: event.target.value })
                   return
                 }
@@ -77,11 +79,11 @@ export function ColumnRules({ label, source, pending, params, fields, scaling, s
                 <option value="">默认{kind && field && ' · ' + field.optionLabels?.[String(params[kind] ?? field.default)]}</option>
                 {field ? choices(field) : <>
                   <optgroup label="数值列">{choices(fields.numeric)}</optgroup>
-                  <optgroup label="类别列">{choices(fields.categorical)}</optgroup>
+                  <optgroup label="类别列">{choices(fields.categorical, fields.numeric.options)}</optgroup>
                 </>}
               </select>
             </label>
-            {kind !== 'categorical' && !categoryFill && <label>标准化
+            {kind !== 'categorical' && !categoryOnly(rule.fill ?? '') && <label>标准化
               <select aria-label={`${name} 的标准化`} value={custom ? 'custom' : rule.scaling ?? ''} onChange={event => {
                 const next: Rule = rule.fill ? { fill: rule.fill } : {}
                 if (event.target.value === 'custom') next.formula = defaultFormula

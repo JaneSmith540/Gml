@@ -9,6 +9,8 @@ from ._error.node import importing_sklearn
 
 
 def _fill_category(column, method):
+    if method == "keep":
+        return None
     observed = column.cast(pl.String).drop_nulls()
     if method == "most_frequent" and len(observed):
         return observed.mode().min()
@@ -19,10 +21,38 @@ def _fill_category(column, method):
 
 
 def _categories(frame, fill):
-    columns = [
-        frame[key].cast(pl.String).fill_null(value) for key, value in fill.items()
-    ]
+    columns = []
+    for key, value in fill.items():
+        column = frame[key].cast(pl.String)
+        columns.append(column if value is None else column.fill_null(value))
     return pl.DataFrame(columns).to_numpy()
+
+
+def _levels(encoder):
+    # 缺失值不占独热编码的一列。整列缺失时保留一个同名空列。
+    return [
+        [value for value in levels if value is not None] or [None]
+        for levels in encoder.categories_
+    ]
+
+
+def _encode(frame, fill, encoder):
+    import numpy as np
+
+    encoded = encoder.transform(_categories(frame, fill))
+    start = 0
+    drop = []
+    for (name, value), levels in zip(fill.items(), encoder.categories_, strict=True):
+        end = start + len(levels)
+        if value is None:
+            if frame[name].null_count():
+                encoded[frame[name].is_null().to_numpy(), start:end] = np.nan
+            if len(levels) > 1:
+                drop.extend(
+                    start + i for i, level in enumerate(levels) if level is None
+                )
+        start = end
+    return np.delete(encoded, drop, axis=1) if drop else encoded
 
 
 def _feature_names(numbers, categories, levels, target):
@@ -31,7 +61,7 @@ def _feature_names(numbers, categories, levels, target):
     used.update(target if isinstance(target, list) else [target])
     for key, values in zip(categories, levels, strict=True):
         for value in values:
-            base = name = f"{key}={value}"
+            base = name = key if value is None else f"{key}={value}"
             suffix = 1
             while name in used:
                 suffix += 1
@@ -67,7 +97,7 @@ class _Step:
                 values = frame[self.numbers].cast(pl.Float64).to_numpy()
                 blocks.append(self.scaler.transform(values))
             if self.fill:
-                blocks.append(self.encoder.transform(_categories(frame, self.fill)))
+                blocks.append(_encode(frame, self.fill, self.encoder))
             return pl.DataFrame(
                 np.column_stack(blocks),
                 schema=self.columns,
@@ -234,7 +264,7 @@ def _fit(frame, names, target, settings):
             encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False).fit(
                 _categories(frame, fill)
             )
-        levels = encoder.categories_ if encoder else []
+        levels = _levels(encoder) if encoder else []
         checks.check_size(len(numbers) + sum(map(len, levels)), frame.height)
         columns = _feature_names(numbers, categories, levels, target)
     return _Step(settings, numbers, fill, scaler, encoder, columns)
@@ -295,7 +325,7 @@ class Prepared:
             return {}
         names = list(first.numbers)
         if first.encoder is not None:
-            for name, levels in zip(first.fill, first.encoder.categories_, strict=True):
+            for name, levels in zip(first.fill, _levels(first.encoder), strict=True):
                 names.extend([name] * len(levels))
         return dict(zip(first.columns, names, strict=True))
 
