@@ -16,6 +16,8 @@ from package.shared.ml.tasks import (
 )
 from package.shared.tasks import task_for
 
+_MAX_MATRIX_CLASSES = 50
+
 
 @dataclass
 class Report:
@@ -24,6 +26,7 @@ class Report:
     folds: pl.DataFrame
     quantiles: tuple[float, ...] = ()
     labels: tuple[str, ...] = ()
+    confusion_matrix: dict | None = None
 
     def metric(self, key):
         return metric_spec(key, self.quantiles, task=self.task)
@@ -40,6 +43,21 @@ def _classification(y, p, metrics):
         "recall_macro": float(recall),
         "f1_macro": float(f1),
     }
+
+
+def _confusion_matrix(y, p, metrics):
+    from sklearn.utils.multiclass import unique_labels
+
+    actual, predicted = y.to_numpy(), p.to_numpy()
+    # 先取两列的类别并集，再决定是否分配方阵。按原类型排序后才转成显示文本。
+    labels = unique_labels(actual, predicted)
+    if len(labels) > _MAX_MATRIX_CLASSES:
+        return {"classCount": len(labels)}
+    if len(labels) == 1:
+        counts = [[len(actual)]]
+    else:
+        counts = metrics.confusion_matrix(actual, predicted, labels=labels).tolist()
+    return {"labels": [str(label) for label in labels], "counts": counts}
 
 
 def _multilabel(frame, actuals, predictions, metrics):
@@ -140,6 +158,10 @@ def evaluate_table(
             return values
 
     overall = score(data)
+    matrix = None
+    if task == "classification":
+        with checks.scoring(task):
+            matrix = _confusion_matrix(data[actual], data[predicted], metrics)
     folds = pl.DataFrame()
     if "折号" in data.columns:
         columns = list(dict.fromkeys(["折号", *actuals, *predictions]))
@@ -148,4 +170,4 @@ def evaluate_table(
             for part in data[columns].partition_by("折号")
         ]
         folds = pl.DataFrame(rows, infer_schema_length=None).sort("折号")
-    return Report(task, overall, folds, levels, labels)
+    return Report(task, overall, folds, levels, labels, matrix)

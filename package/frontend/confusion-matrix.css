@@ -1,0 +1,35 @@
+.classification-report {
+  display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(275px, 1fr);
+  align-items: center; gap: 24px; padding: 7px 20px 10px; border-bottom: 1px solid var(--line);
+}
+.confusion { min-width: 0; max-width: 100% }
+.classification-report header { display: flex; align-items: center; font-size: 12px }
+.confusion h2 { margin: 0 auto 0 0 }
+.gml-result .confusion button { border-radius: 6px; padding: 3px 9px }
+.confusion button:last-child { color: var(--accent); margin-left: 5px; padding-inline: 5px }
+.confusion button svg { width: 15px; height: 15px }
+.confusion-chart { overflow: auto; max-height: 300px; scrollbar-gutter: stable; margin-top: 2px }
+.confusion-chart:focus-visible { outline: 1px solid var(--accent) }
+.confusion-chart svg { display: block; max-width: 100%; height: auto; margin: auto }
+.confusion-chart g:hover > rect:first-of-type { stroke: var(--ink); stroke-width: 2px }
+.matrix-stats { border-left: 1px solid var(--line); padding-left: clamp(14px, 3cqw, 42px) }
+.matrix-stats header { gap: 16px; color: var(--secondary); flex-wrap: wrap }
+.matrix-stats header span + span::before {
+  content: ''; display: inline-block; width: 9px; height: 9px; background: var(--accent); margin-right: 6px; border-radius: 2px;
+}
+.matrix-stats header span:last-child::before { background: #91bddd }
+.gml-result .classification-report .matrix-stats dl {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px 16px; margin-top: 12px; padding: 0; border: 0;
+}
+.gml-result .matrix-stats dl > div { display: block }
+.matrix-stats dt { font-size: 12px }
+.gml-result .matrix-stats dd { font-size: 17px; font-weight: 600 }
+@media (min-height: 890px) {
+  .confusion-chart svg[data-compact=true] { width: min(100%, 525px) }
+}
+.gml-result.expanded .confusion-chart { max-height: 64vh }
+.gml-result.expanded .confusion-chart svg[data-compact=true] { width: min(100%, 710px) }
+@container (max-width: 690px) {
+  .classification-report { grid-template-columns: minmax(0, 1fr); gap: 10px; padding-inline: 12px }
+  .matrix-stats { border-left: 0; padding: 10px 0; border-top: 1px solid var(--line) }
+}

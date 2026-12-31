@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import polars as pl
 
-from package.nodes.evaluate.execute import Report
+from package.nodes.evaluate.execute import Report, evaluate_table
 from package.nodes.prepare.execute import prepare_table
 from package.nodes.split.execute import Split, split_table
 from package.nodes.train.execute import fit_table
@@ -99,10 +99,32 @@ class ResultPreviewTests(unittest.TestCase):
         self.assertEqual(second["tables"][0]["total"], 1)
         self.assertEqual(report.folds.height, 2)
 
+    @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
+    def test_classification_matrix_uses_all_folds_and_numeric_label_order(self):
+        from sklearn import metrics
+
+        rows = pl.DataFrame(
+            {
+                "实际值": [10, 2, 2, 10, 10],
+                "预测值": [2, 3, 3, 2, 2],
+                "折号": [1, 1, 2, 2, 2],
+            }
+        )
+        with patch.object(
+            metrics, "confusion_matrix", wraps=metrics.confusion_matrix
+        ) as compute:
+            report = evaluate_table(rows, task="classification")
+            matrix = preview(report)["confusionMatrix"]
+            self.assertEqual(matrix["labels"], ["2", "3", "10"])
+            self.assertEqual(matrix["counts"], [[0, 2, 0], [0, 0, 0], [3, 0, 0]])
+            self.assertEqual(preview(report, fold=2)["confusionMatrix"], matrix)
+            compute.assert_called_once()
+
     def test_report_without_folds_or_defined_r2(self):
         report = Report("regression", {"rmse": 1.0, "r2": None}, pl.DataFrame())
         view = preview(report)
         self.assertEqual(view["tables"], [])
+        self.assertNotIn("confusionMatrix", view)
         self.assertIsNone(view["stats"][1]["value"])
 
     def test_invalid_page_and_unsupported_result(self):
