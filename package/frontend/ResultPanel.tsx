@@ -57,6 +57,7 @@ type Props = {
   name: string
   picker?: React.ReactNode
   result: RunResult
+  previewRequest: number
   busy: boolean
   onSave: (choice: SaveChoice) => Promise<string>
   onPage: (offset: number, fold?: number) => void
@@ -126,7 +127,7 @@ function Names({ label, names }: { label: string; names: string[] }) {
   </section>
 }
 
-export function ResultPanel({ workspace, name, picker, graph, result, busy, onSave, onPage, onClose }: Props) {
+export function ResultPanel({ workspace, name, picker, graph, result, previewRequest, busy, onSave, onPage, onClose }: Props) {
   const { target, executed, reused, offset, limit, preview } = result
   const { summary, stats, tables, columns, folds, allowAllFolds } = preview
   const fold = preview.fold ?? undefined
@@ -146,10 +147,8 @@ export function ResultPanel({ workspace, name, picker, graph, result, busy, onSa
   const profiling = table && !missing && view === 'stats'
   const total = missing?.total ?? table?.total ?? 0
   const count = missing?.items.length ?? table?.rows.length ?? 0
-  useEffect(() => {
-    select('')
-    switchTo('preview')
-  }, [target])
+  useEffect(() => { select('') }, [target])
+  useEffect(() => { switchTo('preview') }, [target, previewRequest])
   useEffect(() => {
     showDetails(false)
     configure(defaultOverview)
@@ -191,6 +190,7 @@ export function ResultPanel({ workspace, name, picker, graph, result, busy, onSa
   return <section className={'gml-result' + (expanded ? ' expanded' : '')} aria-label="运行结果" aria-busy={busy}>
     <div className="result-bar">
       {preview.model ? <BrainCircuit size={17} /> : <Table2 size={17} />}
+      {tab === 'preview' && <span className="preview-kind">{preview.model ? '模型预览' : table ? '数据预览' : '运行结果'}</span>}
       {picker ?? <code title={target}>{name}</code>}
       <strong title={summary}>{tab === 'compare' ? '各模型整体指标' : summary}</strong>
       {result.comparison && <button aria-label="模型对比" aria-pressed={tab === 'compare'}

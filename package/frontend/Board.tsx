@@ -16,6 +16,7 @@ type Props = {
   view: CanvasView
   enter: (id: string) => void
   inspect: (id: string) => void
+  preview: (id: string, name: string) => React.ReactNode
   selected: string[]
   select: (ids: string[]) => void
   wire: (link: Link, remove?: boolean) => void
@@ -24,7 +25,7 @@ type Props = {
   openMenu: (menu: MenuLocation) => void
 }
 
-export function Board({ catalog, graph, view, enter, inspect, selected, select, apply, wire, add, openMenu }: Props) {
+export function Board({ catalog, graph, view, enter, inspect, preview, selected, select, apply, wire, add, openMenu }: Props) {
   const [nodes, setNodes, onNodesChange] = useNodesState<CardNode>([])
   const [line, setLine] = useState<Link>()
   const { screenToFlowPosition, fitView, getNodes } = useReactFlow()
@@ -59,10 +60,10 @@ export function Board({ catalog, graph, view, enter, inspect, selected, select, 
         } : undefined
         return { id, type: 'piece', position: point, measured: measured.get(id), selected: selected.includes(id),
           selectable: !card.boundary, draggable: !card.boundary, focusable: !card.boundary,
-          data: { card, reverse, addInput } }
+          data: { card, reverse, addInput, preview: piece && !card.boundary && preview(id, card.name) } }
       })
     })
-  }, [graph, view, catalog, selected, setNodes, apply])
+  }, [graph, view, catalog, selected, setNodes, apply, preview])
 
   useEffect(() => {
     if (selected.length) setLine(undefined)

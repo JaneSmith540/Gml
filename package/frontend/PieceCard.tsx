@@ -28,6 +28,7 @@ export type CardNode = Node<{
   card: Card
   reverse: boolean
   addInput?: () => void
+  preview?: React.ReactNode
 }, 'piece'>
 
 // 从上到下排列端口。轮廓与拖线手柄共用这些中心点。
@@ -98,6 +99,7 @@ export function PieceCard({ id, data, selected }: NodeProps<CardNode>) {
       {card.mirror && <small className="mirror-version">{card.mirror}</small>}
       {card.version && <small className="call-version">第 {card.version} 版</small>}
     </div>
+    {data.preview}
     {inputs.map(({ id: slot, label }, i) =>
       <Handle key={slot} id={slot} type="target" position={reverse ? Position.Right : Position.Left}
         isConnectable={!card.boundary} style={{ top: left[i] }} title={label} />)}

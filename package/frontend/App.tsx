@@ -2,7 +2,7 @@ import { useCanvasHistory } from './useCanvasHistory'
 import { editingText, useCanvasClipboard } from './useCanvasClipboard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
-import { Boxes, Braces, Check, Group, Code2, CopyPlus, FileArchive, Folder, Play, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
+import { Boxes, Braces, Check, Group, Code2, CopyPlus, Eye, FileArchive, Folder, Play, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
 import { addPiece, copyPieces, pastePieces } from './selection'
 import { detach, publish, removeDefinition, switchVersion } from './definitions'
 import { canvasView } from './canvasView'
@@ -73,6 +73,7 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
   const [packing, setPacking] = useState(false)
   const locked = Boolean(editing) || runtime.busy || packing
   const hasPanel = Boolean(runtime.result)
+  const [previewRequest, requestPreview] = useState(0)
   function resultName(ref: string) {
     if (runtime.result?.objectId === ref) {
       const object = runtime.objects.find(item => item.id === ref)
@@ -83,6 +84,29 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
     const piece = catalog[source.type]
     const item = mirrorEntry(source, runtime.objects)
     return [title(source, piece), item && objectVersion(item), piece.outputLabels[output]].filter(Boolean).join(' · ')
+  }
+  function previewButton(key: string, name: string) {
+    const node = graph.nodes[key]
+    if (!runtime.enabled || !node) return null
+    const cached = runtime.hasResult(key)
+    const object = mirrorEntry(node, runtime.objects)
+    const subject = object ? name + ' · ' + objectVersion(object) : name
+    const label = cached || mirrorKind(node.type) || withExport.has(key) ? '预览' : '运行并预览'
+    return <button className="piece-preview nodrag nopan" disabled={locked}
+      title={label + '「' + subject + '」'} aria-label={label + ' ' + subject}
+      onClick={event => {
+        event.stopPropagation()
+        warn('')
+        select([key])
+        requestPreview(value => value + 1)
+        if (cached) runtime.inspectPiece(key)
+        else if (object) void runtime.inspectObject(object)
+        else if (mirrorKind(node.type)) warn('找不到镜像对应的对象，请在对象栏中核对版本。')
+        else if (withExport.has(key)) warn('这条分支包含「导出文件」。预览不会写入文件，请查看导出前的表，或先点击「运行至此」。')
+        else void runtime.run(key)
+      }}>
+      <span>{label}</span><Eye />
+    </button>
   }
   function runAll() {
     const exports = Object.values(graph.nodes).filter(node => node.type === 'table.Export@1')
@@ -114,6 +138,14 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
     return () => cancelAnimationFrame(frame)
   }, [hasPanel, fitView, editing])
   const edges = useMemo(() => links(graph, catalog), [graph, catalog])
+  // 预览不能顺带写文件。导出拼图和依赖导出结果的分支只允许回看。
+  const withExport = useMemo(() => {
+    const ids = new Set(Object.keys(graph.nodes).filter(key => graph.nodes[key].type === 'table.Export@1'))
+    for (const id of ids) {
+      for (const { source, target } of edges) if (source === id) ids.add(target)
+    }
+    return ids
+  }, [graph, edges])
   const view = useMemo(() => {
     const view = canvasView(display, catalog, edges, scope)
     for (const card of view.cards.values()) {
@@ -295,7 +327,7 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
         }} /> : <>
         <div className="board" ref={board}>
           <Board key={scope ?? ''} catalog={catalog} graph={graph} view={view} selected={selected}
-            inspect={runtime.inspectPiece}
+            inspect={runtime.inspectPiece} preview={previewButton}
             enter={key => openCanvas(key)}
             openMenu={location => { showLibrary(false); openMenu(location) }}
             select={select} wire={wire} apply={apply} add={add} />
@@ -344,7 +376,7 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
               value={runtime.result.target} disabled={runtime.busy} onChange={e => void runtime.view(e.target.value)}>
               {runtime.result.targets.map(ref => <option key={ref} value={ref}>{resultName(ref)} · {ref}</option>)}
             </select> : undefined}
-            busy={runtime.busy} onSave={runtime.save} onPage={runtime.page} onClose={runtime.close} />}
+            previewRequest={previewRequest} busy={runtime.busy} onSave={runtime.save} onPage={runtime.page} onClose={runtime.close} />}
           {draft.pending && draft.error ? <div role="alert" className="notice project-warning">
             <span>画布未保存。{draft.error} 可先导出 JSON 保留修改。</span>
             <button onClick={draft.retry}>重试保存</button>
