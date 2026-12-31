@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BrainCircuit, ChartNoAxesColumn, ChevronLeft, ChevronRight, History, Maximize2, Minimize2, Table2, X } from 'lucide-react'
 import { ModelComparison, type Comparison } from './ModelComparison'
 import { ResultActions } from './ResultActions'
+import { ConfusionMatrix, type MatrixData } from './ConfusionMatrix'
 import { ModelPreview, type ImportanceControls, type ModelInfo } from './ObjectPreview'
 import { ColumnStats, defaultOverview } from './ColumnStats'
 import type { Start } from './starter'
@@ -45,6 +46,7 @@ export type RunResult = {
     tables: ResultTable[]
     columns?: string[]
     model?: ModelInfo
+    confusionMatrix?: MatrixData
     folds?: number
     fold?: number | null
     allowAllFolds?: boolean
@@ -148,6 +150,10 @@ export function ResultPanel({ workspace, name, picker, graph, result, previewReq
   const profiling = table && !missing && view === 'stats'
   const total = missing?.total ?? table?.total ?? 0
   const count = missing?.items.length ?? table?.rows.length ?? 0
+  const metrics = stats.length > 0 && <dl>{stats.map(({ label, value }) =>
+    <div key={label}><dt>{table?.key === 'folds' && fold ? '整体' : ''}{label}</dt><dd title={valueText(value)}>
+      {typeof value === 'number' && !Number.isInteger(value) ? Number(value.toPrecision(6)) : valueText(value)}
+    </dd></div>)}</dl>
   useEffect(() => { select('') }, [target])
   useEffect(() => { switchTo('preview') }, [target, previewRequest])
   useEffect(() => {
@@ -268,10 +274,9 @@ export function ResultPanel({ workspace, name, picker, graph, result, previewReq
       profiling ? <ColumnStats key={JSON.stringify([target, table.key, fold])} result={result} table={table}
         settings={overview} configure={configure} workspace={workspace} indices={indices} busy={busy} onSave={onSave} /> :
       <div className="result-scroll" ref={scroll} key={`${target}.${table?.key}`}>
-        {stats.length > 0 && <dl>{stats.map(({ label, value }) =>
-          <div key={label}><dt>{table?.key === 'folds' && fold ? '整体' : ''}{label}</dt><dd title={valueText(value)}>
-            {typeof value === 'number' && !Number.isInteger(value) ? Number(value.toPrecision(6)) : valueText(value)}
-          </dd></div>)}</dl>}
+        {preview.confusionMatrix
+          ? <ConfusionMatrix key={target} data={preview.confusionMatrix} folds={!!folds}>{metrics}</ConfusionMatrix>
+          : metrics}
         {columns && <Names label="特征列" names={columns} />}
         {missing ? <MissingTable page={missing} busy={busy} locate={jump} /> :
           table && (!indices.length ? <p>没有匹配的列</p> :

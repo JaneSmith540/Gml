@@ -159,6 +159,8 @@ def preview_result(value, *, offset=0, limit=25, fold=None, custom=False) -> dic
         info = report_preview(value, offset, limit)
         if selection:
             info["summary"] = "整体" + info["summary"]
+        if "confusionMatrix" in info:
+            selection["confusionMatrix"] = info["confusionMatrix"]
         stats = [_stat(item["label"], item["value"]) for item in info["stats"]]
         if info["folds"]["total"]:
             tables.append(_table("folds", "各折得分", info["folds"]))

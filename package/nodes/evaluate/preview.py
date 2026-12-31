@@ -21,7 +21,7 @@ def folds_table(result: Report):
 
 
 def preview(result: Report, offset: int = 0, limit: int = 25) -> dict:
-    return {
+    info = {
         "summary": summary(result),
         "task": result.task,
         "metrics": result.metrics.copy(),
@@ -31,3 +31,6 @@ def preview(result: Report, offset: int = 0, limit: int = 25) -> dict:
         ],
         "folds": table_preview(folds_table(result), offset, limit),
     }
+    if result.confusion_matrix is not None:
+        info["confusionMatrix"] = result.confusion_matrix
+    return info

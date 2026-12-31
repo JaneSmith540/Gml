@@ -4,6 +4,7 @@ from importlib.util import find_spec
 from inspect import signature
 import json
 import unittest
+from unittest.mock import patch
 
 import polars as pl
 
@@ -68,11 +69,36 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(result.folds["accuracy"].to_list(), [0.0, 1.0])
         page = preview(result, offset=1, limit=1)
         self.assertEqual(page["summary"], "准确率 75.00%")
+        self.assertEqual(
+            page["confusionMatrix"],
+            {"labels": ["狗", "猫"], "counts": [[2, 0], [1, 1]]},
+        )
         self.assertCountEqual(result.metrics, TASK_METRICS["classification"])
         self.assertEqual(page["folds"]["total"], 2)
         self.assertEqual(page["folds"]["rows"][0][:3], [2, 3, 1.0])
         self.assertEqual(page["stats"][0], {"label": "准确率", "value": 0.75})
         json.dumps(page, allow_nan=False)
+
+    def test_single_class_has_one_cell(self):
+        data = pl.DataFrame({"实际值": ["猫"] * 3, "预测值": ["猫"] * 3})
+        self.assertEqual(
+            preview(evaluate_table(data))["confusionMatrix"],
+            {"labels": ["猫"], "counts": [[3]]},
+        )
+
+    def test_matrix_limit_counts_predicted_only_classes_before_allocation(self):
+        actual = list(range(50)) * 3
+        data = pl.DataFrame({"实际值": actual, "预测值": actual})
+        matrix = evaluate_table(data, task="classification").confusion_matrix
+        self.assertEqual(len(matrix["labels"]), 50)
+        self.assertEqual(matrix["counts"][49][49], 3)
+
+        data = pl.DataFrame({"实际值": actual, "预测值": [*actual[:-1], 50]})
+        with patch("sklearn.metrics.confusion_matrix") as compute:
+            result = evaluate_table(data, task="classification")
+            compute.assert_not_called()
+        self.assertEqual(result.confusion_matrix, {"classCount": 51})
+        self.assertAlmostEqual(result.metrics["accuracy"], 149 / 150)
 
     def test_regression_uses_model_task_and_keeps_undefined_r2_empty(self):
         data = pl.DataFrame(
@@ -84,6 +110,7 @@ class EvaluationTests(unittest.TestCase):
         self.assertAlmostEqual(result.metrics["rmse"], (2 / 3) ** 0.5)
         self.assertAlmostEqual(result.metrics["r2"], -2.0)
         self.assertCountEqual(result.metrics, TASK_METRICS["regression"])
+        self.assertNotIn("confusionMatrix", preview(result))
         self.assertEqual(preview(result)["summary"], "均方根误差 0.8165")
         self.assertEqual(result.folds.columns, ["折号", "行数", "mae", "rmse", "r2"])
         self.assertEqual(result.folds["r2"].to_list(), [None, None])
