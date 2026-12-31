@@ -7,7 +7,7 @@ import { searchAlgorithms } from './algorithmSearch.ts'
 import { evaluationTargets, targetContext, targetNames, targetValue } from './targets.ts'
 import { algorithmOptions, modelContext, modelFields, parseNumbers, shortcutModel, taskConflict, trainingParams } from './modelFields.ts'
 import { quantileColumns, quantileWarning } from './quantiles.ts'
-import { connect, disconnect, links, parseWorkflow, removeBlocks } from './workflow.ts'
+import { connect, disconnect, links, parseWorkflow, removeBlocks, restoreDraft } from './workflow.ts'
 
 const catalog = JSON.parse(execFileSync(process.env.GML_PYTHON ?? 'python', [
   '-B', '-X', 'utf8', '-m', 'package.nodes.editor',
@@ -21,6 +21,24 @@ const define = {
   type: 'model.Define@1',
   params: { algorithm: 'RandomForestClassifier', max_depth: 3, seed: 17, kwargs: { n_estimators: 9 } },
 }
+
+test('清理草稿中的列概览及组合引用，不替下游改接原表', () => {
+  const stats = { type: 'table.Profile@1', inputs: { data: 'source' } }
+  const saved = {
+    ...draft({ source: file, stats, sample: { ...first, inputs: { data: 'stats' } } }),
+    layout: { stats: { x: 200, y: 20 } },
+    groups: { group: { name: '统计', x: 1, y: 1, members: ['source', 'stats'] } },
+  }
+  assert.equal(catalog[stats.type], undefined)
+  assert.throws(() => parse(saved), /拼图库/)
+  const { graph, changed } = restoreDraft(JSON.stringify(saved), catalog)
+  assert.equal(changed, true)
+  assert.deepEqual(Object.keys(graph.nodes), ['source', 'sample'])
+  assert.deepEqual(graph.groups.group.members, ['source'])
+  assert.equal(graph.layout.stats, undefined)
+  assert.deepEqual(graph.nodes.sample.inputs, {})
+  assert.equal(restoreDraft(JSON.stringify(graph), catalog).changed, false)
+})
 
 test('模型拼图同时保存算法和参数，画布使用算法名并优先保留用户命名', () => {
   const piece = catalog[define.type]

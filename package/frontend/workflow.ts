@@ -1,4 +1,4 @@
-import { readDraft, validateCalls, validateModelOutputs } from './graphValidation.ts'
+import { decodeDraft, validateDraft, validateCalls, validateModelOutputs } from './graphValidation.ts'
 import { descendants, removeMembers } from './groups.ts'
 import { positions } from './placement.ts'
 import { canConnect, connectionError, type PortContract } from './ports.ts'
@@ -69,13 +69,34 @@ export type Link = {
 
 /** 草稿可以保留空入口。已有的连线要能在画布中唯一定位。 */
 export function parseWorkflow(text: string, catalog: Catalog): Workflow {
+  return checkWorkflow(decodeDraft(text), catalog)
+}
+
+// 只清理自动保存的画布。手动导入和粘贴仍按当前拼图库严格校验。
+export function restoreDraft(text: string, catalog: Catalog) {
+  const saved = decodeDraft(text) as Workflow
+  let changed = false
+  function clean(graph: Workflow) {
+    const ids = Object.keys(graph.nodes).filter(id => graph.nodes[id].type === 'table.Profile@1')
+    if (!ids.length) return graph
+    changed = true
+    return removeBlocks(graph, ids)
+  }
+  const graph = clean(saved)
+  for (const definition of Object.values(graph.definitions ?? {})) {
+    definition.versions = definition.versions.map(clean)
+  }
+  return { graph: checkWorkflow(graph, catalog), changed }
+}
+
+function checkWorkflow(value: unknown, catalog: Catalog): Workflow {
   function checkSteps(graph: Workflow) {
     const edges = links(graph, catalog)
     checkCycles(edges)
     validateModelOutputs(graph, edges)
   }
 
-  const graph = readDraft(text, catalog)
+  const graph = validateDraft(value, catalog)
   checkSteps(graph)
   const definitions = graph.definitions ?? {}
   const dependencies: Dependency[] = []

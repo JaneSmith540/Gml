@@ -35,14 +35,14 @@ print(preview(table, limit=2)["rows"])
 
 ## 查看列概览
 
-运行后，在数据预览中点击「列统计」，再点击「自定义概览」选择列和指标。每个数据列占一行。可以[下载概览或存入对象栏](canvas.md#自定义列概览)，用镜像把概览表接到其他拼图。旧工作流中的 `table.Profile@1` 及其下游连线仍可运行。
+运行后，在数据预览中点击「列统计」，再点击「自定义概览」选择列和指标。每个数据列占一行。可以[下载概览或存入对象栏](canvas.md#自定义列概览)，用镜像把概览表接到其他拼图。打开保存的画布时，工作台会移除独立的「查看列概览」拼图和相关连线。如果下游需要概览表，请重新连接概览的镜像。
 
 ```python
 import polars as pl
-from package.nodes.profile.execute import profile_table
+from package.shared.profile import overview
 
 data = pl.DataFrame({"城市": ["杭州", "成都", "杭州"], "分数": [10.0, None, 30.0]})
-print(profile_table(data).select("列名", "空值数", "唯一值数", "平均值").rows())
+print(overview(data).select("列名", "空值数", "唯一值数", "平均值").rows())
 ```
 
 「分数」有 1 个空值，另两个数的平均值是 20。统计时把浮点数 `NaN` 也算作空值，计算唯一值数时跳过空值。文字列不计算平均值。

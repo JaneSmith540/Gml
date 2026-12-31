@@ -1,6 +1,6 @@
 import { useEffect, useId } from 'react'
 import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from '@xyflow/react'
-import { BarChart3, BrainCircuit, Columns2, Database, GitFork, ScanLine, ScanText, Table2, SlidersHorizontal, Plus, Layers3, CornerDownRight } from 'lucide-react'
+import { BrainCircuit, Columns2, Database, GitFork, ScanLine, ScanText, Table2, SlidersHorizontal, Plus, Layers3, CornerDownRight } from 'lucide-react'
 import { cardWidth, pieceHeight, portStep } from './starter'
 import { mirrorKind } from './objectRefs'
 import { canUpload } from './runtime'
@@ -18,7 +18,6 @@ export function PieceIcon({ type }: { type: string }) {
     : type === 'table.TextSimilarity@1' ? [Columns2, 'gold'] as const
     : type === 'table.ExtractFeatures@1' ? [ScanText, 'gold'] as const
     : type.includes('Prepare') ? [SlidersHorizontal, 'gold'] as const
-    : type.includes('Profile') ? [BarChart3, 'gold'] as const
     : /Predict|Infer/.test(type) ? [ScanLine, 'blue'] as const
     : [Table2, 'accent'] as const
   return <span className={'symbol ' + color}><Icon size={18} /></span>

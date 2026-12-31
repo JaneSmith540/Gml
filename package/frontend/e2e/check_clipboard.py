@@ -109,7 +109,7 @@ class ClipboardTests(CanvasCase):
         self.click("添加拼图")
         search = self.page.get_by_placeholder("搜索拼图或功能")
         search.fill(
-            '{"schemaVersion":1,"nodes":{"p":{"type":"table.Profile@1","inputs":{"data":"source"}}}}'
+            '{"schemaVersion":1,"nodes":{"p":{"type":"table.FirstRows@1","inputs":{"data":"source"}}}}'
         )
         search.press("Control+a")
         search.press("Control+c")
