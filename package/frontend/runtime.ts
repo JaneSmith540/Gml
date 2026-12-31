@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RunResult } from './ResultPanel'
 import type { Start } from './starter'
-import type { ObjectEntry } from './objectRefs'
+import { objectLabel, type ObjectEntry } from './objectRefs'
+import type { ImportanceControls, PermutationResult } from './ObjectPreview'
 import type { Workflow } from './workflow'
 
 const token = document.querySelector<HTMLMetaElement>('meta[name="gml-token"]')?.content
@@ -126,6 +127,24 @@ export function useRuntime(workspace: Start, graph: Workflow) {
 
   const current = state?.signature === signature ? state : undefined
   const lastRun = latest?.signature === signature ? latest.result : undefined
+  // 使用当前预览的模型版本。计算失败时保留模型和已填写的设置，允许直接修正。
+  const importance: ImportanceControls = {
+    busy,
+    sources: useMemo(() => objects.filter(entry => entry.kind === 'data').reverse().map(entry => ({
+      id: entry.id, label: objectLabel(entry) + ' · ' + entry.rows + ' 行 · ' + entry.output,
+    })), [objects]),
+    async calculate(options) {
+      if (busy || !current?.result) throw Error('请等模型预览加载完成后再计算。')
+      const { runId, target } = current.result
+      setBusy(true)
+      try {
+        return await send<PermutationResult>('importance', { workspace, runId, target, ...options })
+      } finally {
+        setBusy(false)
+      }
+    },
+  }
+
   async function save(choice: SaveChoice) {
     if (busy || !current?.result) throw Error('请等运行结束后再保存。')
     const { runId, target } = current.result
@@ -186,7 +205,7 @@ export function useRuntime(workspace: Start, graph: Workflow) {
       if (lastRun.target === target) setState(latest)
       else void request('page', { workspace, runId: lastRun.runId, target, offset: 0 })
     },
-    save,
+    save, importance,
     busy, result: current?.result, error: current?.error, missing: current?.missing,
     close: () => setState(undefined),
     run: (target: string) => request('run', { workspace, graph, target }),

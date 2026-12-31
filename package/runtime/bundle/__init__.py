@@ -29,6 +29,7 @@ SKLEARN = {
     "table.Fit@1",
     "table.Infer@1",
     "table.Evaluate@1",
+    "table.FeatureImportance@1",
 }
 
 
@@ -45,7 +46,7 @@ def _sources():
         ),
         "nodes/mirror": "__init__ definition execute",
         "shared": (
-            "__init__ estimators expressions folds forecasting model_options prediction preprocessing rows submission "
+            "__init__ estimators expressions folds forecasting importance model_options prediction preprocessing rows submission "
             "profile scaling table_preview tasks training validation"
         ),
         "shared/ml": "__init__ metrics modalities registry specs tasks",
@@ -53,7 +54,7 @@ def _sources():
         "shared/protocol": "__init__ data model ports workflow",
         "shared/_error": (
             "__init__ base bundle custom data_contract definitions evaluate export expression "
-            "files folds forecasting json merge mirror missing model_contract model_options node operation parameters prediction prepare "
+            "files folds forecasting importance json merge mirror missing model_contract model_options node operation parameters prediction prepare "
             "preview profile select similarity sklearn sklearn_table split stack submission tasks "
             "train validation workflow"
         ),
@@ -62,7 +63,7 @@ def _sources():
         for name in names.split():
             yield (Path("package") / group / f"{name}.py").as_posix()
     for node in (
-        "custom define evaluate export expression file first_rows infer merge predict prepare "
+        "custom define evaluate export expression file first_rows importance infer merge predict prepare "
         "select similarity sklearn split stack train"
     ).split():
         for module in ("__init__", "definition", "execute", "preview"):

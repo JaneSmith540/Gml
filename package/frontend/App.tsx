@@ -401,7 +401,8 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
               value={runtime.result.target} disabled={runtime.busy} onChange={e => void runtime.view(e.target.value)}>
               {runtime.result.targets.map(ref => <option key={ref} value={ref}>{resultName(ref)} · {ref}</option>)}
             </select> : undefined}
-            previewRequest={previewRequest} busy={runtime.busy} onSave={runtime.save} onPage={runtime.page} onClose={runtime.close} />}
+            previewRequest={previewRequest} busy={runtime.busy} importance={runtime.importance}
+            onSave={runtime.save} onPage={runtime.page} onClose={runtime.close} />}
           {draft.pending && draft.error ? <div role="alert" className="notice project-warning">
             <span>画布未保存。{draft.error} 可先导出 JSON 保留修改。</span>
             <button onClick={draft.retry}>重试保存</button>

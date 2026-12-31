@@ -212,6 +212,80 @@ class KernelTests(unittest.TestCase):
             self.assertEqual(bool(details["evaluations"]), item["source"] == "fit")
             self.assertEqual(result["executed"], [])
 
+    @unittest.skipUnless(find_spec("sklearn"), "需要 sklearn 可选依赖")
+    def test_importance_uses_only_this_run_or_explicit_saved_data(self):
+        self.graph["nodes"] = {
+            "source": {"type": "dataset.Sklearn@1"},
+            "cut": {
+                "type": "table.Split@1",
+                "inputs": {"data": "source"},
+                "params": {"target": "target"},
+            },
+            "prep": {
+                "type": "table.Prepare@1",
+                "inputs": {"data": "cut.first", "other": "cut.second"},
+            },
+            "fit": {
+                "type": "table.Fit@1",
+                "inputs": {"data": "prep"},
+                "params": {"algorithm": "tree"},
+            },
+        }
+        run = self.execute("fit.fitted")
+        self.assertTrue(run["preview"]["model"]["hasValidation"])
+        self.assertNotIn("fit.predictions", run["targets"])
+        request = {
+            "workspace": "local",
+            "runId": run["runId"],
+            "target": "fit.fitted",
+            "metric": "accuracy",
+            "repeats": 3,
+            "seed": 42,
+        }
+        result = self.kernel.request("importance", request)
+        self.assertEqual(result["rows"], 30)
+        self.assertEqual(result["columns"], run["preview"]["columns"])
+        self.assertEqual(len(result["values"]), len(result["std"]))
+        page = self.kernel.request(
+            "page",
+            {"workspace": "local", "runId": run["runId"], "target": "fit", "offset": 0},
+        )
+        self.assertTrue(page["preview"]["model"]["hasValidation"])
+        self.assertEqual(page["targets"], run["targets"])
+        self.assertEqual(
+            self.kernel.request("importance", {**request, "target": "fit"}), result
+        )
+        saved = {obj["output"]: obj["id"] for obj in run["objects"]}
+        for patch, code in (
+            ({"target": "source"}, "EXPECTED_MODEL"),
+            ({"dataId": saved["fit.fitted"]}, "OBJECT_UNAVAILABLE"),
+            ({"workspace": "empty"}, "RESULT_EXPIRED"),
+        ):
+            with self.subTest(patch=patch), self.assertRaises(GmlError) as caught:
+                self.kernel.request("importance", {**request, **patch})
+            self.assertEqual(caught.exception.code, code)
+
+        # 重启后只有独立模型，必须显式选择数据版本，不能从其他运行借用验证表。
+        self.kernel.request("reset", {})
+        obj = self.kernel.request(
+            "object-preview",
+            {"workspace": "local", "kind": "model", "id": saved["fit.fitted"]},
+        )
+        self.assertFalse(obj["preview"]["model"]["hasValidation"])
+        with self.assertRaises(GmlError) as caught:
+            self.kernel.request("importance", request)
+        self.assertEqual(caught.exception.code, "RESULT_EXPIRED")
+        request.update(runId=obj["runId"], target=obj["target"])
+        with self.assertRaises(GmlError) as caught:
+            self.kernel.request("importance", request)
+        self.assertEqual(caught.exception.code, "MISSING_VALIDATION")
+        request["dataId"] = saved["cut.second"]
+        self.assertEqual(self.kernel.request("importance", request), result)
+        self.assertEqual(
+            self.kernel.request("objects", {"workspace": "local"})["objects"],
+            run["objects"],
+        )
+
     def test_overview_object_covers_all_selected_columns_without_reloading_source(self):
         names = [f"价格{i}" for i in range(30)]
         self.directory.joinpath("宽表.csv").write_text(

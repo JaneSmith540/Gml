@@ -48,7 +48,9 @@ print(page["tables"][0]["rows"])
 
 `missing.items` 中的 `position` 是从 1 开始的表内行号，`column` 是输入列名，`kind` 区分空值和浮点 `NaN`。如果上游保留了原行号，明细中的 `rowId` 和表格中的 `rowIds` 可用于对照原表。处理特征后，明细中的 `filled` 为缩放或编码前的填充值。保留空值时省略该字段。
 
-特征表的 `before` 包含当前页对应的原始特征列名、行和列索引。输出列通过 `indices` 引用输入列，独热编码的多个输出可共用一份原值。模型预览的 `model` 包含任务、训练参数和已有评估，模型提供可用的重要性时还会包含与 `columns` 对齐的 `importance`。
+特征表的 `before` 包含当前页对应的原始特征列名、行和列索引。输出列通过 `indices` 引用输入列，独热编码的多个输出可共用一份原值。
+
+模型预览的 `model` 包含任务、训练参数、已有评估和可用的 `importanceMethods`。树模型的 `importance` 和线性模型的 `coefficients.values` 按模型输入特征 `columns` 排列。支持置换时，`permutationColumns` 列出原始列，`permutationMetrics` 列出可选指标，`hasValidation` 表示本次运行是否有带目标列的验证表。预览本身不会触发置换。
 
 ## 常驻 Python 进程
 
@@ -62,6 +64,7 @@ print(page["tables"][0]["rows"])
 | `download` | `workspace`、`runId`、`target`、`table`、可选的 `fold`、`columns` 和 `metrics` | 默认下载整张表。传入 `columns` 时按给定顺序导出列概览，可用 `metrics` 指定指标。发送 UTF-8 CSV 后清理临时文件 |
 | `columns` | `workspace`、`graph`、`target` | 运行到指定表格或特征出口，只返回列名和特征的目标列。保留当前运行的分页结果 |
 | `object-preview` | `workspace`、`kind`、`id` | 按对象类型和版本读取已保存的数据或模型，返回独立的 `runId` 和第一页预览 |
+| `importance` | `workspace`、`runId`、`target`、`metric`、`repeats`、`seed` 和可选的 `dataId` | 复用当前模型计算置换重要性，返回基准值、逐列变化均值和标准差。省略数据版本时只使用本次验证表 |
 | `page` | `workspace`、`runId`、`offset`、可选的 `target` 和 `fold` | 读取最近一次运行或当前预览的对象，每页最多 25 行。折号从 1 开始 |
 | `column-stats` | `workspace`、`runId`、`target`、`table`、`columns`、可选的 `fold`、`metrics` 和 `distribution` | 每次统计 1 至 25 列。`distribution` 默认为 `true`，数值分布最多分为 10 个等宽区间 |
 | `profile-object` | `workspace`、`runId`、`target`、`table`、`columns`、可选的 `fold` 和 `metrics` | 将所选列的概览保存为数据对象，返回版本 `id` 和更新后的 `objects`。保存和下载都可以跨页选列 |

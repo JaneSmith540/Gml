@@ -42,7 +42,7 @@ export function addPiece(graph: Workflow, catalog: Catalog, type: string, center
   for (let n = 2; Object.hasOwn(graph.nodes, id) || Object.hasOwn(graph.groups ?? {}, id); n++) id = stem + n
   const layer = children(graph, scope)
   const ports = !at && source && layer.includes(source) && Object.hasOwn(graph.nodes, source)
-    ? uniqueConnection(catalog[graph.nodes[source].type], catalog[type]) : undefined
+    ? uniqueConnection(catalog[graph.nodes[source].type], catalog[type], type === 'table.FeatureImportance@1' ? 'model' : undefined) : undefined
   if (ports && source) {
     const from = positions(graph)[source]
     origin = { x: from.x + columnStep, y: from.y }

@@ -14,6 +14,15 @@ def check_request(action, request):
         "columns": {"graph", "workspace", "target"},
         "page": {"runId", "offset", "workspace", "target", "fold"},
         "object-preview": {"workspace", "kind", "id"},
+        "importance": {
+            "workspace",
+            "runId",
+            "target",
+            "dataId",
+            "metric",
+            "repeats",
+            "seed",
+        },
         "column-stats": {
             "workspace",
             "runId",

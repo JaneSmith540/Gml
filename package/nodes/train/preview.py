@@ -1,10 +1,9 @@
 """只用模型携带的摘要预览训练规模，不读取样本。"""
 
-from math import isfinite
-
 import polars as pl
 
 from package.shared import table_preview
+from package.shared.importance import model_importance
 from package.shared.ml.tasks import task_label
 from package.shared.training import TrainingResult
 
@@ -59,11 +58,9 @@ def model_details(result, columns):
             if value is None or isinstance(value, (int, float, str, tuple, list, dict))
         ],
     }
-    weights = getattr(model, "feature_importances_", None)
-    if weights is not None and len(weights) == len(columns):
-        values = [float(n) for n in weights]
-        if all(isfinite(n) and n >= 0 for n in values) and sum(values) > 0:
-            details["importance"] = values
+    fitted = result.fitted if isinstance(result, TrainingResult) else result
+    if fitted.preprocessor is None or fitted.preprocessor.columns == columns:
+        details.update(model_importance(fitted))
     return details
 
 

@@ -12,9 +12,11 @@ from package.nodes.custom import current_pieces, use_pieces
 from package.nodes.custom.execute import Outputs
 from package.shared._error import kernel as checks
 from package.shared._error.parameters import check_integer
+from package.shared._error.prediction import fitted_model
 from package.shared._error.preview import check_columns
 from package.shared.table_preview import column_stats
 from package.shared.profile import overview
+from package.shared.training import TrainingResult
 
 from .comparison import compare_reports, model_evaluations
 from .download import write_download
@@ -24,6 +26,20 @@ from .preview import preview_result, result_table
 from .save import artifact_kind, save_result
 
 PAGE_SIZE = 25
+
+
+def _validation_table(values, target):
+    """训练拼图和它的模型出口共用本次验证表。对象栏模型不携带样本。"""
+    result = values.get(target.partition(".")[0])
+    if not isinstance(result, TrainingResult) or result.task not in (
+        "classification",
+        "regression",
+    ):
+        return None
+    prepared = result.prepared
+    data = prepared.other
+    if data is not None and data.height and prepared.target in data.columns:
+        return data
 
 
 class _Workspace:
@@ -112,6 +128,23 @@ class _Workspace:
             )
             checks.require_result(current["values"], target)
             value = current["values"][target]
+            if action == "importance":
+                from package.shared.importance import permutation
+
+                model = fitted_model(value, port="model")
+                data_id = request.get("dataId")
+                data = (
+                    self.objects.read("data", data_id)
+                    if data_id not in (None, "")
+                    else _validation_table(current["values"], target)
+                )
+                return permutation(
+                    model,
+                    data,
+                    metric=request.get("metric"),
+                    repeats=request.get("repeats"),
+                    seed=request.get("seed"),
+                )
             if action in ("download", "column-stats", "profile-object"):
                 frame = result_table(
                     value, table=request.get("table"), fold=request.get("fold")
@@ -174,7 +207,9 @@ class _Workspace:
             reports = evaluations.get(target.partition(".")[0], [])
             if not reports and self.objects:
                 reports = self.objects.evaluations(values[target])
-            response["preview"]["model"]["evaluations"] = reports
+            model = response["preview"]["model"]
+            model["evaluations"] = reports
+            model["hasValidation"] = _validation_table(values, target) is not None
         if action in ("run", "run-all") and self.objects is not None:
             # 只登记运行和预览均已成功的对象。翻页、查询列名不产生新版本。
             self.objects.record(graph, self.session.last_values, evaluations)
