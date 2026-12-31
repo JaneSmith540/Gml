@@ -1,5 +1,6 @@
 """用实际安装的 sklearn 核对「算法处理」入口，验证解压后的运行包。"""
 
+from importlib import import_module
 from importlib.util import find_spec
 from inspect import signature
 import os
@@ -23,9 +24,22 @@ from package.shared._error import GmlError
 
 
 class OperationCatalogTests(unittest.TestCase):
+    def test_missing_numpy_is_reported_before_table_conversion(self):
+        data = pl.DataFrame({"a": [1, 2, 3]})
+        with patch.dict(sys.modules, {"numpy": None}), patch.object(
+            pl.DataFrame, "to_numpy", side_effect=AssertionError("不应转换表格")
+        ):
+            with self.assertRaises(GmlError) as caught:
+                ml.sklearn_operation(data)
+        self.assertEqual(caught.exception.code, "MISSING_SKLEARN")
+        self.assertIn("pip install", caught.exception.message)
+
     def test_unavailable_without_sklearn(self):
         with patch("package.nodes.catalog.find_spec", return_value=None):
             self.assertNotIn(TYPE, editor_catalog())
+        # patch.dict 退出时会移除期间首次导入的模块，NumPy 的扩展不能重复加载。
+        if find_spec("numpy"):
+            import_module("numpy")
         _classes.cache_clear()
         with patch.dict(sys.modules, {"sklearn.utils.discovery": None}):
             with self.assertRaises(GmlError) as caught:

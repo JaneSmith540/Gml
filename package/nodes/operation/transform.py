@@ -73,7 +73,7 @@ def transform(data, target, names, method, params):
     if method in {"SimpleImputer", "KNNImputer", "MissingIndicator"}:
         checks.input_table(not np.isinf(x).any(), "请移除无穷值。")
     else:
-        checks.input_table(np.isfinite(x).all(), "请先填补空值并移除无穷值。")
+        checks.check_numeric_input(x, names, method)
     if method == "BernoulliRBM":
         checks.input_table(x.min() >= 0 and x.max() <= 1, "请将特征缩放到 0 至 1。")
     if method == "KernelCenterer":

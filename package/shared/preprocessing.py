@@ -286,6 +286,10 @@ class Preprocessor:
     def columns(self):
         return self.steps[-1].columns.copy()
 
+    @property
+    def original_columns(self):
+        return Prepared.column_origins(self.steps[0])
+
     def transform(self, frame: pl.DataFrame) -> pl.DataFrame:
         for step in self.steps:
             frame = step.transform(frame, "other")
@@ -319,8 +323,11 @@ class Prepared:
 
     @property
     def original_columns(self):
+        return self.column_origins(self.steps[0])
+
+    @staticmethod
+    def column_origins(first):
         """按编码器的输出顺序追溯来源，列名中含等号时也能对应。"""
-        first = self.steps[0]
         if not isinstance(first, _Step):
             return {}
         names = list(first.numbers)

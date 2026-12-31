@@ -12,6 +12,47 @@ from check_run import ServiceCase
 class MissingTests(ServiceCase):
     use_directory = True
 
+    def test_missing_training_features_show_how_to_recover(self):
+        self.root.joinpath("商品.csv").write_text(
+            "价格,库存,target\n1,2,0\n,3,1\n4,,0\n,2,1\n5,1,0\n6,2,1\n",
+            encoding="utf-8",
+        )
+        graph = {
+            "schemaVersion": 1,
+            "nodes": {
+                "source": {"type": "dataset.File@1", "params": {"file": "商品.csv"}},
+                "prep": {
+                    "type": "table.Prepare@1",
+                    "inputs": {"data": "source"},
+                    "params": {"numeric": "keep"},
+                },
+                "fit": {
+                    "type": "table.Fit@1",
+                    "name": "商品分类",
+                    "inputs": {"data": "prep.prepared"},
+                    "params": {"algorithm": "linear"},
+                },
+            },
+        }
+        self.click("JSON")
+        draft = self.page.get_by_label("工作流 JSON 草稿")
+        draft.fill(json.dumps(graph, ensure_ascii=False))
+        draft.press("Control+Enter")
+        self.click("全部运行")
+        alert = self.page.get_by_role("alert")
+        expect(alert).to_contain_text("商品分类", timeout=60_000)
+        expect(alert).to_contain_text("LogisticRegression")
+        expect(alert).to_contain_text("价格 缺失 2 个")
+        expect(alert).to_contain_text("库存 缺失 1 个")
+        expect(alert).not_to_contain_text("Traceback")
+        self.click("去处理特征")
+        expect(alert).to_be_hidden()
+        self.page.get_by_label("数值列填补", exact=True).select_option("median")
+        self.click("全部运行")
+        expect(self.result.get_by_text("模型概览", exact=True)).to_be_visible(
+            timeout=60_000
+        )
+
     def test_custom_overview_export_and_reuse(self):
         page = self.page
         self.root.joinpath("商品.csv").write_text(

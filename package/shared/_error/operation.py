@@ -6,6 +6,16 @@ import json
 import polars as pl
 
 from .base import GmlError
+from .missing import require_complete
+
+
+def check_numeric_input(x, names, method):
+    import numpy as np
+
+    if np.isfinite(x).all():
+        return
+    require_complete(pl.DataFrame(x, schema=names, orient="row"), method, "算法处理")
+    input_table(False, "请先移除无穷值。")
 
 
 def require(ok, message, field="kwargs"):

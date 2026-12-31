@@ -2,7 +2,7 @@ import { useCanvasHistory } from './useCanvasHistory'
 import { editingText, useCanvasClipboard } from './useCanvasClipboard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
-import { Boxes, Braces, Check, Group, Code2, CopyPlus, Eye, FileArchive, Folder, Play, Plus, Redo2, RotateCw, Trash2, Undo2, X } from 'lucide-react'
+import { Boxes, Braces, Check, Group, Code2, CopyPlus, Eye, FileArchive, Folder, Play, Plus, Redo2, RotateCw, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
 import { addPiece, copyPieces, pastePieces } from './selection'
 import { detach, publish, removeDefinition, switchVersion } from './definitions'
 import { canvasView } from './canvasView'
@@ -128,6 +128,31 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
     }
   }
   const alert = notice || runtime.error
+  const missing = !notice && runtime.missing
+  function missingNotice() {
+    if (!missing) return null
+    const { nodeId, details } = missing
+    const { algorithm, stage, missingColumns, columnCount, hint, fold } = details
+    const node = display.nodes[nodeId]
+    const input = node?.inputs?.data
+    const source = typeof input === 'string' && input.split('.')[0]
+    const prep = source && graph.nodes[source]?.type === 'table.Prepare@1' ? source : undefined
+    return <section role="alert" className="notice missing-notice">
+      <header><TriangleAlert size={18} />
+        <strong>{node ? title(node, catalog[node.type]) : nodeId} · {columnCount} 列有缺失值</strong>
+        <button aria-label="关闭提示" onClick={runtime.close}><X /></button>
+      </header>
+      <p>{fold && `第 ${fold} 折 · `}{algorithm} 在{stage}时无法处理这些缺失值。</p>
+      <ul>{missingColumns.map(({ name, count }) =>
+        <li key={name}><b>{name}</b> 缺失 {count} 个</li>)}
+        {columnCount > missingColumns.length && <li>另有 {columnCount - missingColumns.length} 列</li>}
+      </ul>
+      <p>{hint}</p>
+      {node && <button onClick={() => { runtime.close(); locateObject(prep || nodeId) }}>
+        {prep ? '去处理特征' : '定位拼图'}
+      </button>}
+    </section>
+  }
   useEffect(() => {
     if (!hasPanel || editing) return
     const frame = requestAnimationFrame(() => {
@@ -380,7 +405,7 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
           {draft.pending && draft.error ? <div role="alert" className="notice project-warning">
             <span>画布未保存。{draft.error} 可先导出 JSON 保留修改。</span>
             <button onClick={draft.retry}>重试保存</button>
-          </div> : alert && <div role="alert" className="notice">{alert}<button aria-label="关闭提示"
+          </div> : missing ? missingNotice() : alert && <div role="alert" className="notice">{alert}<button aria-label="关闭提示"
             onClick={() => notice ? warn('') : runtime.close()}><X /></button></div>}
         </div>
         {id && group && <GroupInspector key={id} graph={graph} catalog={catalog} card={view.cards.get(id)!}

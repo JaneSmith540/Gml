@@ -60,6 +60,58 @@ class TrainTests(unittest.TestCase):
         linear = fit_table(features)
         self.assertAlmostEqual(linear.model.predict(features.train.to_numpy())[3], 1.5)
 
+    def test_rejected_missing_values_identify_columns_and_leave_supported_models_alone(
+        self,
+    ):
+        data = pl.DataFrame(
+            {
+                "价格": [1.0, None, float("nan"), 4.0, 5.0, 6.0],
+                "库存": [0, 1, 1, 0, None, 1],
+                "忽略": [None] * 6,
+                "target": [0, 1, 0, 1, 0, 1],
+            }
+        )
+        prepared = prepare(data, numeric="keep", standardize=False, exclude="忽略")
+        for algorithm in ("linear", "SVC", "KNeighborsClassifier", "CategoricalNB"):
+            with (
+                self.subTest(algorithm=algorithm),
+                self.assertRaises(GmlError) as caught,
+            ):
+                fit_table(prepared, algorithm=algorithm)
+            error = caught.exception
+            self.assertEqual(error.code, "MISSING_FEATURE_VALUES")
+            self.assertEqual(error.port, "data")
+            self.assertEqual(
+                error.details["missingColumns"],
+                [
+                    {"name": "价格", "count": 2},
+                    {"name": "库存", "count": 1},
+                ],
+            )
+            self.assertIn("按列设置", error.message)
+        self.assertEqual(
+            fit_table(prepared, algorithm="tree").model_id, "DecisionTreeClassifier"
+        )
+        with self.assertRaises(GmlError) as caught:
+            fit_table(prepared, algorithm="linear", kwargs={"C": -1})
+        self.assertNotEqual(caught.exception.code, "MISSING_FEATURE_VALUES")
+
+    def test_missing_in_prediction_and_refit(self):
+        data = self.data.rename({"标签": "target"})
+        other = pl.DataFrame({"编号": [11], "值": [None], "target": ["甲"]})
+        result = fit_table(prepare(data, other, numeric="keep"), algorithm="linear")
+        for predict in (
+            lambda: result.predictions,
+            lambda: result.fitted.predict(other),
+        ):
+            with self.assertRaises(GmlError) as caught:
+                predict()
+            self.assertEqual(caught.exception.details["stage"], "预测")
+            self.assertIn("「值」1 个", caught.exception.message)
+        with self.assertRaises(GmlError) as caught:
+            result.refit(data.vstack(other.cast(data.schema)), data)
+        self.assertEqual(caught.exception.details["stage"], "训练")
+
     def test_actionable_training_errors(self):
         for changes, field in (
             ({"algorithm": "unknown"}, "algorithm"),
