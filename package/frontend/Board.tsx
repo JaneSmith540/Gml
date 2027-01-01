@@ -15,6 +15,8 @@ import type { Catalog, Point, Workflow } from './workflow'
 
 const types = { piece: PieceCard }
 const edgeTypes = { wire: Wire }
+const selectionKeys = ['Control', 'Meta', 'Shift']
+const clickTolerance = 5
 
 type WireEdge = Edge<{ shift: number }, 'wire'>
 
@@ -65,6 +67,7 @@ export function Board({ catalog, graph, view, enter, inspect, preview, selected,
   const [nodes, setNodes, onNodesChange] = useNodesState<CardNode>([])
   const [line, setLine] = useState<Point & { id: string; link: CanvasLink; below: boolean }>()
   const [picker, setPicker] = useState<Point & { options: Route[] }>()
+  const toggleOnPress = useRef(false)
   const choices = useMemo(() => canvasPorts(view), [view])
   const shifts = useMemo(() => wireOffsets(view.wires), [view])
   const { screenToFlowPosition, fitView, getNodes } = useReactFlow()
@@ -92,7 +95,8 @@ export function Board({ catalog, graph, view, enter, inspect, preview, selected,
           const inputCount = card.inputs.length + 1
           apply({ ...graph, nodes: { ...graph.nodes, [id]: { ...graph.nodes[id], inputCount } } })
         } : undefined
-        return { id, type: 'piece', position: point, measured: measured.get(id), selected: selected.includes(id),
+        // nokey 让 React Flow 跳过从拼图上开始的框选，避免点选时轻微移动清空原选区。
+        return { id, type: 'piece', className: 'nokey', position: point, measured: measured.get(id), selected: selected.includes(id),
           selectable: !card.boundary, draggable: !card.boundary, focusable: !card.boundary,
           data: { card, choices, addInput, preview: piece && !card.boundary && preview(id, card.name) } }
       })
@@ -162,16 +166,25 @@ export function Board({ catalog, graph, view, enter, inspect, preview, selected,
   return <>
     <ReactFlow<CardNode, WireEdge> nodes={nodes} edges={edges} nodeTypes={types} edgeTypes={edgeTypes}
       onNodesChange={onNodesChange} onConnectEnd={finishWire} connectOnClick={false}
+      nodeClickDistance={clickTolerance} nodeDragThreshold={clickTolerance}
+      onPointerDownCapture={event => {
+        // 先松开 Ctrl 时选区遮罩会恢复，仍让按下的拼图收到这次点击。
+        toggleOnPress.current = event.button === 0 && (event.ctrlKey || event.metaKey)
+        if (toggleOnPress.current && event.target instanceof Element) {
+          event.target.closest('.piece-head')?.setPointerCapture(event.pointerId)
+        }
+      }}
       isValidConnection={({ source, target }) => choices(source, target).length > 0}
       onNodeDragStop={(_, _node, moved) =>
         apply(movePieces(graph, Object.fromEntries(moved.map(item => [item.id, item.position]))))}
+      onSelectionStart={() => setLine(undefined)}
       onSelectionEnd={() => select(getNodes().filter(n => n.selected && n.selectable).map(n => n.id))}
       onSelectionContextMenu={event => context(event, 'piece')}
       onNodeDoubleClick={(_, node) => { if (node.data.card.type === 'group') enter(node.id) }}
       onNodeClick={(event, node) => {
         if (node.data.card.boundary) return
         setLine(undefined)
-        const toggle = event.ctrlKey || event.metaKey
+        const toggle = event.ctrlKey || event.metaKey || (event.detail > 0 && toggleOnPress.current)
         if (!toggle) inspect(node.id)
         if (!toggle && selected.length === 1 && selected[0] === node.id) return
         select(toggle ? selected.includes(node.id) ? selected.filter(id => id !== node.id)
@@ -201,7 +214,7 @@ export function Board({ catalog, graph, view, enter, inspect, preview, selected,
           add(type, screenToFlowPosition({ x: event.clientX, y: event.clientY }))
         }
       }}
-      selectionKeyCode="Shift" zoomOnDoubleClick={false}
+      selectionKeyCode={selectionKeys} zoomOnDoubleClick={false}
       autoPanOnNodeFocus={false} deleteKeyCode={null} multiSelectionKeyCode={null} selectNodesOnDrag={false}
       ariaLabelConfig={{ 'controls.ariaLabel': '画布视图', 'controls.zoomIn.ariaLabel': '放大',
         'controls.zoomOut.ariaLabel': '缩小', 'controls.fitView.ariaLabel': '显示全部拼图' }}

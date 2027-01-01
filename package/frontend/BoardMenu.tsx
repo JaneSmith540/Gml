@@ -49,7 +49,7 @@ export function BoardMenu(props: Props) {
     items.push(
       { label: '复制', shortcut: mod + 'C', icon: Copy, divider: items.length > 0, action: props.copy },
       { label: '剪切', shortcut: mod + 'X', icon: Scissors, action: props.cut },
-      { label: '创建副本', shortcut: mod + 'D', icon: CopyPlus, action: props.duplicate },
+      { label: '创建副本', icon: CopyPlus, action: props.duplicate },
       { label: '删除', shortcut: 'Delete', icon: Trash2, divider: true, danger: true, action: props.remove },
     )
   } else {

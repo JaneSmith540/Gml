@@ -8,6 +8,9 @@
   inset: -5px 6px 6px; border: 1px solid var(--edge); border-radius: 17px; background: var(--surface) }
 .piece.boundary { --top: var(--panel); --bottom: var(--panel); --edge: #596570; color: var(--secondary); cursor: default }
 .piece.boundary .outline > path:first-of-type { stroke-dasharray: 5 4 }
+.board .react-flow__pane.selection { cursor: crosshair }
+/* 按住框选键时，让点击穿过选区，方便逐块调整选中的拼图。 */
+.board .react-flow__pane.selection .react-flow__nodesselection-rect { pointer-events: none }
 .board .react-flow__nodesselection-rect, .board .react-flow__selection {
   background: #f4b77212; border: 1px solid var(--accent-line); border-radius: 8px }
 .board .toolbar { max-width: calc(100% - 34px); flex-wrap: wrap; row-gap: 6px }
