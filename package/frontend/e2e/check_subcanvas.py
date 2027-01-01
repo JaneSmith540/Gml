@@ -13,7 +13,7 @@ from check_run import ServiceCase
 class SubcanvasTests(CanvasCase):
     def test_add_empty_group_then_build_inside(self):
         page = self.page
-        page.get_by_label("工作流起点").select_option("empty")
+        self.clear_canvas()
         self.click("添加第一块拼图")
         page.get_by_placeholder("搜索拼图或功能").fill("封装拼图")
         self.click("组合拼图")

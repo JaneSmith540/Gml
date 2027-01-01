@@ -15,7 +15,7 @@ class BundleTests(ServiceCase):
 
     def setUp(self):
         super().setUp()
-        self.export = self.page.get_by_role("button", name="导出运行包", exact=True)
+        self.export = self.page.get_by_role("button", name="导出", exact=True)
 
     def test_download_applied_graph_with_comments(self):
         (self.root / "样本.csv").write_text("x\n1\n", encoding="utf-8")
@@ -46,7 +46,7 @@ class BundleTests(ServiceCase):
                 )
             )
         with self.page.expect_download(timeout=60_000) as saved:
-            self.export.click()
+            self.export_bundle()
         self.assertEqual(saved.value.suggested_filename, "gml-workflow.zip")
         with ZipFile(saved.value.path()) as archive:
             names = archive.namelist()
@@ -59,15 +59,17 @@ class BundleTests(ServiceCase):
             self.assertIn("  # 输入数据", script)
 
     def test_missing_input_keeps_canvas_editable(self):
-        self.page.get_by_label("工作流起点").select_option("empty")
-        expect(self.export).to_be_disabled()
+        self.clear_canvas()
+        self.export.click()
+        expect(self.page.get_by_role("menuitem", name="运行包（ZIP）")).to_be_disabled()
+        self.page.keyboard.press("Escape")
         self.click("Python")
         draft = self.page.get_by_label("工作流 Python 草稿")
         expect(draft).to_have_value(re.compile("import steps as ml"), timeout=30_000)
         draft.fill(draft.input_value() + "head = ml.first_rows()\n")
         expect(self.export).to_be_disabled()
         draft.press("Control+Enter")
-        self.export.click()
+        self.export_bundle()
         alert = self.page.get_by_role("alert")
         expect(alert).to_contain_text("拼图 head", timeout=30_000)
         expect(alert).to_contain_text("请连接上游拼图")

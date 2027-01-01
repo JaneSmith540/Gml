@@ -70,12 +70,12 @@ class PortableTests(ServiceCase):
 
         self.page.on("dialog", confirm)
         self.page.on("request", lambda req: requests.append(req.url.split("/")[-1]))
-        self.click("导出运行包")
+        self.export_bundle()
         self.assertEqual(len(messages), 1)
         self.assertIn("自定义拼图源码", messages[0])
         self.assertNotIn("bundle", requests)
         with self.page.expect_download(timeout=60_000) as saved:
-            self.click("导出运行包")
+            self.export_bundle()
         self.assertEqual(len(messages), 2)
         self.assertEqual(requests.count("bundle"), 1)
 

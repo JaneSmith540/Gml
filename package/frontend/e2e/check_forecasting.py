@@ -12,7 +12,7 @@ class ForecastingTests(ServiceCase):
         page = self.page
         examples = Path(__file__).resolve().parents[3] / "examples"
         graph = examples / "time-series-forecasting.gml.json"
-        page.get_by_label("工作流起点").select_option("empty")
+        self.clear_canvas()
         self.click("JSON")
         with page.expect_file_chooser() as selected:
             self.click("导入 JSON")

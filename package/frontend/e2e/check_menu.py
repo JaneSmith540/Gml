@@ -43,7 +43,7 @@ class MenuTests(ServiceCase):
         self.node("source").click(button="right")
         self.item("复制").click()
         expect(page.get_by_text("已复制 1 块拼图", exact=False).first).to_be_visible()
-        page.get_by_label("工作流起点").select_option("empty")
+        self.clear_canvas()
         page.mouse.click(1200, 680, button="right")
         menu = page.get_by_role("menu")
         expect(menu).to_be_visible()

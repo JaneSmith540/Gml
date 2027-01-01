@@ -41,6 +41,10 @@ class ServiceCase(CanvasCase):
         self.page.goto(f"http://127.0.0.1:{server.server_address[1]}/")
         self.result = self.page.get_by_role("region", name="运行结果")
 
+    def export_bundle(self):
+        self.click("导出")
+        self.page.get_by_role("menuitem", name="运行包（ZIP）", exact=True).click()
+
     def assert_content_width(self, table):
         """放大面板后，短列仍按内容定宽。还原后面板也应收窄。"""
         expect(table).to_be_visible()
@@ -55,7 +59,7 @@ class ServiceCase(CanvasCase):
 
 class UploadTests(ServiceCase):
     def test_select_refresh_and_rerun(self):
-        self.page.get_by_label("工作流起点").select_option("local")
+        self.start_local_table()
         with self.page.expect_file_chooser() as selected:
             self.click("选择本机文件")
         selected.value.set_files(
@@ -115,7 +119,7 @@ class RunTests(ServiceCase):
             "编号,分数甲,姓名,分数乙\n01,0.123456789,小李,3\n02,0.000000023,小王,4\n",
             encoding="utf-8",
         )
-        self.page.get_by_label("工作流起点").select_option("local")
+        self.start_local_table()
         field = self.page.get_by_label("数据文件", exact=True)
         field.fill("样本.csv")
         field.blur()
@@ -266,7 +270,7 @@ class RunTests(ServiceCase):
 
     def test_local(self):
         (self.root / "样本.csv").write_text("分数\n10\n30\n", encoding="utf-8")
-        self.page.get_by_label("工作流起点").select_option("local")
+        self.start_local_table()
         field = self.page.get_by_label("数据文件", exact=True)
         field.fill("找不到.csv")
         field.blur()

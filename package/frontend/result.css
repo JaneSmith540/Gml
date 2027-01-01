@@ -16,7 +16,6 @@
 .field .chosen-file { color: var(--accent); font-size: 13px }
 @media (max-width: 800px) {
   .header button span { display: none }
-  .header:has([aria-label="Python"]) select { flex: 1 }
   .board:has(.gml-result) { --default-height: min(75%, 235px) }
   .board:has(.gml-result) .counter { display: none }
 }

@@ -2,11 +2,17 @@ import { useCallback, useState } from 'react'
 import { children, parents } from './groups'
 import { parseWorkflow, type Catalog, type Workflow } from './workflow'
 
-type Frame = { graph: Workflow; selected: string[]; scope?: string }
+type Frame = { graph: Workflow; selected: string[]; scope?: string; canvas: number }
+type History = { steps: Frame[]; cursor: number }
+
+function append({ steps, cursor }: History, frame: Frame): History {
+  const next = [...steps.slice(0, cursor + 1), frame].slice(-51)
+  return { steps: next, cursor: next.length - 1 }
+}
 
 export function useCanvasHistory(initial: Workflow, catalog: Catalog, warn: (message: string) => void) {
-  const [{ steps, cursor }, update] = useState<{ steps: Frame[]; cursor: number }>(() => ({
-    steps: [{ graph: initial, selected: children(initial).slice(0, 1) }], cursor: 0,
+  const [{ steps, cursor }, update] = useState<History>(() => ({
+    steps: [{ graph: initial, selected: children(initial).slice(0, 1), canvas: 0 }], cursor: 0,
   }))
 
   // 选中拼图只更新当前记录。撤销一次就能同时恢复拼图、连线和选区。
@@ -36,9 +42,7 @@ export function useCanvasHistory(initial: Workflow, catalog: Catalog, warn: (mes
         }
         const visible = new Set(children(graph, scope))
         const selected = (selection ?? current.selected).filter(id => visible.has(id))
-        const frame: Frame = { graph, selected, scope }
-        const steps = [...prev.steps.slice(0, prev.cursor + 1), frame].slice(-51)
-        return { steps, cursor: steps.length - 1 }
+        return append(prev, { graph, selected, scope, canvas: current.canvas })
       })
       warn('')
       return true
@@ -48,6 +52,12 @@ export function useCanvasHistory(initial: Workflow, catalog: Catalog, warn: (mes
     }
   }, [catalog, warn])
 
+  // 文件已经过校验。导入、撤销导入和重做时都要按对应画布重新适配视野。
+  function replace(graph: Workflow) {
+    update(prev => append(prev, { graph, selected: [], canvas: prev.steps[prev.cursor].canvas + 1 }))
+    warn('')
+  }
+
   function move(delta: number) {
     update(({ steps, cursor }) => ({
       steps, cursor: Math.max(0, Math.min(steps.length - 1, cursor + delta)),
@@ -55,5 +65,5 @@ export function useCanvasHistory(initial: Workflow, catalog: Catalog, warn: (mes
     warn('')
   }
 
-  return { ...steps[cursor], select, navigate, apply, move, canUndo: cursor > 0, canRedo: cursor < steps.length - 1 }
+  return { ...steps[cursor], select, navigate, apply, replace, move, canUndo: cursor > 0, canRedo: cursor < steps.length - 1 }
 }

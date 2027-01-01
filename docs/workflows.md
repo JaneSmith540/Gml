@@ -561,7 +561,7 @@ print(type(result.fitted.model).__name__, result.prepared.train.shape)
 
 ### 时间序列预测
 
-[门店示例](../examples/time-series-forecasting.gml.json)用[模拟销量](../examples/store-sales.csv)预测两家门店下周每天能卖多少件商品。在空白工作流中导入 JSON 并应用到画布，选中数据源，点击「选择本机文件」并选择 CSV。点击「全部运行」。
+[门店示例](../examples/time-series-forecasting.gml.json)用[模拟销量](../examples/store-sales.csv)预测两家门店下周每天能卖多少件商品。点击「导入工作流」，选择示例 JSON。选中数据源，点击「选择本机文件」并选择 CSV。点击「全部运行」。
 
 - 下方用 28 天的全部记录预测未来 7 天。查看「选列与改名」，两家店共 14 行。6 月 29 日是周一，东店沿用上周一的销量 45 件。
 - 上方在「划分数据」中选择 3 折时间滚动窗口，每折用过去一周预测下一周。「评估模型」按 42 条记录计算平均绝对误差（MAE）、均方根误差（RMSE）和决定系数（R²）。点击各折查看得分。

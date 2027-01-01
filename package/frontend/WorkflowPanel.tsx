@@ -1,6 +1,7 @@
 import { Check, Download, FolderOpen, RotateCcw, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { send } from './runtime'
+import { downloadText, readText } from './WorkflowFiles'
 import { parseWorkflow, type Catalog, type Workflow } from './workflow.ts'
 import './editor.css'
 
@@ -80,9 +81,9 @@ export function WorkflowPanel({ language, graph, catalog, onApply, onClose }: Pr
     setPending('正在读取文件…')
     setError('')
     try {
-      const bytes = await selected.arrayBuffer()
+      const text = await readText(selected)
       if (request !== revision.current) return
-      replace(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+      replace(text)
     } catch {
       if (request !== revision.current) return
       setPending('')
@@ -128,11 +129,7 @@ export function WorkflowPanel({ language, graph, catalog, onApply, onClose }: Pr
       onApply(workflow)
       return
     }
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([draft], { type: python ? 'text/x-python' : 'application/json' }))
-    link.download = filename
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    downloadText(draft, filename)
   }
 
   return (

@@ -38,7 +38,8 @@ def check(root):
             result = page.get_by_role("region", name="运行结果")
             expect(result).to_contain_text("1–25 / 150 行", timeout=60_000)
             with page.expect_download() as saved:
-                page.get_by_role("button", name="导出运行包").click()
+                page.get_by_role("button", name="导出", exact=True).click()
+                page.get_by_role("menuitem", name="运行包（ZIP）").click()
             with ZipFile(saved.value.path()) as bundle:
                 if "run.py" not in bundle.namelist() or bundle.testzip():
                     raise RuntimeError("请检查导出的工作流运行包。")
