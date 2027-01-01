@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { detach, publish, removeDefinition, switchVersion } from './definitions.ts'
 import { canvasView } from './canvasView.ts'
-import { children, groupPieces, leafIds, movePieces, parents, ungroup } from './groups.ts'
+import { children, GroupSelectionError, groupPieces, leafIds, movePieces, parents, ungroup } from './groups.ts'
 import { addPiece, copyPieces, pastePieces } from './selection.ts'
 import { pieceHeight, starter } from './starter.ts'
 import { links, parseWorkflow, removeBlocks } from './workflow.ts'
@@ -108,6 +108,7 @@ test('再次封装保留上层的公开接口，解除内层封装不改动上�
     inputs: { 'merge.tables:0': '特征', 'cut.data': null },
     outputs: { 'raw.output': '原表', 'cut.output': '样本' }, params: { 'cut.count': '行数' },
   })
+  source.nodes.merge.inputs = { tables: ['raw', 'cut'] }
   const { graph, id } = groupPieces(source, ['inner', 'cut'])
   assert.deepEqual(graph.groups[id].interface, {
     inputs: { 'merge.tables:0': '特征' }, outputs: { 'cut.output': '样本' }, params: { 'cut.count': '行数' },
@@ -132,11 +133,44 @@ test('在子画布封装、解封只改变组合层级，保留内部和跨层�
   assert.deepEqual(ungroup(outer.graph, outer.id), original)
 })
 
-test('非连续选区封装避开中间拼图，移动外层后仍保留内层相对布局', () => {
+test('跨过中间拼图时指出漏选项，补齐前不修改工作流', () => {
   const original = starter('sklearn')
-  const inner = groupPieces(original, ['split', 'fit'])
-  assert.notEqual(inner.graph.groups[inner.id].y, original.layout.prep.y)
-  const outer = groupPieces(inner.graph, ['prep', inner.id])
+  assert.throws(() => groupPieces(original, ['split', 'fit']), { missing: ['prep'] })
+  assert.throws(() => groupPieces(original, ['report', 'split']), { missing: ['prep', 'fit'] })
+  assert.deepEqual(original, starter('sklearn'))
+  const { graph, id } = groupPieces(original, ['prep', 'fit'])
+  assert.throws(() => groupPieces(graph, ['split', 'report']), { missing: [id] })
+  const outer = groupPieces(original, ['split', 'prep', 'fit'])
+  assert.throws(() => groupPieces(outer.graph, ['split', 'fit']), { missing: ['prep'] })
+})
+
+test('分支与多输入可一起封装，只共享外部上游的两块拼图不能直接封装', () => {
+  const graph = { schemaVersion: 1, nodes: {
+    raw: file, a: { type: first, inputs: { data: 'raw' } }, b: { type: first, inputs: { data: 'raw' } },
+    join: { type: 'table.Merge@1', inputs: { tables: ['a', 'b', 'a'] } }, other: file,
+  } }
+  assert.throws(() => groupPieces(graph, ['a', 'b']), { missing: [] })
+  assert.throws(() => groupPieces(graph, ['a', 'raw', 'other']), GroupSelectionError)
+  assert.deepEqual(groupPieces(graph, ['b', 'a', 'raw']).graph.groups.group.members, ['raw', 'a', 'b'])
+  assert.deepEqual(groupPieces(graph, ['join', 'b', 'a']).graph.groups.group.members, ['a', 'b', 'join'])
+  graph.nodes.join.inputs.tables.push('raw')
+  assert.throws(() => groupPieces(graph, ['join', 'raw']), { missing: ['a', 'b'] })
+})
+
+test('旧工作流中跳过中间拼图的组合仍可打开和解除封装', () => {
+  const nodes = { a: file, b: { type: first, inputs: { data: 'a' } }, c: { type: first, inputs: { data: 'b' } } }
+  const graph = parseWorkflow(JSON.stringify({ schemaVersion: 1, nodes, groups: { g: group('a', 'c') } }), catalog)
+  assert.deepEqual(ungroup(graph, 'g').nodes, nodes)
+})
+
+test('相连拼图即使摆放很远也能封装，移动外层后仍保留内层相对布局', () => {
+  const original = starter('sklearn')
+  const { fit, prep } = original.layout
+  original.layout = { ...original.layout, prep: fit, fit: prep }
+  const before = structuredClone(original)
+  const inner = groupPieces(original, ['split', 'prep'])
+  assert.notEqual(inner.graph.groups[inner.id].y, original.layout.fit.y)
+  const outer = groupPieces(inner.graph, ['fit', inner.id])
   const { x, y } = outer.graph.groups[outer.id]
   const moved = movePieces(outer.graph, { [outer.id]: { x: x + 15, y: y + 200 } })
   const restored = ungroup(ungroup(moved, outer.id), inner.id)
@@ -144,7 +178,7 @@ test('非连续选区封装避开中间拼图，移动外层后仍保留内层�
     assert.deepEqual(restored.layout[id], { x: original.layout[id].x + 15, y: original.layout[id].y + 200 })
   }
   assert.deepEqual(restored.layout.report, original.layout.report)
-  assert.deepEqual(original, starter('sklearn'))
+  assert.deepEqual(original, before)
 })
 
 test('先放空组合再进入编辑，端口跟随内容，清空后仍能再次添加', () => {
@@ -240,10 +274,11 @@ test('嵌套组合按可见端口的高度避让，副本和新增拼图不会�
   const measure = (graph, scope) => canvasView(graph, catalog, links(graph, catalog), scope).cards
   const obstacle = { schemaVersion: 1, nodes: { spot: file }, layout: { spot: { x: 0, y: 90 } } }
   const original = {
-    ...obstacle, nodes: { ...obstacle.nodes, a: file, b: file, c: file, d: file, e: file, f: file },
+    ...obstacle, nodes: { ...obstacle.nodes, a: file, b: file, c: file,
+      d: { type: first, inputs: { data: 'a' } }, e: file, f: file, g: file },
     groups: {
       left: { ...group('a', 'b', 'c'), x: -230, y: 0 },
-      right: { ...group('d', 'e', 'f'), x: 230, y: 0 },
+      right: { ...group('d', 'e', 'f', 'g'), x: 230, y: 0 },
     },
   }
   const { graph, id } = groupPieces(original, ['left', 'right'], measure)
@@ -259,7 +294,7 @@ test('嵌套组合按可见端口的高度避让，副本和新增拼图不会�
 })
 
 test('删去其他画布上的拼图不会改变组合内的默认位置', () => {
-  const graph = { schemaVersion: 1, nodes: { a: file, b: file, c: file } }
+  const graph = { schemaVersion: 1, nodes: { a: file, b: file, c: { type: first, inputs: { data: 'b' } } } }
   const { graph: grouped } = groupPieces(graph, ['b', 'c'])
   const changed = removeBlocks(grouped, ['a'])
   assert.deepEqual(changed.layout, { b: { x: 230, y: 0 }, c: { x: 460, y: 0 } })

@@ -33,6 +33,15 @@ export function leafIds(graph: Workflow, ids: string[]) {
   return [...descendants(graph, ids)].filter(id => Object.hasOwn(graph.nodes, id))
 }
 
+// 在当前层，内部拼图的连线归属于它所在的组合。上层画布的拼图不参与选区判断。
+export function layerOwners(graph: Workflow, ids: string[]) {
+  const owners = new Map<string, string>()
+  for (const id of ids) {
+    for (const key of leafIds(graph, [id])) owners.set(key, id)
+  }
+  return owners
+}
+
 function withGroups(graph: Workflow, groups: Record<string, Group>) {
   const next: Workflow = { ...graph, groups }
   if (!Object.keys(groups).length) delete next.groups
@@ -79,12 +88,66 @@ export function removeMembers(graph: Workflow, removed: Set<string>): Workflow {
   return withGroups(graph, groups)
 }
 
+export class GroupSelectionError extends Error {
+  missing: string[]
+
+  constructor(message: string, missing: string[] = []) {
+    super(message)
+    this.missing = missing
+  }
+}
+
+function checkSelection(graph: Workflow, layer: string[], selected: Set<string>, scope?: string, measure?: Measure) {
+  const owners = layerOwners(graph, layer)
+  const up = new Map(layer.map(id => [id, new Set<string>()]))
+  const down = new Map(layer.map(id => [id, new Set<string>()]))
+  for (const [key, target] of owners) {
+    for (const ref of Object.values(graph.nodes[key].inputs ?? {}).flat()) {
+      const source = owners.get(ref.split('.')[0])
+      if (!source || source === target) continue
+      up.get(target)!.add(source)
+      down.get(source)!.add(target)
+    }
+  }
+
+  // 从选区出发又回到选区的路径必须一并封装，否则外层会出现来回绕行的连线。
+  function reachable(edges: Map<string, Set<string>>) {
+    const seen = new Set(selected)
+    for (const key of seen) {
+      for (const next of edges.get(key)!) seen.add(next)
+    }
+    return seen
+  }
+  const upstream = reachable(up), downstream = reachable(down)
+  const missing = layer.filter(id => !selected.has(id) && upstream.has(id) && downstream.has(id))
+  const whole = new Set([...selected, ...missing])
+
+  // 允许分支和汇合。只共享组外的输入或输出，不能算选区内部相连。
+  const connected = new Set([whole.values().next().value!])
+  for (const key of connected) {
+    for (const next of [...up.get(key)!, ...down.get(key)!]) {
+      if (whole.has(next)) connected.add(next)
+    }
+  }
+  if (connected.size !== whole.size) {
+    throw new GroupSelectionError('选中的拼图没有连在一起。请先连线，或重新选择相连的拼图。')
+  }
+  if (missing.length) {
+    const cards = measure?.(graph, scope)
+    const names = missing.slice(0, 2).map(id => '「' + (cards?.get(id)?.name ?? id) + '」').join('、')
+    const more = missing.length > 2 ? '等 ' + missing.length + ' 块拼图' : ''
+    throw new GroupSelectionError('中间还差' + names + more + '。请一起选中后再封装。', missing)
+  }
+}
+
 export function groupPieces(graph: Workflow, ids: string[], measure?: Measure) {
   const selected = new Set(ids)
   if (selected.size < 2) throw Error('请至少选中两块拼图再封装。')
   const scope = parents(graph).get(ids[0])
-  const members = children(graph, scope).filter(key => selected.has(key))
+  const layer = children(graph, scope)
+  const members = layer.filter(key => selected.has(key))
   if (members.length !== selected.size) throw Error('只能封装同一层画布上的拼图。')
+  checkSelection(graph, layer, selected, scope, measure)
   const points = boxes(graph, members)
   function middle(axis: keyof Point) {
     const values = points.map(box => box[axis])

@@ -1,4 +1,4 @@
-import { children, leafIds, parents } from './groups.ts'
+import { children, layerOwners, parents } from './groups.ts'
 import { isPublic, outputConnections, portChoice, type Choice } from './groupInterface.ts'
 import { caption, columnStep, position, slots, title } from './starter.ts'
 import type { Catalog, Link, Point, Workflow } from './workflow.ts'
@@ -41,13 +41,11 @@ const handle = (card: string, owner: string, port: string) => card === owner ? p
 
 export function canvasView(graph: Workflow, catalog: Catalog, links: Link[], scope?: string) {
   const cards = new Map<string, Card>()
-  const owners = new Map<string, string>()
   const ids = children(graph, scope)
+  const owners = layerOwners(graph, ids)
   const points = new Map(Object.keys(graph.nodes).map((id, i) => [id, position(graph, id, i)]))
   for (const id of ids) {
     const group = graph.groups && Object.hasOwn(graph.groups, id) ? graph.groups[id] : undefined
-    const members = group ? leafIds(graph, [id]) : [id]
-    for (const key of members) owners.set(key, id)
     const block = graph.nodes[id]
     const piece = block && catalog[block.type]
     cards.set(id, {

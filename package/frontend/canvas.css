@@ -85,6 +85,13 @@ main { position: relative; display: flex; overflow: hidden }
   width: max-content; max-width: calc(100% - 24px); overflow-wrap: anywhere;
   display: flex; align-items: center; justify-content: space-between; padding: 6px 9px 6px 15px; border-radius: 8px; z-index: 10 }
 .notice button, .row button { border: 0; background: transparent; padding: 5px; margin-left: auto }
+.notice.group-warning {
+  gap: 10px; max-width: min(560px, calc(100% - 24px)); color: #ffaca5; background: #361f20;
+  border-color: #9c4846; box-shadow: 0 5px 15px #0003; font-size: 13px;
+}
+.group-warning > svg, .group-warning button { flex-shrink: 0 }
+.group-warning .complete-selection { padding: 4px 11px; color: #ffe3df; background: #813d3b; border-radius: 6px }
+.group-warning .complete-selection:hover { background: #9c4846 }
 .notice.project-warning { max-width: min(520px, calc(100% - 24px)); gap: 12px; font-size: 13px }
 .notice.missing-notice {
   display: block; width: 425px; max-height: calc(100% - 92px); overflow: auto; padding: 12px 16px;
