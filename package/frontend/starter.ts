@@ -86,14 +86,21 @@ export function position(graph: Workflow, id: string, index: number) {
 
 type Socket = { key: string; label: string; slot: string; index?: number }
 
+// 画布拖线时预留的空位不计入详情里的行数。限制空位数量，不限制已连接的表数。
+export function inputRows(block: Block, piece: Piece, key: string) {
+  const connected = block.inputs?.[key]?.length ?? 0
+  const limit = connected + 256
+  const count = Math.max(piece.multipleInputs[key], connected, Math.min(limit, block.inputCount ?? 0))
+  return { connected, count, limit }
+}
+
 export function slots(block: Block, piece: Piece, allowAppend = false): Socket[] {
   return Object.entries(piece.inputLabels).flatMap<Socket>(([key, label]) => {
     const minimum = piece.multipleInputs[key]
     if (!minimum) return [{ key, label, slot: key }]
-    const connected = block.inputs?.[key]?.length ?? 0
-    // 草稿中的空位按需显示，防止一个超大的 inputCount 挤满画布。
-    const count = Math.max(minimum, allowAppend ? connected + 1 : connected, Math.min(connected + 256, block.inputCount ?? 0))
-    return Array.from({ length: count }, (_, index) => ({
+    const { connected, count } = inputRows(block, piece, key)
+    const length = allowAppend && count === connected ? count + 1 : count
+    return Array.from({ length }, (_, index) => ({
       key, label: '数据表 ' + (index + 1), slot: key + ':' + index, index,
     }))
   })

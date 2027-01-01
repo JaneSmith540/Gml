@@ -308,9 +308,18 @@ class ColumnTests(ServiceCase):
         output = page.get_by_label("输出列名 编号", exact=True)
         output.fill("id")
         output.blur()
+        self.click("复制列「id」")
+        self.click("复制列「id」")
+        expect(output).to_have_count(3)
+        expect(output.nth(1)).to_have_value("id (3)")
+        expect(output.nth(2)).to_have_value("id (2)")
+        self.column("编号").nth(1).click()
+        expect(output).to_have_count(2)
+        expect(output.nth(1)).to_have_value("id (2)")
         self.click("运行至此")
-        expect(self.result.get_by_role("columnheader", name="id")).to_be_visible(
+        expect(self.result.get_by_role("columnheader", name="id (2)")).to_be_visible(
             timeout=30_000
         )
-        expect(self.result.get_by_role("cell", name="007", exact=True)).to_be_visible()
+        expect(self.result.get_by_role("cell", name="007", exact=True)).to_have_count(2)
+        expect(self.result.get_by_role("columnheader", name="id")).to_have_count(2)
         expect(self.result.get_by_role("columnheader", name="备注")).to_have_count(0)

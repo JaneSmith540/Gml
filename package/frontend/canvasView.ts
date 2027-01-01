@@ -150,8 +150,8 @@ export function canvasView(graph: Workflow, catalog: Catalog, links: Link[], sco
     const piece = catalog[block.type]
     const card = cards.get(id)!
     const prefix = owner === id ? '' : title(block, piece) + ' · '
-    // 组合外没有「添加输入」按钮，多输入拼图要留一个可追加的空位。
-    for (const input of slots(block, piece, owner !== id)) {
+    // 多输入接满后继续拖线，追加到末尾。只有连线成功才写入工作流。
+    for (const input of slots(block, piece, true)) {
       const key = handle(id, owner, input.slot)
       if (owner !== id && internalInputs.has(key)) continue
       addPort(card, 'inputs', { id: key, label: prefix + input.label, owner, port: input.key, index: input.index })

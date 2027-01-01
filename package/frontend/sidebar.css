@@ -48,6 +48,16 @@
 .fold > .field { margin: 5px 0 8px }
 .fold > .field:last-child { margin-bottom: 4px }
 .incoming { margin-bottom: 14px }
+.incoming .table-input { grid-template-columns: max-content minmax(0, 1fr) 26px; gap: 6px }
+.table-input label { min-width: 54px }
+.incoming .table-input select { padding-inline: 5px; font-size: 12px }
+.table-input select:disabled { cursor: default; opacity: .6 }
+.incoming .add-table { width: 100%; border: 1px dashed var(--accent-line); background: transparent;
+  font-size: 13px; color: var(--accent); padding: 6px; gap: 5px }
+.incoming .add-table:not(:disabled):hover { background: var(--accent-soft) }
+.incoming .add-table svg { width: 15px; height: 15px }
+.panel-body .remove-row { border: 0; background: transparent; color: var(--muted); padding: 5px }
+.panel-body .remove-row:not(:disabled):hover { color: #ffb399; background: #ffb39914 }
 .tuning { margin-top: 14px }
 .controls > .tuning { margin-top: 0 }
 .model-source { display: grid; gap: 5px; overflow-wrap: anywhere }

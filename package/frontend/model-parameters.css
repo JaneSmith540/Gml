@@ -8,6 +8,12 @@
 .model-name button { position: absolute; right: 0; top: 0 }
 .model-name svg { width: 13px; height: 13px }
 .model-input { display: grid; gap: 6px; min-width: 0 }
+.model-setting:has(.number-list-actions) { grid-template-columns: minmax(0, 1fr) }
+.model-input:has(.number-list-actions) { grid-template-columns: minmax(0, 1fr) auto }
+.model-input:has(.number-list-actions) select { grid-column: 1 / -1 }
+.number-list-actions { display: flex; gap: 4px }
+.number-list-actions button { width: 30px; border: 1px solid var(--line); border-radius: 7px }
+.number-list-actions button:first-child { color: var(--muted) }
 .model-input :is(select, input) { padding: 6px; font-size: 13px; text-overflow: ellipsis }
 .model-setting > input[type=checkbox] { justify-self: end; width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer }
 .model-setting > small { grid-column: 1 / -1 }

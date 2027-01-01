@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ChevronDown, RotateCcw } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { ChevronDown, Minus, Plus, RotateCcw } from 'lucide-react'
 import { choiceLabels, modelLabels } from './modelLabels'
 import { parseNumbers, relevant, type Fields, type ModelField } from './modelFields'
 import './model-parameters.css'
@@ -33,6 +33,7 @@ function choice(value: string | boolean | null) {
 function Setting({ name, field, value, changed, save }: SettingProps) {
   const label = field.label ?? modelLabels[name] ?? name
   const [draft, edit] = useState<string>()
+  const input = useRef<HTMLInputElement>(null)
   const { number, choices = [], list, defaultFraction } = field
   const preset = choices.some(item => item === value)
   // 切回普通回归时保留已填的多个分位数，用户可以直接改成一个数。
@@ -41,8 +42,29 @@ function Setting({ name, field, value, changed, save }: SettingProps) {
   const toggle = !number && choices.length === 2 && choices.every(v => typeof v === 'boolean')
   const all = defaultFraction && !changed && draft === undefined
   const custom = !all && (draft !== undefined || numeric)
-  const parsed = draft === undefined ? undefined : parseNumbers(draft, field)
   const text = Array.isArray(value) ? value.join(', ') : String(value)
+  const many = field.list || field.quantiles === 'many'
+  const current = draft ?? text
+  // 点击加号后等待输入下一个值。直接离开时忽略空白的末项。
+  const waiting = many && /[,，]\s*$/.test(current)
+  const parsed = draft === undefined ? undefined : parseNumbers(waiting ? draft.replace(/[,，]\s*$/, '') : draft, field)
+  function resizeList(add: boolean) {
+    const parts = current.split(/[,，]/)
+    if (add) parts.push('')
+    else parts.pop()
+    const next = parts.map(part => part.trim()).join(', ')
+    edit(next)
+    if (!add) {
+      const result = parseNumbers(next, field)
+      if (!result.error) {
+        edit(undefined)
+        save(result.value)
+      }
+    } else {
+      input.current?.focus()
+      requestAnimationFrame(() => input.current?.setSelectionRange(next.length, next.length))
+    }
+  }
   const select = choices.length > 0 || defaultFraction
 
   return <div className="model-setting">
@@ -69,12 +91,12 @@ function Setting({ name, field, value, changed, save }: SettingProps) {
           {choices.map(item => <option key={String(item)} title={String(item)} value={String(item)}>{choice(item)}</option>)}
           {number && <option value="custom">自定义</option>}
         </select>}
-        {custom && <input
+        {custom && <input ref={input}
           aria-label={(select ? '自定义' : '') + label} type={sequence ? 'text' : 'number'}
           autoFocus={select && draft === ''} step={number === 'int' ? 1 : 'any'}
           min={number === 'both' ? undefined : field.min} max={field.max}
           title={number === 'both' ? '整数表示数量，0 到 1 之间的小数表示比例。' : undefined}
-          value={draft ?? text} aria-invalid={!!parsed?.error}
+          value={current} aria-invalid={!!parsed?.error}
           onChange={e => edit(e.target.value)}
           onKeyDown={e => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
@@ -83,8 +105,14 @@ function Setting({ name, field, value, changed, save }: SettingProps) {
           onBlur={() => {
             if (!parsed || parsed.error) return
             edit(undefined)
-            save(parsed.value)
+            if (JSON.stringify(parsed.value) !== JSON.stringify(value)) save(parsed.value)
           }} />}
+        {custom && many && <div className="number-list-actions" onMouseDown={event => event.preventDefault()}>
+          <button type="button" aria-label={'移除最后一个' + label} title="移除最后一项"
+            disabled={!/[,，]/.test(current)} onClick={() => resizeList(false)}><Minus /></button>
+          <button type="button" aria-label={'添加' + label} title="在末尾添加一项"
+            disabled={waiting || !!parsed?.error} onClick={() => resizeList(true)}><Plus /></button>
+        </div>}
       </div>}
     {parsed?.error ? <small role="alert">{parsed.error} 此项尚未应用。</small> :
       field.quantiles === 'many' ? <small>填写大于 0、小于 1 的数。多个分位数用逗号分隔，如 0.1, 0.5, 0.9。</small> :

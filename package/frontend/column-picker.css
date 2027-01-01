@@ -8,7 +8,8 @@
 .column-option button { background: transparent; border: 0; justify-content: flex-start; flex: 1; min-width: 0; padding: 5px }
 .column-option button[aria-pressed=true] { color: var(--accent); background: var(--accent-soft) }
 .column-option button svg { width: 14px; height: 14px; flex: none }
-.column-option button[aria-pressed=false] svg { visibility: hidden }
+.column-option button.copy-column { flex: none; padding: 6px; color: var(--accent) }
+.column-option button[aria-pressed=false] svg { color: var(--accent) }
 .column-option span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .column-option input:not([type=checkbox]) { flex: 1; padding: 4px 6px; margin: 1px }
 .field label.column-option { padding: 5px 7px; gap: 9px; border-radius: 5px; color: var(--ink); cursor: pointer }

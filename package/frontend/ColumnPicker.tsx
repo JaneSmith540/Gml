@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, ChevronDown, Columns3, RefreshCw } from 'lucide-react'
+import { ChevronDown, Columns3, Minus, Plus, RefreshCw } from 'lucide-react'
 import { send } from './runtime'
 import type { Start } from './starter'
 import { needsMultipleTargets, targetNames, targetValue, type ColumnResult } from './targets'
@@ -193,6 +193,16 @@ export function ColumnPicker({ mode, source, label, value, save, exclude, automa
   const available = new Set(names)
   const missing = [...selected].filter(name => name && !available.has(name))
   const duplicate = new Set(pairs.map(([, output]) => output)).size !== pairs.length
+  const duplicateColumn = (index: number) => {
+    const [name, output] = pairs[index]
+    const used = new Set([...names, ...pairs.map(pair => pair[1])])
+    let suffix = 2
+    while (used.has(output + ' (' + suffix + ')')) suffix++
+    const next = pairs.slice()
+    next.splice(index + 1, 0, [name, output + ' (' + suffix + ')'])
+    show(limit + 1)
+    save({ pairs: next })
+  }
   const rows: Pair[] = rename ? pairs.slice() : []
   for (const name of names) if (!rename || !selected.has(name)) rows.push([name, name])
   const needle = query.trim().toLowerCase()
@@ -215,7 +225,7 @@ export function ColumnPicker({ mode, source, label, value, save, exclude, automa
     {(rows.length > 6 || query) && <input type="search" aria-label="搜索列名" placeholder="搜索列名"
       value={query} onChange={e => { search(e.target.value); show(50) }} />}
     {rename && <div className="column-actions">
-      <small>保留 {pairs.length} 列 · 可修改输出列名</small>
+      <small>保留 {pairs.length} 列 · 点 ＋ 复制列</small>
       <button onClick={() => save({})}>还原全部</button>
     </div>}
     {missing.length > 0 && <small role="alert">输入中没有「{missing.join('」、「')}」
@@ -235,9 +245,9 @@ export function ColumnPicker({ mode, source, label, value, save, exclude, automa
         const last = rename && active && pairs.length === 1
         return <div key={i} className="column-option">
           <button aria-pressed={active} disabled={unsupported || last}
-            title={last ? '请至少保留一列。' : title}
+            title={last ? '请至少保留一列。' : unsupported ? title : (active ? '移除「' : '添加「') + name + '」'}
             onClick={() => toggle(name, i)}>
-            <Check aria-hidden="true" /><span>{name}</span>
+            {active ? <Minus aria-hidden="true" /> : <Plus aria-hidden="true" />}<span>{name}</span>
           </button>
           {rename && active && <input key={JSON.stringify([name, output])} defaultValue={output}
             aria-label={'输出列名 ' + name}
@@ -250,6 +260,9 @@ export function ColumnPicker({ mode, source, label, value, save, exclude, automa
               next[i] = [name, nextName]
               save({ pairs: next })
             }} />}
+          {rename && active && <button className="copy-column" aria-label={'复制列「' + output + '」'}
+            title={'复制「' + output + '」为新列'} disabled={!available.has(name)}
+            onClick={() => duplicateColumn(i)}><Plus /></button>}
         </div>
       })}
       {!filtered.length && <small>没有匹配的列</small>}

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus, X } from 'lucide-react'
+import { Plus, Minus } from 'lucide-react'
 import { targetNames, type ColumnResult } from './targets'
 import type { Param } from './workflow'
 import './column-rules.css'
@@ -60,7 +60,7 @@ export function ColumnRules({ label, source, pending, params, fields, scaling, s
         || (field && rule?.fill && !field.options?.includes(rule.fill))
       return <div className="column-rule" key={name}>
         <div className="rule-heading"><strong>{name}</strong>
-          <button aria-label={`移除「${name}」的设置`} title="恢复默认设置" onClick={() => remove(name)}><X /></button>
+          <button className="remove-row" aria-label={`移除「${name}」的设置`} title="恢复默认设置" onClick={() => remove(name)}><Minus /></button>
         </div>
         {stale ? <small role="alert">这列已不在可用特征中，请移除设置或检查选列。</small> :
           !rule || typeof rule !== 'object' || incompatible ?
@@ -101,11 +101,11 @@ export function ColumnRules({ label, source, pending, params, fields, scaling, s
           </>}
       </div>
     })}
-    {pending || names.length ? <select className="rule-add" aria-label="添加列设置" value=""
+    {pending || names.length ? <div className="rule-add"><Plus aria-hidden="true" /><select aria-label="添加列设置" value=""
       disabled={!available.length} onChange={event => add(event.target.value)}>
       <option value="" disabled>{pending ? '正在读取列名…' : available.length ? '选择要单独设置的列…' : '没有其他可选列'}</option>
       {available.map(name => <option key={name} value={name}>{name}</option>)}
-    </select> : <div className="rule-manual">
+    </select></div> : <div className="rule-manual">
       <input aria-label="按列设置的列名" placeholder="输入列名" value={draft} onChange={event => setDraft(event.target.value)}
         onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) add(draft) }} />
       <button aria-label="添加列设置" disabled={!draft || excluded.has(draft) || Object.hasOwn(rules, draft)}
