@@ -137,9 +137,7 @@ main { position: relative; display: flex; overflow: hidden }
 /* 透明手柄覆盖整个圆扣，连线沿手柄外缘对齐。 */
 .piece .react-flow__handle { width: 16px; height: 18px; border: 0; background: transparent }
 .piece .react-flow__handle-right { right: 0 }
-.piece .react-flow__handle-left { left: 0 }
-.piece .target.react-flow__handle-left { left: 11px }
-.piece .target.react-flow__handle-right { right: 11px }
+.piece .react-flow__handle-left { left: 11px }
 .piece .react-flow__handle:hover, .piece .connectingto { background: var(--accent-ring); box-shadow: 0 0 0 2px var(--accent) }
 .more { font-size: 12px; padding: 3px 8px; margin-top: 6px; color: var(--accent) }
 aside { background: var(--panel); overflow-y: auto; overscroll-behavior: contain }

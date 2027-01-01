@@ -26,7 +26,6 @@ export function PieceIcon({ type }: { type: string }) {
 
 export type CardNode = Node<{
   card: Card
-  reverse: boolean
   addInput?: () => void
   preview?: React.ReactNode
 }, 'piece'>
@@ -36,7 +35,7 @@ function centers(count: number, height: number) {
   return Array.from({ length: count }, (_, i) => (height + (2 * i + 1 - count) * portStep) / 2)
 }
 
-// 沿轮廓顺时针画右侧凸扣和左侧凹口。两侧使用相同的曲线，折返时整体镜像。
+// 沿轮廓顺时针画右侧凸扣和左侧凹口。两侧使用相同的曲线。
 function side(ys: number[], height: number, output: boolean) {
   const dir = output ? 1 : -1
   const x = output ? cardWidth - 3 : 0
@@ -66,10 +65,10 @@ function side(ys: number[], height: number, output: boolean) {
 }
 
 export function PieceCard({ id, data, selected }: NodeProps<CardNode>) {
-  const { card, reverse } = data
+  const { card } = data
   const { name, type, inputs, outputs, summary: text } = card
   const refresh = useUpdateNodeInternals()
-  useEffect(() => { refresh(id) }, [id, reverse, inputs, outputs, refresh])
+  useEffect(() => { refresh(id) }, [id, inputs, outputs, refresh])
   const summary = canUpload && type === 'dataset.File@1' ? text.replace(/^[0-9a-f]{12}-/, '') : text
   const height = pieceHeight(Math.max(inputs.length, outputs.length))
   const left = centers(inputs.length, height)
@@ -81,8 +80,7 @@ export function PieceCard({ id, data, selected }: NodeProps<CardNode>) {
     : card.boundary ? ' boundary' : type === 'model.Define@1' ? ' model-definition' : ''
   return <article style={{ width: cardWidth }} className={'piece' + variant + (selected ? ' active' : '')}>
     <div className="piece-head" style={{ height }} title={`${name} · ${id}\n${summary}`}>
-      <svg className="outline" width={cardWidth} height={height} aria-hidden="true"
-        style={{ transform: reverse ? 'scaleX(-1)' : undefined }}>
+      <svg className="outline" width={cardWidth} height={height} aria-hidden="true">
         <linearGradient id={gradient} x2=".25" y2="1">
           <stop stopColor="var(--top)" /><stop offset="1" stopColor="var(--bottom)" />
         </linearGradient>
@@ -101,10 +99,10 @@ export function PieceCard({ id, data, selected }: NodeProps<CardNode>) {
     </div>
     {data.preview}
     {inputs.map(({ id: slot, label }, i) =>
-      <Handle key={slot} id={slot} type="target" position={reverse ? Position.Right : Position.Left}
+      <Handle key={slot} id={slot} type="target" position={Position.Left}
         isConnectable={!card.boundary} style={{ top: left[i] }} title={label} />)}
     {outputs.map(({ id: key, label }, i) =>
-      <Handle key={key} id={key} type="source" position={reverse ? Position.Left : Position.Right}
+      <Handle key={key} id={key} type="source" position={Position.Right}
         isConnectable={!card.boundary} style={{ top: right[i] }} title={label} />)}
     {data.addInput && <button className="more nodrag" onClick={data.addInput}><Plus size={14} />添加输入</button>}
   </article>
