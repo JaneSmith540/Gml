@@ -50,7 +50,7 @@ class WorkflowFileTests(CanvasCase):
             "mimeType": "application/json",
             "buffer": saved.value.path().read_bytes(),
         })
-        expect(page.locator(".react-flow__edge")).to_have_count(5)
+        expect(page.locator(".react-flow__edge")).to_have_count(4)
         page.reload()
         expect(self.node("prep").locator(".note-pin")).to_be_visible()
         self.click("JSON")

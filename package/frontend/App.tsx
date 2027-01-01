@@ -5,7 +5,7 @@ import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import { Boxes, Braces, Check, Group, Code2, CopyPlus, Eye, Folder, Play, Plus, Redo2, RotateCw, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
 import { addPiece, copyPieces, pastePieces } from './selection'
 import { detach, publish, removeDefinition, switchVersion } from './definitions'
-import { canvasView } from './canvasView'
+import { canvasView, editWire, type CanvasLink } from './canvasView'
 import { GroupSelectionError, groupPieces, parents, ungroup } from './groups'
 import { CanvasPath, GroupInspector } from './Subcanvas'
 import { ResultPanel } from './ResultPanel'
@@ -21,8 +21,7 @@ import { displayGraph, mirrorEntry, mirrorKind, objectLabel, objectVersion } fro
 import { Library } from './Library'
 import { Inspector } from './Inspector'
 import { title, type Start } from './starter'
-import { connect, disconnect, links, removeBlocks,
-  type Block, type Catalog, type Link, type Point, type Workflow } from './workflow'
+import { links, removeBlocks, type Block, type Catalog, type Point, type Workflow } from './workflow'
 
 export function App({ catalog }: { catalog: Catalog }) {
   // 保留已有链接的存储位置，避免混用不同草稿引用的本地对象。
@@ -314,8 +313,8 @@ function Workspace({ catalog, start, initial }: Props & { initial: Draft }) {
     return apply({ ...graph, nodes: { ...graph.nodes, [key]: { ...graph.nodes[key], ...patch } } })
   }
 
-  function wire(edge: Link, remove = false) {
-    try { apply(remove ? disconnect(graph, edge) : connect(graph, catalog, edge)) }
+  function wire(edge: CanvasLink, remove = false) {
+    try { apply(editWire(graph, catalog, edge, remove)) }
     catch (e) { warn((e as Error).message) }
   }
 
@@ -366,7 +365,7 @@ function Workspace({ catalog, start, initial }: Props & { initial: Draft }) {
             </>}
             enter={key => openCanvas(key)}
             openMenu={location => { showLibrary(false); openMenu(location) }}
-            select={select} wire={wire} apply={apply} add={add} />
+            select={select} wire={wire} warn={warn} apply={apply} add={add} />
           {note && noted && view.ids.includes(note.id) && (note.creating || !!noted.comments?.before?.length) &&
             <PieceNote key={note.id} id={note.id} name={view.cards.get(note.id)!.name} comments={noted.comments}
               close={() => showNote(undefined)} save={comments => {

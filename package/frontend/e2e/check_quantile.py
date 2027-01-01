@@ -17,9 +17,7 @@ class QuantilePanelTests(CanvasCase):
         expect(page.get_by_role("alert")).to_contain_text("重复")
         enter(page, "分位数", "0.1，0.9")
         expect(page.get_by_role("alert")).to_have_count(0)
-        self.node("define").get_by_title("模型定义", exact=True).drag_to(
-            self.node("fit").get_by_title("模型定义", exact=True)
-        )
+        self.drag_port("define", "fit")
         self.node("fit").click()
         self.choose_task("回归")
         expect(page.get_by_role("alert")).to_contain_text("分位数回归")

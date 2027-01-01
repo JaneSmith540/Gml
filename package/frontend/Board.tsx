@@ -1,20 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Background, BaseEdge, Controls, MarkerType, ReactFlow, getSmoothStepPath,
+  Background, BaseEdge, Controls, EdgeToolbar, MarkerType, ReactFlow, getSmoothStepPath,
   useNodesInitialized, useNodesState, useReactFlow, useStore, useStoreApi,
-  type Edge, type EdgeProps, type Connection,
+  type Edge, type EdgeProps, type OnConnectEnd,
 } from '@xyflow/react'
+import { Cable, Scissors } from 'lucide-react'
 import { PieceCard, type CardNode } from './PieceCard'
 import type { MenuLocation } from './BoardMenu'
-import { resolveWire, type CanvasView } from './canvasView'
+import { CanvasMenu } from './CanvasMenu'
+import type { CanvasLink, CanvasView } from './canvasView'
+import { canvasPorts, inletId, outletId, wireOffsets, type Route } from './canvasPorts'
 import { movePieces } from './groups'
-import type { Catalog, Link, Point, Workflow } from './workflow'
+import type { Catalog, Point, Workflow } from './workflow'
 
 const types = { piece: PieceCard }
 const edgeTypes = { wire: Wire }
 
-function Wire(props: EdgeProps) {
-  const { source, target, sourceX, targetX, style, markerEnd, interactionWidth } = props
+type WireEdge = Edge<{ shift: number }, 'wire'>
+
+function Wire(props: EdgeProps<WireEdge>) {
+  const { source, target, sourceX, sourceY, targetX, targetY, style, markerEnd, interactionWidth } = props
+  const shift = props.data?.shift ?? 0
   const gap = targetX - sourceX
   const centerY = useStore(({ nodeLookup }) => {
     if (gap > 0) return
@@ -24,10 +30,18 @@ function Wire(props: EdgeProps) {
     const a = from.internals.positionAbsolute.y, b = to.internals.positionAbsolute.y
     const bottomA = a + from.measured.height, bottomB = b + to.measured.height
     const upper = Math.min(bottomA, bottomB), lower = Math.max(a, b)
-    return lower - upper >= 40 ? (upper + lower) / 2 : Math.max(bottomA, bottomB) + 24
+    return (lower - upper >= 40 ? (upper + lower) / 2 : Math.max(bottomA, bottomB) + 24) + shift
   })
   const offset = gap > 0 ? Math.min(24, gap / 2) : 24
-  const [path] = getSmoothStepPath({ ...props, offset, borderRadius: 14, centerY })
+  let [path] = getSmoothStepPath({ ...props, offset, borderRadius: 14, centerY })
+  if (shift && gap > 0) {
+    const dy = targetY - sourceY, length = Math.hypot(gap, dy)
+    const x = (sourceX + targetX) / 2 - shift * dy / length
+    const y = (sourceY + targetY) / 2 + shift * gap / length
+    const span = Math.min(32, gap / 4)
+    path = `M${sourceX} ${sourceY} C${sourceX + span} ${sourceY} ${x - span} ${y} ${x} ${y}
+      S${targetX - span} ${targetY} ${targetX} ${targetY}`
+  }
   return <BaseEdge path={path} style={style} markerEnd={markerEnd} interactionWidth={interactionWidth} />
 }
 
@@ -40,15 +54,19 @@ type Props = {
   preview: (id: string, name: string) => React.ReactNode
   selected: string[]
   select: (ids: string[]) => void
-  wire: (link: Link, remove?: boolean) => void
+  wire: (link: CanvasLink, remove?: boolean) => void
+  warn: (message: string) => void
   apply: (next: Workflow) => void
   add: (type: string, at: Point) => void
   openMenu: (menu: MenuLocation) => void
 }
 
-export function Board({ catalog, graph, view, enter, inspect, preview, selected, select, apply, wire, add, openMenu }: Props) {
+export function Board({ catalog, graph, view, enter, inspect, preview, selected, select, apply, wire, warn, add, openMenu }: Props) {
   const [nodes, setNodes, onNodesChange] = useNodesState<CardNode>([])
-  const [line, setLine] = useState<Link>()
+  const [line, setLine] = useState<Point & { id: string; link: CanvasLink; below: boolean }>()
+  const [picker, setPicker] = useState<Point & { options: Route[] }>()
+  const choices = useMemo(() => canvasPorts(view), [view])
+  const shifts = useMemo(() => wireOffsets(view.wires), [view])
   const { screenToFlowPosition, fitView, getNodes } = useReactFlow()
   const store = useStoreApi()
   const measured = useNodesInitialized()
@@ -76,10 +94,10 @@ export function Board({ catalog, graph, view, enter, inspect, preview, selected,
         } : undefined
         return { id, type: 'piece', position: point, measured: measured.get(id), selected: selected.includes(id),
           selectable: !card.boundary, draggable: !card.boundary, focusable: !card.boundary,
-          data: { card, addInput, preview: piece && !card.boundary && preview(id, card.name) } }
+          data: { card, choices, addInput, preview: piece && !card.boundary && preview(id, card.name) } }
       })
     })
-  }, [graph, view, catalog, selected, setNodes, apply, preview])
+  }, [graph, view, catalog, selected, setNodes, apply, preview, choices])
 
   useEffect(() => {
     if (selected.length) setLine(undefined)
@@ -88,7 +106,7 @@ export function Board({ catalog, graph, view, enter, inspect, preview, selected,
       store.setState({ nodesSelectionActive: false })
     }
   }, [selected, store])
-  useEffect(() => setLine(undefined), [view])
+  useEffect(() => { setLine(undefined); setPicker(undefined) }, [view])
   useEffect(() => {
     if (!line) return
     function removeLine(event: KeyboardEvent) {
@@ -96,22 +114,22 @@ export function Board({ catalog, graph, view, enter, inspect, preview, selected,
       if (event.key === 'Escape') setLine(undefined)
       if (event.key === 'Delete' && line && !event.defaultPrevented) {
         event.preventDefault()
-        wire(line, true)
+        wire(line.link, true)
       }
     }
     window.addEventListener('keydown', removeLine)
     return () => window.removeEventListener('keydown', removeLine)
   }, [line, wire])
-  const edges = useMemo<Edge[]>(() => view.wires.map(({ source, target, sourceHandle, targetHandle, link }, i) => {
-    const focus = line === link || selected.includes(source) || selected.includes(target)
+  const edges = useMemo<WireEdge[]>(() => view.wires.map(({ source, target, link }, i) => {
+    const focus = line?.link === link || selected.includes(source) || selected.includes(target)
     const color = focus ? 'var(--accent)' : 'var(--wire)'
     return {
-      id: String(i), source, target, sourceHandle, targetHandle,
-      type: 'wire',
+      id: String(i), source, target, sourceHandle: outletId, targetHandle: inletId,
+      type: 'wire', data: { shift: shifts[i] }, zIndex: line?.link === link ? 1 : 0,
       style: { stroke: color, strokeWidth: focus ? 2.1 : 1.6 },
       markerEnd: { type: MarkerType.ArrowClosed, color }, interactionWidth: 18,
     }
-  }), [view, line, selected])
+  }), [view, line, selected, shifts])
 
   function context(event: React.MouseEvent | MouseEvent, target: MenuLocation['target']) {
     event.preventDefault()
@@ -120,15 +138,31 @@ export function Board({ catalog, graph, view, enter, inspect, preview, selected,
     openMenu({ x: event.clientX, y: event.clientY, target })
   }
 
-  function onConnect({ source, sourceHandle, target, targetHandle }: Connection) {
-    if (!sourceHandle || !targetHandle) return
-    const link = resolveWire(view, source, sourceHandle, target, targetHandle)
-    if (link) wire(link)
+  // 松手在拼图主体或吸附区域都可以接线，正向和反向拖动共用同一份匹配结果。
+  const finishWire: OnConnectEnd = (event, { fromHandle, toHandle, isValid }) => {
+    if (!fromHandle) return
+    const { clientX: x, clientY: y } = 'changedTouches' in event ? event.changedTouches[0] : event
+    const hit = document.elementFromPoint(x, y)
+    const node = hit?.closest<HTMLElement>('.react-flow__node')
+    const other = node?.dataset.id ?? (isValid ? toHandle?.nodeId : undefined)
+    if (!other || other === fromHandle.nodeId || view.cards.get(other)?.boundary) return
+    const forward = fromHandle.type === 'source'
+    const source = forward ? fromHandle.nodeId : other
+    const target = forward ? other : fromHandle.nodeId
+    const options = choices(source, target)
+    if (!options.length) {
+      warn('「' + view.cards.get(target)!.name + '」没有合适的空位。已保留原有连线。')
+    } else if (options.length === 1) {
+      wire(options[0].link)
+    } else {
+      setPicker({ x, y, options })
+    }
   }
 
   return <>
-    <ReactFlow<CardNode> nodes={nodes} edges={edges} nodeTypes={types} edgeTypes={edgeTypes}
-      onNodesChange={onNodesChange} onConnect={onConnect}
+    <ReactFlow<CardNode, WireEdge> nodes={nodes} edges={edges} nodeTypes={types} edgeTypes={edgeTypes}
+      onNodesChange={onNodesChange} onConnectEnd={finishWire} connectOnClick={false}
+      isValidConnection={({ source, target }) => choices(source, target).length > 0}
       onNodeDragStop={(_, _node, moved) =>
         apply(movePieces(graph, Object.fromEntries(moved.map(item => [item.id, item.position]))))}
       onSelectionEnd={() => select(getNodes().filter(n => n.selected && n.selectable).map(n => n.id))}
@@ -144,7 +178,14 @@ export function Board({ catalog, graph, view, enter, inspect, preview, selected,
           : [...selected, node.id] : [node.id])
       }}
       onPaneClick={() => { select([]); setLine(undefined) }}
-      onEdgeClick={(_, edge) => { select([]); setLine(view.wires[Number(edge.id)].link) }}
+      onEdgeClick={(event, edge) => {
+        const point = screenToFlowPosition({ x: event.clientX, y: event.clientY })
+        // 下方的线把剪刀放在下侧，避免挡住另一条线。
+        const top = event.currentTarget.closest('.react-flow')?.getBoundingClientRect().top ?? 0
+        const below = shifts[Number(edge.id)] > 0 || event.clientY - top < 44
+        select([])
+        setLine({ ...point, id: edge.id, link: view.wires[Number(edge.id)].link, below })
+      }}
       onNodeContextMenu={(event, node) => {
         if (node.data.card.boundary) return event.preventDefault()
         if (!selected.includes(node.id)) select([node.id])
@@ -167,7 +208,13 @@ export function Board({ catalog, graph, view, enter, inspect, preview, selected,
       minZoom={0.12} maxZoom={2} colorMode="dark">
       <Background gap={22} size={1.1} color="var(--rim)" />
       <Controls showInteractive={false} fitViewOptions={{ padding: 0.18, maxZoom: 1.15 }} />
+      {line && <EdgeToolbar edgeId={line.id} x={line.x} y={line.y} isVisible
+        className={line.below ? 'cut-wire below' : 'cut-wire'} style={{ pointerEvents: 'none' }}>
+        <button className="unlink nodrag nopan" aria-label="断开连线" title="断开连线（Delete）"
+          onClick={() => wire(line.link, true)}><Scissors aria-hidden="true" /></button>
+      </EdgeToolbar>}
     </ReactFlow>
-    {line && <button className="unlink" onClick={() => wire(line, true)}>断开 {line.source} → {line.target}</button>}
+    {picker && <CanvasMenu x={picker.x} y={picker.y} onClose={() => setPicker(undefined)}
+      items={picker.options.map(({ label, link }) => ({ label, icon: Cable, action: () => wire(link) }))} />}
   </>
 }

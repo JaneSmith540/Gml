@@ -24,9 +24,7 @@ class ModelRequirementTests(CanvasCase):
             "至少有一个正数"
         )
         search.press("Enter")
-        self.node("define").get_by_title("模型定义", exact=True).drag_to(
-            self.node("fit").get_by_title("模型定义", exact=True)
-        )
+        self.drag_port("define", "fit")
         self.node("fit").click()
         self.choose_task("回归")
         expect(page.locator(".model-source")).to_contain_text("至少有一个正数")

@@ -84,11 +84,16 @@ class DefinitionRunTests(ServiceCase):
         expect(second).to_be_in_viewport()
         edges = page.locator(".react-flow__edge")
         expect(edges).to_have_count(4)
-        for index in range(2):
-            self.node("split").locator(".source").nth(index).drag_to(
-                second.locator(".target").nth(index)
-            )
+        self.drag_port("split", "group2")
+        expect(page.get_by_role("menuitem")).to_have_text(["数据切片一", "数据切片二"])
+        page.keyboard.press("Escape")
+        expect(edges).to_have_count(4)
+        for output in ("数据切片一", "数据切片二"):
+            self.drag_port("split", "group2")
+            page.get_by_role("menuitem", name=output, exact=True).click()
         expect(edges).to_have_count(6)
+        expect(self.node("split").locator(".source")).to_have_count(1)
+        expect(second.locator(".target")).to_have_count(1)
         self.click("全部运行")
         expect(self.result).to_be_visible(timeout=60_000)
         self.click("关闭结果")

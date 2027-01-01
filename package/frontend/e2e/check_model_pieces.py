@@ -23,9 +23,7 @@ def add_forest(case):
     enter(case.page, "树的最大深度", "3")
     enter(case.page, "随机种子", "17")
     enter(case.page, "估计器数量", "9")
-    case.node("define").get_by_title("模型定义", exact=True).drag_to(
-        case.node("fit").get_by_title("模型定义", exact=True)
-    )
+    case.drag_port("define", "fit")
     case.node("fit").click()
 
 
