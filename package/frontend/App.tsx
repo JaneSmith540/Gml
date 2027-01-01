@@ -6,7 +6,7 @@ import { Boxes, Braces, Check, Group, Code2, CopyPlus, Eye, FileArchive, Folder,
 import { addPiece, copyPieces, pastePieces } from './selection'
 import { detach, publish, removeDefinition, switchVersion } from './definitions'
 import { canvasView } from './canvasView'
-import { groupPieces, parents, ungroup } from './groups'
+import { GroupSelectionError, groupPieces, parents, ungroup } from './groups'
 import { CanvasPath, GroupInspector } from './Subcanvas'
 import { ResultPanel } from './ResultPanel'
 import { downloadBundle, projectName, useRuntime } from './runtime'
@@ -63,7 +63,7 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
   const [library, showLibrary] = useState<boolean | Point | 'objects'>(false)
   const [menu, openMenu] = useState<MenuLocation>()
   const rename = useRef<HTMLInputElement>(null)
-  const [notice, warn] = useState('')
+  const [notice, warn] = useState<string | GroupSelectionError>('')
   const board = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition, fitView } = useReactFlow()
   const { graph, selected, select, navigate, scope, move, apply, canUndo, canRedo } = useCanvasHistory(initial.graph, catalog, warn)
@@ -127,7 +127,12 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
       setPacking(false)
     }
   }
-  const alert = notice || runtime.error
+  const groupWarning = notice instanceof GroupSelectionError ? notice : undefined
+  const alert = notice instanceof GroupSelectionError ? notice.message : notice || runtime.error
+  useEffect(() => {
+    // 补选建议只适用于报错时的选区。
+    warn(current => current instanceof GroupSelectionError ? '' : current)
+  }, [selected])
   const missing = !notice && runtime.missing
   function missingNotice() {
     if (!missing) return null
@@ -218,7 +223,14 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
     try {
       const next = groupPieces(graph, selected, measure)
       apply(next.graph, [next.id])
-    } catch (e) { warn((e as Error).message) }
+    } catch (e) {
+      if (!(e instanceof GroupSelectionError)) return warn((e as Error).message)
+      warn(e)
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        board.current?.querySelector('.react-flow')?.animate(
+          [0, -5, 4, -3, 2, 0].map(x => ({ translate: x + 'px' })), { duration: 250, easing: 'ease-out' })
+      }
+    }
   }
 
   function unwrap() {
@@ -406,7 +418,12 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
           {draft.pending && draft.error ? <div role="alert" className="notice project-warning">
             <span>画布未保存。{draft.error} 可先导出 JSON 保留修改。</span>
             <button onClick={draft.retry}>重试保存</button>
-          </div> : missing ? missingNotice() : alert && <div role="alert" className="notice">{alert}<button aria-label="关闭提示"
+          </div> : missing ? missingNotice() : alert && <div role="alert" className={groupWarning ? 'notice group-warning' : 'notice'}>
+            {groupWarning && <TriangleAlert aria-hidden="true" size={17} />}
+            <span>{alert}</span>
+            {!!groupWarning?.missing.length && <button className="complete-selection"
+              onClick={() => select([...selected, ...groupWarning.missing])}>补选</button>}
+            <button aria-label="关闭提示"
             onClick={() => notice ? warn('') : runtime.close()}><X /></button></div>}
         </div>
         {id && group && <GroupInspector key={id} graph={graph} catalog={catalog} card={view.cards.get(id)!}
