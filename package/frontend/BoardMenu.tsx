@@ -1,4 +1,4 @@
-import { Group, Ungroup, Layers3, ClipboardPaste, Copy, CopyPlus, MousePointer2, Pencil, Play, Plus, Redo2, Scissors, Trash2, Undo2, Unlink } from 'lucide-react'
+import { Group, Ungroup, Layers3, ClipboardPaste, Copy, CopyPlus, MessageSquareText, MousePointer2, Pencil, Play, Plus, Redo2, Scissors, Trash2, Undo2, Unlink } from 'lucide-react'
 import { CanvasMenu, type MenuItem } from './CanvasMenu'
 import type { Link, Point } from './workflow'
 
@@ -19,6 +19,7 @@ type Props = {
   enter?: () => void
   ungroup?: () => void
   rename?: () => void
+  note?: { label: string; action: () => void }
   run?: () => void
   undo?: () => void
   redo?: () => void
@@ -44,6 +45,7 @@ export function BoardMenu(props: Props) {
     if (props.ungroup) items.push({ label: '解除封装', icon: Ungroup, shortcut: mod + 'Shift+G', action: props.ungroup })
     if (props.run) items.push({ label: '运行至此', icon: Play, action: props.run })
     if (props.rename) items.push({ label: '重命名', icon: Pencil, action: props.rename })
+    if (props.note) items.push({ ...props.note, icon: MessageSquareText })
     items.push(
       { label: '复制', shortcut: mod + 'C', icon: Copy, divider: items.length > 0, action: props.copy },
       { label: '剪切', shortcut: mod + 'X', icon: Scissors, action: props.cut },

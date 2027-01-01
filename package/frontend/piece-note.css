@@ -1,0 +1,37 @@
+.note-pin {
+  position: absolute; left: 8px; bottom: calc(100% - 5px); z-index: 1;
+  width: 29px; height: 29px; padding: 0; border-radius: 50%;
+  color: #382e26; background: white; border: 1px solid #ded6ce;
+}
+.note-pin:not(:disabled):hover { background: #fff1dd }
+.piece-note {
+  position: absolute; z-index: 3; color-scheme: light;
+  padding: 8px 14px; border-radius: 12px; background: white; color: #302a25;
+  box-shadow: 0 4px 16px #0003;
+}
+.piece-note::after {
+  content: ''; position: absolute; left: var(--tip); bottom: -7px;
+  width: 16px; height: 16px; background: white; transform: translateX(-50%) rotate(45deg);
+}
+.piece-note.below::after { top: -7px; bottom: auto }
+.piece-note button { padding: 0 5px; height: 30px; border: 0; background: white; border-radius: 5px; gap: 5px }
+.piece-note button:not(:disabled):hover { background: #f4f0eb }
+.piece-note :is(button, textarea):focus-visible { outline: 2px solid #b08151; outline-offset: 1px }
+.piece-note .note-title { width: 100%; padding: 0; gap: 8px; font-size: 15px }
+.note-title strong { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.note-title svg { color: #796d62; flex: none }
+.piece-note textarea {
+  display: block; margin: 6px 0 8px; padding: 0 5px 0 1px; resize: none; border: none; border-radius: 3px;
+  font: inherit; line-height: 23px; background: white; color: #423a33; overflow: hidden;
+  scrollbar-gutter: stable; scrollbar-color: #c8beb4 transparent; overscroll-behavior: contain;
+}
+.piece-note textarea.excerpt { mask-image: linear-gradient(black 68%, transparent 105%) }
+.piece-note textarea.reading { overflow-y: auto }
+.piece-note footer { display: flex; gap: 5px; font-size: 13px; color: #6c6157 }
+.piece-note footer svg { width: 14px; height: 14px }
+.piece-note .note-toggle { margin-left: auto; color: #82501e; font-weight: 600 }
+.note-toggle[aria-expanded=true] svg { transform: rotate(180deg) }
+@media (prefers-reduced-motion: no-preference) {
+  .piece-note textarea { transition: height 260ms cubic-bezier(.22,.75,.22,1) }
+  .note-toggle svg { transition: transform 260ms ease }
+}
