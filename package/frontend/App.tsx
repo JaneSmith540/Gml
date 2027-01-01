@@ -13,6 +13,7 @@ import { downloadBundle, projectName, useRuntime } from './runtime'
 import { useDraft, useSaveDraft, type Draft } from './useDraft'
 import { Board } from './Board'
 import { BoardMenu, type MenuLocation } from './BoardMenu'
+import { NoteButton, PieceNote } from './PieceNote'
 import { WorkflowPanel, type Language } from './WorkflowPanel'
 import { ObjectShelf, MirrorDetails } from './ObjectShelf'
 import { displayGraph, mirrorEntry, mirrorKind, objectLabel, objectVersion } from './objectRefs'
@@ -62,6 +63,7 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
   const [editing, setEditing] = useState<Language>()
   const [library, showLibrary] = useState<boolean | Point | 'objects'>(false)
   const [menu, openMenu] = useState<MenuLocation>()
+  const [note, showNote] = useState<{ id: string; creating?: boolean }>()
   const rename = useRef<HTMLInputElement>(null)
   const [notice, warn] = useState<string | GroupSelectionError>('')
   const board = useRef<HTMLDivElement>(null)
@@ -195,6 +197,7 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
   const id = selected.length === 1 ? selected[0] : undefined
   const block = id && Object.hasOwn(graph.nodes, id) ? graph.nodes[id] : undefined
   const group = id && Object.hasOwn(graph.groups ?? {}, id) ? graph.groups![id] : undefined
+  const noted = note && graph.nodes[note.id]
 
   function openCanvas(key: string | undefined, focus?: string) {
     showLibrary(false)
@@ -319,7 +322,7 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
     } catch (e) { warn((e as Error).message) }
   }
   function changeMember(key: string, patch: Partial<Block>) {
-    apply({ ...graph, nodes: { ...graph.nodes, [key]: { ...graph.nodes[key], ...patch } } })
+    return apply({ ...graph, nodes: { ...graph.nodes, [key]: { ...graph.nodes[key], ...patch } } })
   }
 
   function wire(edge: Link, remove = false) {
@@ -364,11 +367,26 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
         }} /> : <>
         <div className="board" ref={board}>
           <Board key={scope ?? ''} catalog={catalog} graph={graph} view={view} selected={selected}
-            inspect={runtime.inspectPiece} preview={previewButton}
+            inspect={runtime.inspectPiece} preview={(key, name) => <>
+              {previewButton(key, name)}
+              {note?.id !== key && !!graph.nodes[key]?.comments?.before?.length &&
+                <NoteButton name={name} open={() => showNote({ id: key })} />}
+            </>}
             enter={key => openCanvas(key)}
             openMenu={location => { showLibrary(false); openMenu(location) }}
             select={select} wire={wire} apply={apply} add={add} />
+          {note && noted && view.ids.includes(note.id) && (note.creating || !!noted.comments?.before?.length) &&
+            <PieceNote key={note.id} id={note.id} name={view.cards.get(note.id)!.name} comments={noted.comments}
+              close={() => showNote(undefined)} save={comments => {
+                if (!changeMember(note.id, { comments })) return false
+                showNote(comments?.before?.length ? { id: note.id } : undefined)
+                return true
+              }} />}
           {menu && <BoardMenu location={menu} close={() => openMenu(undefined)}
+            note={id && block ? {
+              label: block.comments?.before?.length ? '查看便条' : '添加便条',
+              action: () => showNote({ id, creating: !block.comments?.before?.length }),
+            } : undefined}
             add={() => showLibrary(screenToFlowPosition(menu))}
             selectAll={() => select(view.ids)}
             group={selected.length > 1 ? wrap : undefined}
