@@ -25,7 +25,6 @@
 .board:has(.gml-result) .counter { bottom: calc(var(--result-height) + 23px) }
 .board:has(.gml-result[data-fit][data-room-right]) .counter { bottom: 23px }
 .board:has(.gml-result[data-fit][data-room-right]) .react-flow__attribution { top: var(--board-height); bottom: auto; transform: translateY(-100%) }
-.board:has(.gml-result) .unlink { bottom: calc(var(--result-height) + 20px) }
 
 .gml-result {
   position: absolute;

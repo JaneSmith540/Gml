@@ -41,7 +41,7 @@ class PieceDirectionTests(CanvasCase):
         for reload in (False, True):
             if reload:
                 page.reload()
-            expect(page.locator(".react-flow__edge-path")).to_have_count(5)
+            expect(page.locator(".react-flow__edge-path")).to_have_count(4)
             self.assertLess(report.bounding_box()["x"], fit.bounding_box()["x"])
             self.check_ports("fit")
             self.check_ports("report")
@@ -63,7 +63,7 @@ class PieceDirectionTests(CanvasCase):
         }""")
         page.reload()
         edges = page.locator(".react-flow__edge-path")
-        expect(edges).to_have_count(5)
+        expect(edges).to_have_count(4)
         fit, report = self.node("fit"), self.node("report")
         self.check_ports("fit")
         self.check_ports("report")
@@ -79,10 +79,10 @@ class PieceDirectionTests(CanvasCase):
         self.assertLess(end["x"], b["x"] + b["width"] * 0.1)
         self.assertGreater(middle["y"], max(r["y"] + r["height"] for r in (a, b)))
         page.mouse.click(middle["x"], middle["y"])
-        self.click("断开 fit → report")
+        self.click("断开连线")
+        expect(edges).to_have_count(3)
+        self.drag_port("fit", "report")
         expect(edges).to_have_count(4)
-        fit.get_by_title("预测表", exact=True).drag_to(report.locator(".target"))
-        expect(edges).to_have_count(5)
         report.click()
         expect(page.get_by_label("含实际值和预测值的表格", exact=True)).to_have_value(
             "fit.predictions"

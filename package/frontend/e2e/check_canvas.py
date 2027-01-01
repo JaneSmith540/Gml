@@ -61,6 +61,19 @@ class CanvasCase(unittest.TestCase):
     def node(self, key):
         return self.page.locator(f'.react-flow__node[data-id="{key}"]')
 
+    def drag_port(self, source, target, *, center=False):
+        target_area = ".piece-head" if center else ".target"
+        self.node(source).locator(".source").drag_to(self.node(target).locator(target_area))
+
+    def click_wire(self, path, button="left"):
+        # 水平线的包围框高度为零，沿 SVG 路径定位可点击的中点。
+        point = path.evaluate("""path => {
+          const mid = path.getPointAtLength(path.getTotalLength() / 2)
+          const point = mid.matrixTransform(path.getScreenCTM())
+          return { x: point.x, y: point.y }
+        }""")
+        self.page.mouse.click(point["x"], point["y"], button=button)
+
 
 class CanvasTests(CanvasCase):
     def test_reopen_iris_draft_removes_profile_and_keeps_edits(self):
@@ -75,7 +88,7 @@ class CanvasTests(CanvasCase):
         self.page.reload()
         expect(self.node("source")).to_contain_text("我的鸢尾花")
         expect(self.node("profile")).to_have_count(0)
-        expect(self.page.locator(".react-flow__edge")).to_have_count(5)
+        expect(self.page.locator(".react-flow__edge")).to_have_count(4)
         saved = self.page.evaluate("JSON.parse(localStorage.getItem('gml.canvas.sklearn'))")
         self.assertNotIn("profile", saved["nodes"])
         self.assertNotIn("profile", saved["layout"])
@@ -97,7 +110,7 @@ class CanvasTests(CanvasCase):
         self.click("撤销")
         expect(added).to_have_count(0)
         self.click("重做")
-        expect(self.page.locator(".react-flow__edge")).to_have_count(5)
+        expect(self.page.locator(".react-flow__edge")).to_have_count(4)
 
     def test_algorithm_search_and_task_change(self):
         page = self.page
@@ -242,16 +255,12 @@ class CanvasTests(CanvasCase):
         pieces = self.page.locator(".piece .piece-head")
         expect(pieces).to_have_count(5)
         for head in pieces.all():
-            # 训练模型增加了验证数据入口，第三个插口多占一行。
-            key = head.evaluate("e => e.closest('.react-flow__node').dataset.id")
-            self.assertEqual(
-                head.evaluate("e => [e.offsetWidth, e.offsetHeight]"),
-                [148, 72 if key == "fit" else 50],
-            )
+            self.assertEqual(head.evaluate("e => [e.offsetWidth, e.offsetHeight]"), [148, 50])
             self.assertTrue(head.locator("strong").evaluate("e => e.scrollWidth <= e.clientWidth"))
         fit = self.node("fit")
         expect(fit.locator(".piece-head")).to_have_attribute("title", re.compile("线性模型"))
-        expect(fit.locator(".source").first).to_have_attribute("title", "训练好的模型")
+        expect(fit.locator(".source")).to_have_count(1)
+        expect(fit.locator(".target")).to_have_count(1)
         for handle in fit.locator(".react-flow__handle").all():
             self.assertTrue(handle.evaluate("e => e.offsetWidth >= 16 && e.offsetHeight >= 16"))
 
@@ -268,21 +277,21 @@ class CanvasTests(CanvasCase):
         page.mouse.up()
         expect(head).to_be_visible()
         self.assertLess(head.bounding_box()["y"], rect["y"] - 20)
+        self.node("split").click()
         self.click("添加拼图")
         self.click("取前几行")
-        self.node("split").locator(".source").first.drag_to(
-            self.node("firstrows").locator(".target")
-        )
+        expect(page.get_by_label("原始表格", exact=True)).to_have_value("")
+        self.drag_port("source", "firstrows")
         self.node("firstrows").click()
         entry = page.get_by_label("原始表格", exact=True)
         if not entry.is_visible():
             page.locator(".incoming > summary").click()
-        expect(entry).to_have_value("split.first")
+        expect(entry).to_have_value("source.output")
         page.reload()
         self.node("firstrows").click()
         if not entry.is_visible():
             page.locator(".incoming > summary").click()
-        expect(entry).to_have_value("split.first")
+        expect(entry).to_have_value("source.output")
 
     def test_history_and_saved_drafts_from_template_links(self):
         page = self.page
@@ -308,15 +317,17 @@ class CanvasTests(CanvasCase):
         self.click("添加拼图")
         self.page.get_by_placeholder("搜索拼图或功能").fill("合并列")
         self.page.get_by_role("button", name="合并列").first.click()
-        slots = self.node("merge").locator(".target")
+        slots = self.page.get_by_label(re.compile(r"^数据表 \d+"))
         expect(slots).to_have_count(2)
         self.click("添加输入")
         expect(slots).to_have_count(3)
-        outline = self.node("merge").locator(".outline")
-        expect(outline).to_have_attribute("height", "72")
-        self.assertEqual(slots.evaluate_all("els => els.map(e => e.style.top)"), ["14px", "36px", "58px"])
+        merge = self.node("merge")
+        expect(merge.locator(".outline")).to_have_attribute("height", "50")
+        expect(merge.locator(".target")).to_have_count(1)
         self.page.get_by_label("数据表 1").select_option("fit.predictions")
         self.page.get_by_label("数据表 2").select_option("split.second")
+        expect(self.node("split").locator(".source")).to_have_count(1)
+        expect(merge.locator(".target")).to_have_count(1)
         self.click("撤销")
         expect(self.page.get_by_label("数据表 2")).to_have_value("")
         expect(self.page.get_by_label("数据表 1")).to_have_value("fit.predictions")

@@ -34,7 +34,7 @@ export function Inspector({ mirror, duplicate, select, workspace, catalog, graph
   const needsValidation = block.type === 'table.FeatureImportance@1' && block.params?.method === 'permutation'
   const outputs = Object.entries(piece.outputLabels)
   const connections = inputs.map(({ key, index, ...input }) => {
-    const wire = view.wires.find(({ link }) => link.target === id && link.input === key && link.index === index)
+    const wire = view.connections.find(({ link }) => link.target === id && link.input === key && link.index === index)
     const active = wire?.link
     const source = active && catalog[graph.nodes[active.source].type]
     const card = wire && view.cards.get(wire.source)
@@ -43,7 +43,7 @@ export function Inspector({ mirror, duplicate, select, workspace, catalog, graph
     const optional = piece.optionalInputs.includes(key) && !(needsValidation && key === 'data')
     const required = !optional && (index === undefined || index < piece.multipleInputs[key])
     const missing = !active && required
-    const hint = card && name + ' · ' + card.outputs.find(port => port.id === wire?.sourceHandle)?.label
+    const hint = card && name + ' · ' + view.rawOutputs.get(card.id)?.find(port => port.id === wire?.sourceHandle)?.label
     return { ...input, key, index, active, name, optional, missing, warning, hint }
   })
   const names = [...new Set(connections.map(input => input.name).filter(Boolean))]
@@ -87,7 +87,7 @@ export function Inspector({ mirror, duplicate, select, workspace, catalog, graph
               }}>
               <option value="">{active ? '断开连线' : '选择输入拼图…'}</option>
               {[...view.cards.values()].filter(card => card.id !== id).map(card =>
-                card.outputs.map(({ owner, port, label }) => {
+                view.rawOutputs.get(card.id)?.map(({ owner, port, label }) => {
                   // 跨层的原有输入可以断开。更换上游时回到上层连接组合拼图。
                   if (card.boundary && (owner !== active?.source || port !== active.output)) return null
                   const src = catalog[graph.nodes[owner].type]

@@ -65,18 +65,12 @@ class MenuTests(ServiceCase):
     def test_disconnect_from_edge_menu(self):
         page = self.page
         paths = page.locator(".react-flow__edge-interaction")
-        expect(paths).to_have_count(5)
-        # 水平线的包围框高度为零，沿 SVG 路径定位可点击的中点。
-        point = paths.first.evaluate("""path => {
-          const mid = path.getPointAtLength(path.getTotalLength() / 2)
-          const point = mid.matrixTransform(path.getScreenCTM())
-          return { x: point.x, y: point.y }
-        }""")
-        page.mouse.click(point["x"], point["y"], button="right")
-        self.item("断开连线").click()
         expect(paths).to_have_count(4)
+        self.click_wire(paths.first, button="right")
+        self.item("断开连线").click()
+        expect(paths).to_have_count(3)
         page.keyboard.press("Control+z")
-        expect(paths).to_have_count(5)
+        expect(paths).to_have_count(4)
 
     def test_cut_keeps_selection_when_clipboard_denied(self):
         page = self.page

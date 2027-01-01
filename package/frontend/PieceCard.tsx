@@ -1,10 +1,11 @@
-import { useEffect, useId } from 'react'
-import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from '@xyflow/react'
+import { useId, useLayoutEffect } from 'react'
+import { Handle, Position, useStore, useUpdateNodeInternals, type Node, type NodeProps } from '@xyflow/react'
 import { BrainCircuit, ChartBar, Columns2, Database, GitFork, ScanLine, ScanText, Table2, SlidersHorizontal, Plus, Layers3, CornerDownRight } from 'lucide-react'
-import { cardWidth, pieceHeight, portStep } from './starter'
+import { cardHeight, cardWidth } from './starter'
 import { mirrorKind } from './objectRefs'
 import { canUpload } from './runtime'
 import type { Card } from './canvasView'
+import { inletId, outletId, type Route } from './canvasPorts'
 
 export function PieceIcon({ type }: { type: string }) {
   const [Icon, color] = type === 'group' ? [Layers3, 'accent'] as const
@@ -26,84 +27,92 @@ export function PieceIcon({ type }: { type: string }) {
 
 export type CardNode = Node<{
   card: Card
+  choices: (source: string, target: string) => Route[]
   addInput?: () => void
   preview?: React.ReactNode
 }, 'piece'>
 
-// 从上到下排列端口。轮廓与拖线手柄共用这些中心点。
-function centers(count: number, height: number) {
-  return Array.from({ length: count }, (_, i) => (height + (2 * i + 1 - count) * portStep) / 2)
+// 只让当前拖线经过的目标拼图显示提示。吸附后的线头位置不代表指针位置。
+function useWireHint({ card, choices }: CardNode['data']) {
+  return useStore(state => {
+    const drag = state.connection
+    if (!drag.inProgress || drag.fromHandle.nodeId === card.id || card.boundary) return
+    const point = state.nodeLookup.get(card.id)?.internals.positionAbsolute
+    if (!point) return
+    const [x, y, zoom] = state.transform
+    const dx = (drag.pointer.x - x) / zoom - point.x
+    const dy = (drag.pointer.y - y) / zoom - point.y
+    if (drag.toHandle?.nodeId !== card.id && (dx < 0 || dx > cardWidth || dy < 0 || dy > cardHeight)) return
+    const from = drag.fromHandle
+    const matches = from.type === 'source' ? choices(from.nodeId, card.id) : choices(card.id, from.nodeId)
+    if (!matches.length) return '没有可用的连接'
+    return matches.length === 1 ? '松开连接' : '松开选择输出'
+  })
 }
 
-// 沿轮廓顺时针画右侧凸扣和左侧凹口。两侧使用相同的曲线。
-function side(ys: number[], height: number, output: boolean) {
+// 所有连线共用拼图两侧的中心点。没有输入或输出的一侧保留圆边。
+const center = cardHeight / 2
+function side(output: boolean, connected: boolean) {
   const dir = output ? 1 : -1
   const x = output ? cardWidth - 3 : 0
-  const start = output ? 1 : height - 1
-  const end = output ? height - 1 : 1
-  const radius = ys.length > 1 ? 18 : 22
+  const start = output ? 1 : cardHeight - 1
+  const end = output ? cardHeight - 1 : 1
+  const radius = 22
   const corner = x - dir * radius
-  if (!ys.length) return {
+  if (!connected) return {
     path: `H${corner} q${dir * radius} 0 ${dir * radius} ${dir * radius}
       V${end - dir * radius} Q${x} ${end} ${corner} ${end}`,
-    arcs: [],
+    arc: '',
   }
-  const arcs = ys.map(y => {
-    const point = (dx: number, dy: number) => `${x + dx} ${y + dir * dy}`
-    return `${point(0, -7)} C${point(0, -4)} ${point(1, -3)} ${point(3, -4)}
-      C${point(7, -6)} ${point(10, -4)} ${point(10, 0)}
-      C${point(10, 4)} ${point(7, 6)} ${point(3, 4)}
-      C${point(1, 3)} ${point(0, 4)} ${point(0, 7)}`
-  })
-  const ordered = output ? arcs : [...arcs].reverse()
-  const first = (output ? ys[0] : ys[ys.length - 1]) - dir * 7
-  const last = (output ? ys[ys.length - 1] : ys[0]) + dir * 7
-  const path = `H${corner} C${x - dir * 7} ${start} ${x} ${start + (first - start) * .4} ${x} ${first}
-    ${ordered.map(arc => 'L' + arc).join(' ')}
-    C${x} ${end + (last - end) * .4} ${x - dir * 7} ${end} ${corner} ${end}`
-  return { path, arcs: arcs.map(arc => 'M' + arc) }
+  const point = (dx: number, dy: number) => `${x + dx} ${center + dir * dy}`
+  const arc = `${point(0, -7)} C${point(0, -4)} ${point(1, -3)} ${point(3, -4)}
+    C${point(7, -6)} ${point(10, -4)} ${point(10, 0)}
+    C${point(10, 4)} ${point(7, 6)} ${point(3, 4)}
+    C${point(1, 3)} ${point(0, 4)} ${point(0, 7)}`
+  const path = `H${corner} C${x - dir * 7} ${start} ${x} ${start + dir * 7} ${point(0, -7)}
+    L${arc} C${x} ${end - dir * 7} ${x - dir * 7} ${end} ${corner} ${end}`
+  return { path, arc: 'M' + arc }
 }
 
 export function PieceCard({ id, data, selected }: NodeProps<CardNode>) {
   const { card } = data
-  const { name, type, inputs, outputs, summary: text } = card
+  const { name, type, summary: text } = card
+  const hint = useWireHint(data)
+  const hasInput = card.inputs.length > 0, hasOutput = card.outputs.length > 0
   const refresh = useUpdateNodeInternals()
-  useEffect(() => { refresh(id) }, [id, inputs, outputs, refresh])
+  useLayoutEffect(() => { refresh(id) }, [id, hasInput, hasOutput, refresh])
   const summary = canUpload && type === 'dataset.File@1' ? text.replace(/^[0-9a-f]{12}-/, '') : text
-  const height = pieceHeight(Math.max(inputs.length, outputs.length))
-  const left = centers(inputs.length, height)
-  const right = centers(outputs.length, height)
-  const inlet = side(left, height, false)
-  const outlet = side(right, height, true)
+  const inlet = side(false, hasInput)
+  const outlet = side(true, hasOutput)
+  const color = card.outputs.length === 1 && card.outputs[0].model ? '#e99d80' : 'var(--outlet)'
   const gradient = useId()
   const variant = mirrorKind(type) ? ' mirror' : type === 'group' ? ' grouped'
     : card.boundary ? ' boundary' : type === 'model.Define@1' ? ' model-definition' : ''
   return <article style={{ width: cardWidth }} className={'piece' + variant + (selected ? ' active' : '')}>
-    <div className="piece-head" style={{ height }} title={`${name} · ${id}\n${summary}`}>
-      <svg className="outline" width={cardWidth} height={height} aria-hidden="true">
+    <div className="piece-head" style={{ height: cardHeight }} title={`${name} · ${id}\n${summary}`}>
+      <svg className="outline" width={cardWidth} height={cardHeight} aria-hidden="true">
         <linearGradient id={gradient} x2=".25" y2="1">
           <stop stopColor="var(--top)" /><stop offset="1" stopColor="var(--bottom)" />
         </linearGradient>
         <path d={`M${cardWidth / 2} 1 ${outlet.path} ${inlet.path} Z`} fill={`url(#${gradient})`} />
-        {inlet.arcs.map((d, i) => <path key={inputs[i].id} d={d} stroke="var(--inlet)" />)}
-        {outlet.arcs.map((d, i) => {
-          const key = outputs[i].id
-          const color = outputs[i].model ? '#e99d80' : 'var(--outlet)'
-          return <g key={key} stroke={color}><path d={d} /><circle cx={cardWidth + 3} cy={right[i]} r={1.7} fill={color} stroke="none" /></g>
-        })}
+        {hasInput && <path data-inlet={inletId} d={inlet.arc} stroke="var(--inlet)" />}
+        {hasOutput && <g data-outlet={outletId} stroke={color}>
+          <path d={outlet.arc} /><circle cx={cardWidth + 3} cy={center} r={1.7} fill={color} stroke="none" />
+        </g>}
       </svg>
       <PieceIcon type={type} />
       <strong>{name}</strong>
       {card.mirror && <small className="mirror-version">{card.mirror}</small>}
       {card.version && <small className="call-version">第 {card.version} 版</small>}
+      {hint && <small className="wire-hint">{hint}</small>}
     </div>
     {data.preview}
-    {inputs.map(({ id: slot, label }, i) =>
-      <Handle key={slot} id={slot} type="target" position={Position.Left}
-        isConnectable={!card.boundary} style={{ top: left[i] }} title={label} />)}
-    {outputs.map(({ id: key, label }, i) =>
-      <Handle key={key} id={key} type="source" position={Position.Right}
-        isConnectable={!card.boundary} style={{ top: right[i] }} title={label} />)}
+    {hasInput && <Handle id={inletId} type="target" position={Position.Left}
+      isConnectable={!card.boundary} style={{ top: center }}
+      title={card.inputs.length === 1 ? card.inputs[0].label : '连接上游拼图'} />}
+    {hasOutput && <Handle id={outletId} type="source" position={Position.Right}
+      isConnectable={!card.boundary} style={{ top: center }}
+      title={card.outputs.length === 1 ? card.outputs[0].label : '拖到下游拼图，自动匹配输出'} />}
     {data.addInput && <button className="more nodrag" onClick={data.addInput}><Plus size={14} />添加输入</button>}
   </article>
 }

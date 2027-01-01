@@ -29,6 +29,14 @@ def expose_depth(case, dialog):
 
 
 class InterfaceTests(CanvasCase):
+    def check_outputs(self, count, prediction_name):
+        self.click("设置公开项")
+        self.click("输出")
+        dialog = self.page.get_by_role("dialog", name="设置公开项")
+        expect(dialog.get_by_role("checkbox", checked=True)).to_have_count(count)
+        expect(dialog.get_by_label("训练模型 · 预测表 的对外名称")).to_have_value(prediction_name)
+        self.click("取消")
+
     def test_rename_ports_preserves_wiring_and_undo(self):
         page = self.page
         dialog = wrap(self)
@@ -40,32 +48,34 @@ class InterfaceTests(CanvasCase):
         dialog.get_by_label("训练模型 · 预测表 的对外名称").fill("验证集预测")
         self.click("应用")
         group = self.node("group")
-        expect(group.get_by_title("训练集", exact=True)).to_be_visible()
-        expect(group.locator(".source")).to_have_count(2)
+        self.click("设置公开项")
+        expect(dialog.get_by_label("处理特征 · 学习规则的数据 的对外名称")).to_have_value("训练集")
+        self.click("取消")
+        expect(group.locator(".source")).to_have_count(1)
+        self.check_outputs(2, "验证集预测")
         expect(page.locator(".react-flow__edge")).to_have_count(4)
         page.keyboard.press("Control+z")
-        expect(group.locator(".source")).to_have_count(3)
+        self.check_outputs(3, "")
         page.keyboard.press("Control+y")
-        expect(group.get_by_title("验证集预测", exact=True)).to_be_visible()
+        self.check_outputs(2, "验证集预测")
         self.node("report").click()
         page.locator(".incoming > summary").click()
         source = page.get_by_label("含实际值和预测值的表格", exact=True)
         expect(source.locator("option:checked")).to_contain_text("验证集预测")
         source.select_option("")
-        group.get_by_title("验证集预测", exact=True).drag_to(
-            self.node("report").get_by_title("含实际值和预测值的表格", exact=True)
-        )
+        self.drag_port("group", "report")
         expect(source).to_have_value("fit.predictions")
         group.click()
         self.click("设置公开项")
         self.click("恢复默认")
         self.click("取消")
-        expect(group.get_by_title("验证集预测", exact=True)).to_be_visible()
+        self.check_outputs(2, "验证集预测")
         self.click("设置公开项")
         self.click("恢复默认")
         self.click("应用")
-        expect(group.get_by_title("训练模型 · 预测表", exact=True)).to_be_visible()
-        expect(group.locator(".source")).to_have_count(3)
+        self.check_outputs(3, "")
+        self.node("report").click()
+        expect(source.locator("option:checked")).to_contain_text("训练模型 · 预测表")
 
     def test_invalid_name_keeps_other_edits_in_dialog(self):
         dialog = wrap(self)
@@ -83,7 +93,8 @@ class InterfaceTests(CanvasCase):
         expect(name).to_have_value("分类模型")
         invalid.fill("预测结果")
         self.click("应用")
-        expect(self.node("group").get_by_title("分类模型", exact=True)).to_be_visible()
+        model = self.page.get_by_label("自定义模型出口")
+        expect(model.get_by_role("option", name="分类模型", exact=True)).to_have_count(1)
 
     def test_published_scaling_method(self):
         page = self.page

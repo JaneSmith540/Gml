@@ -24,7 +24,7 @@ class CommentTests(ServiceCase):
         expect(note).to_have_js_property("scrollTop", 0)
         before = prep.bounding_box(), toggle.bounding_box()
         wires = page.locator(".react-flow__edge-path")
-        expect(wires).to_have_count(5)
+        expect(wires).to_have_count(4)
         paths = wires.evaluate_all("items => items.map(path => path.getAttribute('d'))")
         toggle.click()
         expect(toggle).to_have_text("收起")

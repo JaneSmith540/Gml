@@ -1,7 +1,8 @@
 import { children, layerOwners, parents } from './groups.ts'
 import { isPublic, outputConnections, portChoice, type Choice } from './groupInterface.ts'
+import { canConnect } from './ports.ts'
 import { caption, columnStep, position, slots, title } from './starter.ts'
-import type { Catalog, Link, Point, Workflow } from './workflow.ts'
+import { connect, disconnect, type Catalog, type Link, type Point, type Workflow } from './workflow.ts'
 
 // 组合拼图只代理显示。每个圆扣都能定位到原拼图、端口和多输入序号。
 export type Socket = {
@@ -11,6 +12,8 @@ export type Socket = {
   port: string
   index?: number
   model?: boolean
+  // 成对接线时，同一拼图上与本端口配合的另一个真实端口。
+  companion?: string
 }
 
 export type Card = {
@@ -27,12 +30,62 @@ export type Card = {
   boundary?: boolean
 }
 
+// 一条画布连线可以同时传递两张切片。工作流仍分别保存两张表的引用。
+export type CanvasLink = Link & { paired?: Link }
+
 export type Wire = {
   source: string
   target: string
   sourceHandle: string
   targetHandle: string
-  link: Link
+  link: CanvasLink
+}
+
+// 只有明确声明用途的端口才会成对接线，避免按名称猜测自定义拼图的含义。
+const pairedOutputs = new Map([
+  ['table.Split@1', { id: 'slices', label: '两张数据切片', port: 'first', companion: 'second' }],
+])
+const pairedInputs = new Map([
+  ['table.Prepare@1', { port: 'data', companion: 'other' }],
+  ['table.Fit@1', { port: 'data', companion: 'other' }],
+])
+
+function projectPairs(graph: Workflow, cards: Map<string, Card>, wires: Wire[]) {
+  const candidates = new Map<string, Socket>()
+  const companions = new Map<string, Link>()
+  for (const card of cards.values()) {
+    const output = pairedOutputs.get(card.type)
+    if (output && card.outputs.length === 2 &&
+      [output.port, output.companion].every(p => card.outputs.some(s => s.port === p))) {
+      candidates.set(card.id, { ...output, owner: card.id })
+    }
+    const input = pairedInputs.get(card.type)
+    if (!input) continue
+    const primary = card.inputs.find(s => s.port === input.port)
+    if (primary && card.inputs.some(s => s.port === input.companion)) primary.companion = input.companion
+  }
+  // 单独使用切片、交换顺序或跨层接线时，保留原来的独立端口。
+  for (const { source, target, link } of wires) {
+    const out = candidates.get(source)
+    if (!out) continue
+    const into = cards.get(target)?.inputs.find(s => s.companion)
+    const inputs = graph.nodes[target]?.inputs
+    if (!into?.companion || inputs?.[into.port] !== source + '.' + out.port ||
+      inputs[into.companion] !== source + '.' + out.companion ||
+      (link.input !== into.port && link.input !== into.companion)) {
+      candidates.delete(source)
+    } else if (link.input === into.companion) {
+      companions.set(target, link)
+    }
+  }
+  for (const [id, socket] of candidates) cards.get(id)!.outputs = [socket]
+  return wires.flatMap(wire => {
+    const out = candidates.get(wire.source)
+    if (!out) return [wire]
+    const paired = companions.get(wire.target)
+    if (wire.link === paired) return []
+    return [{ ...wire, sourceHandle: out.id, link: { ...wire.link, paired } }]
+  })
 }
 
 const incoming = '$in', outgoing = '$out'
@@ -136,16 +189,38 @@ export function canvasView(graph: Workflow, catalog: Catalog, links: Link[], sco
       })
     }
   }
-  return { cards, wires, ids }
+  // 详情面板按真实端口逐项编辑。画布只展示投影后的端口和连线。
+  const rawOutputs = new Map([...cards].map(([id, card]) => [id, card.outputs]))
+  const contract = (owner: string) => catalog[graph.nodes[owner].type].contract
+  // 拖线只允许接入空位。用真实拼图的输入判断占用，包含组合内部和折叠显示的第二张切片。
+  function canAdd({ source, output, target, input, index }: Link) {
+    const value = graph.nodes[target].inputs?.[input]
+    if (Array.isArray(value) ? index === undefined || index < value.length : value !== undefined) return false
+    return canConnect(contract(source), output, contract(target), input)
+  }
+  return { cards, wires: projectPairs(graph, cards, wires), connections: wires, rawOutputs, canAdd, ids }
 }
 
 export type CanvasView = ReturnType<typeof canvasView>
 
-export function resolveWire(view: CanvasView, from: string, output: string, to: string, input: string): Link | undefined {
+export function resolveWire(view: CanvasView, from: string, output: string, to: string, input: string): CanvasLink | undefined {
   const source = view.cards.get(from), target = view.cards.get(to)
   if (!source || !target || source.boundary || target.boundary || from === to) return
   const out = source.outputs.find(port => port.id === output)
   const into = target.inputs.find(port => port.id === input)
   if (!out || !into) return
-  return { source: out.owner, target: into.owner, output: out.port, input: into.port, index: into.index }
+  const link: CanvasLink = { source: out.owner, target: into.owner, output: out.port, input: into.port, index: into.index }
+  if (!view.canAdd(link)) return
+  if (out.companion) {
+    if (!into.companion) return
+    link.paired = { source: out.owner, output: out.companion, target: into.owner, input: into.companion }
+    if (!view.canAdd(link.paired)) return
+  }
+  return link
+}
+
+export function editWire(graph: Workflow, catalog: Catalog, link: CanvasLink, remove = false) {
+  const edit = (draft: Workflow, edge: Link) => remove ? disconnect(draft, edge) : connect(draft, catalog, edge)
+  const next = edit(graph, link)
+  return link.paired ? edit(next, link.paired) : next
 }
