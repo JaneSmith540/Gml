@@ -1,4 +1,4 @@
-import { CodeXml, Download, FileCode2, FolderOpen, Plus, Puzzle, Trash2, X } from 'lucide-react'
+import { CodeXml, Download, FileCode2, FolderOpen, Minus, Plus, Puzzle, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import './designer.css'
@@ -121,7 +121,7 @@ function Ports({ title, items, change }: { title: string; items: Port[]; change:
         <label>显示名<input aria-label={name + ' 显示名'} value={p.label} onChange={e => edit({ label: e.target.value })} /></label>
         <label>类型<input aria-label={name + ' 类型'} list="pd-types" value={p.type} onChange={e => edit({ type: e.target.value })} /></label>
         <button disabled={title === '输出' && items.length === 1} aria-label={'删除' + name}
-          onClick={() => change(items.filter((_, n) => n !== i))}><Trash2 /></button>
+          onClick={() => change(items.filter((_, n) => n !== i))}><Minus /></button>
       </div>
     })}
   </section>
@@ -147,7 +147,7 @@ function Params({ items, change }: { items: Param[]; change: (items: Param[]) =>
         <label>默认值<input aria-label={name + ' 默认值'} value={p.value} onChange={e => edit({ value: e.target.value })} /></label>
         <label>下限<input aria-label={name + ' 下限'} disabled={p.kind === 'text'} value={p.kind === 'text' ? '' : p.min}
           placeholder="无" onChange={e => edit({ min: e.target.value })} /></label>
-        <button aria-label={'删除' + name} onClick={() => change(items.filter((_, n) => n !== i))}><Trash2 /></button>
+        <button aria-label={'删除' + name} onClick={() => change(items.filter((_, n) => n !== i))}><Minus /></button>
       </div>
     })}
   </section>

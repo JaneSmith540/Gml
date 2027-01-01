@@ -11,6 +11,7 @@ import { CanvasMenu } from './CanvasMenu'
 import type { CanvasLink, CanvasView } from './canvasView'
 import { canvasPorts, inletId, outletId, wireOffsets, type Route } from './canvasPorts'
 import { movePieces } from './groups'
+import { inputRows } from './starter'
 import type { Catalog, Point, Workflow } from './workflow'
 
 const types = { piece: PieceCard }
@@ -88,8 +89,10 @@ export function Board({ catalog, graph, view, enter, inspect, preview, selected,
       return [...view.cards.values()].map(card => {
         const { id, point } = card
         const piece = catalog[card.type]
-        const addInput = piece && Object.keys(piece.multipleInputs).length ? () => {
-          const inputCount = card.inputs.length + 1
+        const key = piece && Object.keys(piece.multipleInputs)[0]
+        const rows = key && inputRows(graph.nodes[id], piece, key)
+        const addInput = rows && rows.count < rows.limit ? () => {
+          const inputCount = rows.count + 1
           apply({ ...graph, nodes: { ...graph.nodes, [id]: { ...graph.nodes[id], inputCount } } })
         } : undefined
         return { id, type: 'piece', position: point, measured: measured.get(id), selected: selected.includes(id),
