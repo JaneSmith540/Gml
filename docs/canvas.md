@@ -5,7 +5,7 @@
 ## 从拼图目录到连线
 
 1. Vite 启动或构建时运行 `python -m package.nodes.editor`。需要指定解释器时，把 `GML_PYTHON` 设为该解释器的绝对路径。修改内置拼图声明后重新启动开发服务。自定义拼图由本机服务从可信目录单独加载。
-2. [工作流编辑函数](../package/frontend/workflow.ts)用[端口声明](ports.md)校验草稿。[画布](../package/frontend/Board.tsx)把输入引用画成连线。移动拼图更新 `layout`，接线更新 `inputs`。
+2. [工作流编辑函数](../package/frontend/workflow.ts)用[端口声明](ports.md)校验草稿。[画布](../package/frontend/Board.tsx)把输入引用画成连线。拼图左侧是输入，右侧是输出。把下游拼图拖到上游左侧时，连线会折返，端口仍在原来的一侧。移动拼图更新 `layout`，接线更新 `inputs`。
 3. [详情面板](../package/frontend/Inspector.tsx)列出可以连接的上游出口。涉及自定义拼图时，类型差异会显示在输入下方。[参数表单](../package/frontend/Parameters.tsx)按拼图声明生成控件。改动在失去焦点或选择选项时应用，填写有误的值保留在输入框内。
 4. [工作台](../package/frontend/App.tsx)默认把已应用的工作流保存到浏览器。用 [项目模式](runtime.md#保存项目) 启动时，草稿保存在项目内。每个起点有独立草稿，刷新后恢复拼图、参数、连线和位置。撤销记录只保留在本次编辑中。
 

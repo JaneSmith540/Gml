@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Background, Controls, MarkerType, ReactFlow, useNodesInitialized, useNodesState, useReactFlow, useStoreApi,
-  type Edge, type Connection,
+  Background, BaseEdge, Controls, MarkerType, ReactFlow, getSmoothStepPath,
+  useNodesInitialized, useNodesState, useReactFlow, useStore, useStoreApi,
+  type Edge, type EdgeProps, type Connection,
 } from '@xyflow/react'
 import { PieceCard, type CardNode } from './PieceCard'
 import type { MenuLocation } from './BoardMenu'
@@ -10,6 +11,26 @@ import { movePieces } from './groups'
 import type { Catalog, Link, Point, Workflow } from './workflow'
 
 const types = { piece: PieceCard }
+const edgeTypes = { wire: Wire }
+
+function Wire(props: EdgeProps) {
+  const { source, target, sourceX, targetX, style, markerEnd, interactionWidth } = props
+  const gap = targetX - sourceX
+  const centerY = useStore(({ nodeLookup }) => {
+    if (gap > 0) return
+    const from = nodeLookup.get(source), to = nodeLookup.get(target)
+    if (!from?.measured.height || !to?.measured.height) return
+    // 折返线优先从两行之间通过。同一行的拼图从下方绕行，给上方的预览按钮留出空间。
+    const a = from.internals.positionAbsolute.y, b = to.internals.positionAbsolute.y
+    const bottomA = a + from.measured.height, bottomB = b + to.measured.height
+    const upper = Math.min(bottomA, bottomB), lower = Math.max(a, b)
+    return lower - upper >= 40 ? (upper + lower) / 2 : Math.max(bottomA, bottomB) + 24
+  })
+  const offset = gap > 0 ? Math.min(24, gap / 2) : 24
+  const [path] = getSmoothStepPath({ ...props, offset, borderRadius: 14, centerY })
+  return <BaseEdge path={path} style={style} markerEnd={markerEnd} interactionWidth={interactionWidth} />
+}
+
 type Props = {
   catalog: Catalog
   graph: Workflow
@@ -48,11 +69,6 @@ export function Board({ catalog, graph, view, enter, inspect, preview, selected,
       const measured = new Map(previous.map(node => [node.id, node.measured]))
       return [...view.cards.values()].map(card => {
         const { id, point } = card
-        const parent = view.wires.find(edge => edge.target === id)
-        const child = view.wires.find(edge => edge.source === id)
-        // 折返的流程让出口朝向下游，避免连线穿过拼图。
-        const reverse = child ? view.cards.get(child.target)!.point.x < point.x
-          : Boolean(parent && view.cards.get(parent.source)!.point.x >= point.x)
         const piece = catalog[card.type]
         const addInput = piece && Object.keys(piece.multipleInputs).length ? () => {
           const inputCount = card.inputs.length + 1
@@ -60,7 +76,7 @@ export function Board({ catalog, graph, view, enter, inspect, preview, selected,
         } : undefined
         return { id, type: 'piece', position: point, measured: measured.get(id), selected: selected.includes(id),
           selectable: !card.boundary, draggable: !card.boundary, focusable: !card.boundary,
-          data: { card, reverse, addInput, preview: piece && !card.boundary && preview(id, card.name) } }
+          data: { card, addInput, preview: piece && !card.boundary && preview(id, card.name) } }
       })
     })
   }, [graph, view, catalog, selected, setNodes, apply, preview])
@@ -91,7 +107,7 @@ export function Board({ catalog, graph, view, enter, inspect, preview, selected,
     const color = focus ? 'var(--accent)' : 'var(--wire)'
     return {
       id: String(i), source, target, sourceHandle, targetHandle,
-      type: 'smoothstep', pathOptions: { offset: 24, borderRadius: 14 },
+      type: 'wire',
       style: { stroke: color, strokeWidth: focus ? 2.1 : 1.6 },
       markerEnd: { type: MarkerType.ArrowClosed, color }, interactionWidth: 18,
     }
@@ -111,7 +127,7 @@ export function Board({ catalog, graph, view, enter, inspect, preview, selected,
   }
 
   return <>
-    <ReactFlow<CardNode> nodes={nodes} edges={edges} nodeTypes={types}
+    <ReactFlow<CardNode> nodes={nodes} edges={edges} nodeTypes={types} edgeTypes={edgeTypes}
       onNodesChange={onNodesChange} onConnect={onConnect}
       onNodeDragStop={(_, _node, moved) =>
         apply(movePieces(graph, Object.fromEntries(moved.map(item => [item.id, item.position]))))}
