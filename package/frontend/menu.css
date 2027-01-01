@@ -22,6 +22,8 @@
   background: transparent;
 }
 .canvas-menu button svg { width: 16px; height: 16px; flex: none }
+.canvas-menu button span { text-align: left }
+.canvas-menu button small { margin-top: 2px }
 .canvas-menu button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; background: var(--accent-soft) }
 .canvas-menu kbd { margin-left: auto; color: var(--muted); font: 12px 'Segoe UI', sans-serif }
 .canvas-menu .danger { color: #ffb399 }

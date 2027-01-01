@@ -46,7 +46,9 @@ class WorkflowTests(CanvasCase):
 
         graph["nodes"]["split"]["params"]["test_size"] = 0.25
         text = json.dumps(graph, ensure_ascii=False)
-        page.locator('input[type="file"][accept=".json"]').set_input_files(
+        with page.expect_file_chooser() as selected:
+            self.click("导入 JSON")
+        selected.value.set_files(
             {
                 "name": "样本.json",
                 "mimeType": "application/json",
@@ -118,16 +120,15 @@ class WorkflowTests(CanvasCase):
                 expect(method).to_have_value(choice)
 
     def test_local(self):
-        self.page.get_by_label("工作流起点").select_option("local")
-        self.node("source").click()
+        self.start_local_table()
         field = self.page.get_by_label("数据文件", exact=True)
         field.fill("样本.csv")
         field.blur()
         saved = self.export()
         with TemporaryDirectory() as folder:
             (Path(folder) / "样本.csv").write_text("分数\n10\n30\n", encoding="utf-8")
-            self.assertEqual(list(saved["nodes"]), ["source"])
-            self.assertEqual(run(saved, target="source", directory=folder).rows(), [(10,), (30,)])
+            self.assertEqual(list(saved["nodes"]), ["file"])
+            self.assertEqual(run(saved, target="file", directory=folder).rows(), [(10,), (30,)])
 
 
 if __name__ == "__main__":

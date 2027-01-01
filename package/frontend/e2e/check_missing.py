@@ -58,7 +58,7 @@ class MissingTests(ServiceCase):
         self.root.joinpath("商品.csv").write_text(
             "价格,库存,城市\n10,,甲\n20,4,乙\n,,甲\n", encoding="utf-8"
         )
-        page.get_by_label("工作流起点").select_option("local")
+        self.start_local_table()
         self.click("添加拼图")
         page.get_by_placeholder("搜索拼图或功能").fill("查看列概览")
         expect(page.get_by_text("未找到匹配的拼图")).to_be_visible()
@@ -174,7 +174,7 @@ class MissingTests(ServiceCase):
             "编号,成绩\n" + "".join(f"{i},\n" for i in range(1, 31)),
             encoding="utf-8",
         )
-        self.page.get_by_label("工作流起点").select_option("local")
+        self.start_local_table()
         source = self.page.get_by_label("数据文件", exact=True)
         source.fill("样本.csv")
         source.blur()

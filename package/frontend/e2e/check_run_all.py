@@ -64,6 +64,6 @@ class RunAllTests(ServiceCase):
         self.assertEqual(calls.count("run-all"), 1)
         self.assertEqual(calls.count("page"), 4)
         self.assertNotIn("run", calls)
-        self.page.get_by_label("工作流起点").select_option("empty")
+        self.clear_canvas()
         expect(self.result).not_to_be_visible()
         expect(self.page.get_by_role("button", name="全部运行")).to_be_disabled()

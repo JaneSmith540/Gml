@@ -2,7 +2,7 @@ import { useCanvasHistory } from './useCanvasHistory'
 import { editingText, useCanvasClipboard } from './useCanvasClipboard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
-import { Boxes, Braces, Check, Group, Code2, CopyPlus, Eye, FileArchive, Folder, Play, Plus, Redo2, RotateCw, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
+import { Boxes, Braces, Check, Group, Code2, CopyPlus, Eye, Folder, Play, Plus, Redo2, RotateCw, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
 import { addPiece, copyPieces, pastePieces } from './selection'
 import { detach, publish, removeDefinition, switchVersion } from './definitions'
 import { canvasView } from './canvasView'
@@ -15,6 +15,7 @@ import { Board } from './Board'
 import { BoardMenu, type MenuLocation } from './BoardMenu'
 import { NoteButton, PieceNote } from './PieceNote'
 import { WorkflowPanel, type Language } from './WorkflowPanel'
+import { ExportWorkflow, ImportWorkflow } from './WorkflowFiles'
 import { ObjectShelf, MirrorDetails } from './ObjectShelf'
 import { displayGraph, mirrorEntry, mirrorKind, objectLabel, objectVersion } from './objectRefs'
 import { Library } from './Library'
@@ -24,21 +25,16 @@ import { connect, disconnect, links, removeBlocks,
   type Block, type Catalog, type Link, type Point, type Workflow } from './workflow'
 
 export function App({ catalog }: { catalog: Catalog }) {
+  // 保留已有链接的存储位置，避免混用不同草稿引用的本地对象。
   const hasSklearn = Boolean(catalog['dataset.Sklearn@1'])
   const chosen = new URLSearchParams(location.search).get('template')
-  const [start, setStart] = useState<Start>(chosen === 'empty' ? 'empty'
-    : chosen === 'local' || !hasSklearn ? 'local' : 'sklearn')
-  return <ReactFlowProvider key={start}>
-    <OpenWorkspace catalog={catalog} start={start} switchTo={value => {
-      const url = new URL(location.href)
-      url.searchParams.set('template', value)
-      history.replaceState(null, '', url)
-      setStart(value)
-    }} />
+  const start = chosen === 'empty' ? 'empty' : chosen === 'local' || !hasSklearn ? 'local' : 'sklearn'
+  return <ReactFlowProvider>
+    <OpenWorkspace catalog={catalog} start={start} />
   </ReactFlowProvider>
 }
 
-type Props = { catalog: Catalog; start: Start; switchTo: (value: Start) => void }
+type Props = { catalog: Catalog; start: Start }
 function OpenWorkspace(props: Props) {
   const { draft, error, retry } = useDraft(props.catalog, props.start)
   if (draft) return <Workspace {...props} initial={draft} />
@@ -47,19 +43,11 @@ function OpenWorkspace(props: Props) {
     {error ? <>
       <p role="alert">无法打开项目画布。{error}</p>
       <button onClick={retry}>重新打开</button>
-      <Starts {...props} disabled={false} />
     </> : <p role="status">正在打开项目画布…</p>}
   </div>
 }
 
-function Starts({ start, switchTo, catalog, disabled }: Props & { disabled: boolean }) {
-  return <select aria-label="工作流起点" disabled={disabled} value={start} onChange={e => switchTo(e.target.value as Start)}>
-    {catalog['dataset.Sklearn@1'] && <option value="sklearn">sklearn 内置数据集</option>}
-    <option value="local">本地表格</option><option value="empty">空白工作流</option>
-  </select>
-}
-
-function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Draft }) {
+function Workspace({ catalog, start, initial }: Props & { initial: Draft }) {
   const [editing, setEditing] = useState<Language>()
   const [library, showLibrary] = useState<boolean | Point | 'objects'>(false)
   const [menu, openMenu] = useState<MenuLocation>()
@@ -68,7 +56,8 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
   const [notice, warn] = useState<string | GroupSelectionError>('')
   const board = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition, fitView } = useReactFlow()
-  const { graph, selected, select, navigate, scope, move, apply, canUndo, canRedo } = useCanvasHistory(initial.graph, catalog, warn)
+  const { graph, selected, select, navigate, scope, move, apply, replace, canvas, canUndo, canRedo } =
+    useCanvasHistory(initial.graph, catalog, warn)
   const draft = useSaveDraft(start, initial, graph)
   const runtime = useRuntime(start, graph)
   const display = useMemo(() => displayGraph(graph, runtime.objects), [graph, runtime.objects])
@@ -333,8 +322,14 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
   return <>
     <header className="header">
       <span className="brand"><img src="./mark.svg" alt="" />GML</span>
-      <Folder size={17} />
-      <Starts start={start} switchTo={switchTo} catalog={catalog} disabled={locked || draft.pending} />
+      <ImportWorkflow graph={graph} catalog={catalog} disabled={locked || draft.pending} warn={warn}
+        onImport={next => {
+          showLibrary(false)
+          openMenu(undefined)
+          showNote(undefined)
+          runtime.close()
+          replace(next)
+        }} />
       {projectName ? <span role="status" className="saved project-status" title={projectName}>
         {!draft.pending && <Check size={15} />}
         <b>{projectName}</b>
@@ -349,11 +344,8 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
       <button aria-label="JSON" title="编辑 JSON" disabled={locked} onClick={() => { showLibrary(false); setEditing('JSON') }}>
         <Braces />JSON
       </button>
-      {runtime.enabled && <button aria-label="导出运行包"
-        title={editing ? '请先应用草稿或返回画布' : '导出运行包（ZIP），不附带数据文件或训练好的模型'}
-        disabled={locked || !Object.keys(graph.nodes).length} onClick={exportBundle}>
-        <FileArchive />{packing ? '正在打包…' : '导出运行包'}
-      </button>}
+      <ExportWorkflow graph={graph} disabled={locked} packing={packing}
+        bundle={runtime.enabled ? exportBundle : undefined} />
       {runtime.enabled && <button className="run-all" aria-label="全部运行" title="全部运行"
         disabled={locked || !Object.keys(graph.nodes).length} onClick={runAll}>
         <Play />{runtime.busy ? '请稍候…' : '全部运行'}
@@ -366,7 +358,7 @@ function Workspace({ catalog, start, switchTo, initial }: Props & { initial: Dra
           setEditing(undefined)
         }} /> : <>
         <div className="board" ref={board}>
-          <Board key={scope ?? ''} catalog={catalog} graph={graph} view={view} selected={selected}
+          <Board key={canvas + '/' + (scope ?? '')} catalog={catalog} graph={graph} view={view} selected={selected}
             inspect={runtime.inspectPiece} preview={(key, name) => <>
               {previewButton(key, name)}
               {note?.id !== key && !!graph.nodes[key]?.comments?.before?.length &&

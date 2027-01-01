@@ -112,7 +112,9 @@ class ProjectTests(CanvasCase):
                 / "examples/iris-classifier.gml.json"
             )
             self.click("JSON")
-            page.locator('input[type="file"][accept=".json"]').set_input_files(example)
+            with page.expect_file_chooser() as selected:
+                self.click("导入 JSON")
+            selected.value.set_files(example)
             expect(page.get_by_label("工作流 JSON 草稿")).to_have_value(
                 example.read_text(encoding="utf-8")
             )
@@ -207,7 +209,7 @@ class ProjectTests(CanvasCase):
             other.locator('.react-flow__node[data-id="source"]').click()
             other.keyboard.press("Delete")
             expect(other.get_by_role("alert")).to_contain_text("其他页面已保存")
-            expect(other.get_by_label("工作流起点")).to_be_disabled()
+            expect(other.get_by_role("button", name="导入工作流")).to_be_disabled()
             other.set_viewport_size({"width": 412, "height": 850})
             expect(other.locator(".project-status")).to_be_visible()
             expect(

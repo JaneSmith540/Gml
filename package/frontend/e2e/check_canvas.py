@@ -36,6 +36,18 @@ class CanvasCase(unittest.TestCase):
     def click(self, label):
         self.page.get_by_role("button", name=label, exact=True).click()
 
+    def clear_canvas(self):
+        self.node("source").click()
+        self.page.keyboard.press("Control+a")
+        self.page.keyboard.press("Delete")
+        expect(self.page.get_by_role("button", name="添加第一块拼图")).to_be_visible()
+
+    def start_local_table(self):
+        self.clear_canvas()
+        self.click("添加第一块拼图")
+        self.click("读取本地表格")
+        expect(self.node("file")).to_be_visible()
+
     def choose_task(self, label, subtype=None):
         self.page.get_by_label("预测任务", exact=True).click()
         if label == "自动判断":
@@ -272,7 +284,7 @@ class CanvasTests(CanvasCase):
             page.locator(".incoming > summary").click()
         expect(entry).to_have_value("split.first")
 
-    def test_history_and_start_points(self):
+    def test_history_and_saved_drafts_from_template_links(self):
         page = self.page
         self.node("split").click()
         page.get_by_label("划分方式").select_option("kfold")
@@ -285,10 +297,10 @@ class CanvasTests(CanvasCase):
         expect(self.node("split")).to_have_count(0)
         page.keyboard.press("Control+z")
         expect(self.node("prep")).to_have_count(1)
-        start = page.get_by_label("工作流起点")
-        start.select_option("local")
+        expect(page.get_by_label("工作流起点")).to_have_count(0)
+        page.goto("https://gml.test/?template=local")
         expect(page.get_by_label("数据文件", exact=True)).to_be_visible()
-        start.select_option("sklearn")
+        page.goto("https://gml.test/?template=sklearn")
         self.node("split").click()
         expect(folds).to_have_value("3")
 

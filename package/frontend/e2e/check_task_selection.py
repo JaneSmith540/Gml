@@ -318,7 +318,7 @@ class TaskPickerTests(CanvasCase):
 class TaskRunTests(ServiceCase):
     def test_text_similarity_changes_match_when_threshold_changes(self):
         page = self.page
-        page.get_by_label("工作流起点").select_option("local")
+        self.start_local_table()
         with page.expect_file_chooser() as selected:
             self.click("选择本机文件")
         selected.value.set_files(

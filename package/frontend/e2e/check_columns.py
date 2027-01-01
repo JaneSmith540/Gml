@@ -287,7 +287,7 @@ class ColumnTests(ServiceCase):
         self.root.joinpath("明细.csv").write_text(
             "编号,金额,备注\n007,12,已支付\n", encoding="utf-8"
         )
-        page.get_by_label("工作流起点").select_option("local")
+        self.start_local_table()
         source = page.get_by_label("数据文件", exact=True)
         source.fill("缺失.csv")
         source.blur()
@@ -302,7 +302,7 @@ class ColumnTests(ServiceCase):
         page.get_by_role("button", name="选列与改名").first.click()
         if not page.get_by_label("输入表", exact=True).is_visible():
             page.locator(".incoming > summary").click()
-        page.get_by_label("输入表", exact=True).select_option("source.output")
+        page.get_by_label("输入表", exact=True).select_option("file.output")
         expect(self.column("备注")).to_be_visible()
         self.column("备注").click()
         output = page.get_by_label("输出列名 编号", exact=True)

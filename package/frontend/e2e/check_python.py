@@ -34,10 +34,9 @@ class PythonTests(ServiceCase):
         expect(self.result).not_to_be_visible()
 
     def test_import_apply_and_export(self):
-        self.page.get_by_label("工作流起点").select_option("local")
         (self.root / "样本.csv").write_text("分数\n186\n", encoding="utf-8")
         source = "from package.runtime import steps as ml\n\nsource = ml.read_table(file='样本.csv')\n"
-        draft = self.open_editor("ml.read_table")
+        draft = self.open_editor("load_iris")
         with self.page.expect_file_chooser() as selected:
             self.click("导入 Python")
         selected.value.set_files(
