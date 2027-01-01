@@ -10,6 +10,7 @@ from check_run import ServiceCase
 class DownloadTests(ServiceCase):
     def download(self):
         with self.page.expect_download() as pending:
+            self.click("更多预览操作")
             self.click("下载 CSV")
         file = pending.value
         self.assertTrue(file.suggested_filename.endswith(".csv"))
@@ -37,7 +38,7 @@ class DownloadTests(ServiceCase):
         fold = self.result.get_by_label("预览折")
         fold.select_option("4")
         expect(fold).to_have_value("4")
-        self.click("数据切片二")
+        self.result.get_by_label("预览表").select_option("second")
         expect(self.result).to_contain_text("1–25 / 30 行")
         valid = self.download()
         self.assertEqual(len(valid), 30)

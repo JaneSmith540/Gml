@@ -96,6 +96,7 @@ class ObjectShelfTests(ServiceCase):
         self.node("infer").click()
         self.click("运行至此")
         expect(self.result).to_contain_text("30 行", timeout=60_000)
+        self.click("更多预览操作")
         self.click("运行记录")
         executed = self.result.locator("section").filter(has_text="本次执行")
         expect(executed.locator("code")).to_have_count(3)

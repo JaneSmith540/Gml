@@ -25,7 +25,7 @@ class FoldTests(ServiceCase):
         selector.select_option("3")
         expect(self.result).to_contain_text("第 3/5 折")
         expect(self.result).to_contain_text("1–25 / 120 行")
-        self.click("数据切片二")
+        self.result.get_by_label("预览表").select_option("second")
         self.click("下一页")
         expect(self.result).to_contain_text("26–30 / 30 行")
         expect(selector).to_have_value("3")
