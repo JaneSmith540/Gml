@@ -71,6 +71,13 @@ class MissingTests(ServiceCase):
         self.click("列统计")
         table = self.result.get_by_role("table", name="列统计")
         expect(table.locator("tbody th")).to_have_text(["价格", "库存", "城市"])
+        self.assert_content_width(table)
+        page.set_viewport_size({"width": 390, "height": 844})
+        area = self.result.locator(".result-scroll")
+        self.assertGreater(area.evaluate("el => el.scrollWidth - el.clientWidth"), 0)
+        table.get_by_role("columnheader").last.scroll_into_view_if_needed()
+        expect(table.get_by_role("columnheader").last).to_be_in_viewport()
+        page.set_viewport_size({"width": 1280, "height": 720})
         missing = self.result.get_by_label("仅看缺失列")
         missing.check()
         expect(table.locator("tbody th")).to_have_text(["价格", "库存"])
@@ -135,8 +142,10 @@ class MissingTests(ServiceCase):
         expect(self.result).to_contain_text("1–25 / 1000 行", timeout=60000)
         self.click("缺失明细 · 2")
         expect(self.result.locator("tbody th")).to_have_text(["983", "997"])
+        self.assert_content_width(self.result.get_by_role("table", name="缺失明细"))
         expect(self.result.locator("td[data-null=true]")).to_have_text(["空值", "NaN"])
         with page.expect_download() as download:
+            self.click("更多预览操作")
             self.click("下载 CSV")
         with download.value.path().open(encoding="utf-8-sig", newline="") as stream:
             self.assertEqual(len(list(csv.DictReader(stream))), 1000)
@@ -155,6 +164,7 @@ class MissingTests(ServiceCase):
             timeout=60000
         )
         expect(self.result.locator(".fill-value")).to_have_text(["80", "80"])
+        self.assert_content_width(self.result.get_by_role("table", name="填补记录"))
         self.result.get_by_role("button", name="看上下文").last.click()
         expect(self.result.locator("tr[data-located=true] th")).to_have_text("997")
         self.assertEqual(calls.count("run"), 2)

@@ -15,6 +15,7 @@ class SaveTableTests(ServiceCase):
         self.click("下一页")
         expect(self.result).to_contain_text("26–50 / 150 行")
         with self.page.expect_download() as pending:
+            self.click("更多预览操作")
             self.click("保存数据")
         self.assertTrue(pending.value.suggested_filename.endswith(".zip"))
         with ZipFile(pending.value.path()) as archive:
@@ -31,7 +32,8 @@ class SaveSliceTests(ServiceCase):
         self.node("split").click()
         self.click("运行至此")
         expect(self.result).to_contain_text("120 行", timeout=60_000)
-        self.click("数据切片二")
+        self.result.get_by_label("预览表").select_option("second")
+        self.click("更多预览操作")
         self.click("保存数据")
         expect(self.result).to_contain_text("data.parquet")
         (folder,) = self.root.iterdir()

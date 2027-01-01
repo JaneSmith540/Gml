@@ -35,6 +35,7 @@ class ComparisonTests(ServiceCase):
         expect(table).to_contain_text("宏平均 F1")
         expect(table.get_by_text("30 行", exact=True)).to_have_count(2)
         expect(self.result).to_contain_text("评估样本一致")
+        self.assert_content_width(table)
         self.click("运行记录")
         expect(table).not_to_be_visible()
         expect(self.result).to_contain_text("本次执行")

@@ -13,6 +13,7 @@ class SaveModelTests(ServiceCase):
         picker = self.result.get_by_label("查看拼图结果")
         expect(picker).to_be_visible(timeout=60_000)
         picker.select_option("prep")
+        self.click("更多预览操作")
         self.click("保存预处理器")
         expect(
             self.page.get_by_text("preprocessor.joblib", exact=False).first

@@ -10,6 +10,8 @@ from package.runtime.artifacts import load_data, load_report
 
 class SaveReportTests(ServiceCase):
     def save(self, button):
+        if self.result.get_by_label("预览折").count():
+            self.click("更多预览操作")
         with self.page.expect_download() as pending:
             self.click(button)
         folder = self.root / button
