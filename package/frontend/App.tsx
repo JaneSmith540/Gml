@@ -280,9 +280,6 @@ function Workspace({ catalog, start, initial }: Props & { initial: Draft }) {
           if (e.shiftKey) unwrap()
           else wrap()
         }
-      } else if (key === 'd' && selected.length && !e.shiftKey) {
-        e.preventDefault()
-        if (!e.repeat) duplicate()
       } else if (key === 'z' || key === 'y') {
         e.preventDefault()
         move(e.shiftKey || key === 'y' ? 1 : -1)
@@ -397,7 +394,7 @@ function Workspace({ catalog, start, initial }: Props & { initial: Draft }) {
               }}><Boxes /><span>对象栏</span></button>
             <button disabled={!canUndo} aria-label="撤销" title="撤销 Ctrl+Z" onClick={() => move(-1)}><Undo2 /></button>
             <button disabled={!canRedo} aria-label="重做" title="重做 Ctrl+Shift+Z" onClick={() => move(1)}><Redo2 /></button>
-            {selected.length > 0 && <button aria-label="创建副本" title="创建副本 Ctrl+D" onClick={duplicate}><CopyPlus /></button>}
+            {selected.length > 0 && <button aria-label="创建副本" title="创建副本" onClick={duplicate}><CopyPlus /></button>}
             {selected.length > 1 && <button className="group-action" onClick={wrap}
               aria-label="封装为组合拼图" title="封装为组合拼图 Ctrl+G"><Group />封装为组合拼图</button>}
             {selected.length > 1 && <button onClick={remove}><Trash2 />删除 {selected.length} 块</button>}
